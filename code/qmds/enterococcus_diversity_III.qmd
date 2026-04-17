@@ -1,0 +1,118 @@
+---
+title: "*Enterococcus* diversity and BSI risk III — Strain-level long-read assembly"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+This chapter focuses on obtaining strain-level *Enterococcus* assemblies from long-read (PacBio HiFi) metagenomic data. The goals are:
+
+- Assemble *E. faecium* genomes at strain-level resolution from HiFi metagenomic data using long-read-aware assemblers (hifiasm_meta and myloasm).
+- Evaluate and compare assembly quality across tools.
+- Integrate strain-level genomic information with clinical outcomes (domination, BSI).
+
+## Environment setup
+
+Two separate conda environments were created on the HPC cluster for the long-read assembly tools:
+
+- **`hifiasm`** — contains two HiFi assemblers: [hifiasm](https://github.com/chhylp123/hifiasm) (general-purpose, with a `--meta` mode) and [hifiasm_meta](https://github.com/lbcb-sci/hifiasm_meta) (a separate, dedicated metagenomic HiFi assembler by lbcb-sci).
+- **`myloasm`** — contains [myloasm](https://github.com/cchauve/myloasm) and [mylotools](https://github.com/cchauve/mylotools) for strain-aware long-read assembly.
+
+Environment YAML files: `software/conda/hifiasm.yml` and `software/conda/myloasm.yml`.
+
+Installation was performed on the cluster with:
+
+```bash
+conda env create -f software/conda/hifiasm.yml
+conda env create -f software/conda/myloasm.yml
+```
+
+Verified versions: hifiasm v0.25.0, hifiasm_meta v0.3 (hamtv0.3.5), myloasm v0.5.1, mylotools v2.0.0.
+
+## Sample overview
+
+Six barcoded libraries from PacBio run `r84094_20251010_204426 / 1_B01` were sequenced (HiFi CCS, reported read N50 ~19 kb). Sample–barcode correspondence is in `misc_files/enterococcus_diversity_III/pacbio_samples.txt`. Output files are labeled by `allo_SampleID` when the barcode maps uniquely to a single non-NA sample; otherwise the barcode code is used.
+
+| Barcode | Sample label | Notes |
+|---------|-------------|-------|
+| bc2017  | bc2017      | Mock community: SPIKE (10%), GutZymo (85%), CandidaGb (5%) — positive controls |
+| bc2025  | 1179C       | Patient 1179, sample C (100% of pool) |
+| bc2033  | 1179I       | Patient 1179, sample I (100% of pool) |
+| bc2041  | 1044E       | Patient 1044, sample E (100% of pool) |
+| bc2049  | 1044N       | Patient 1044, sample N (90% of pool) |
+| bc2057  | bc2057      | Pooled: 1179C-a, 1179I-a, 1044E-a, 1044N-b (25% each) — not uniquely mapped |
+
+Raw reads are stored as unaligned BAMs at:
+`data/reads/pacbio_trial/r84094_20251010_204426/1_B01/hifi_reads/m84094_251010_225445_s2.hifi_reads.{barcode}.bam`
+
+## Assembly jobs
+
+The assembly pipeline is split into three SLURM array scripts to separate concerns and avoid race conditions. Both assembler jobs declare an `afterok` SLURM dependency on the conversion job — they are held in `PD (Dependency)` state and only released once **all** 6 conversion tasks exit with code 0.
+
+```
+bam_to_fastq (job 1, 6 tasks)  ──┬──▶  hifiasm_meta_assembly (job 2, 6 tasks)
+                                  └──▶  myloasm_assembly      (job 3, 6 tasks)
+```
+
+Each assembly script also includes a pre-flight guard that checks the FASTQ is non-empty before starting, catching any corrupted files that passed SLURM's exit-code check.
+
+### bam_to_fastq
+
+Script: `code/scripts/enterococcus_diversity_III/bam_to_fastq.sh`
+Output: `analyses/enterococcus_diversity_III/reads/{sample}.fastq.gz`
+
+Converts each PacBio unaligned BAM to gzipped FASTQ using PacBio's native `bam2fastq` from the `pbtk` conda env (v3.5.0; 8 CPUs, 4 h). The FASTQ files are shared by both downstream assemblers.
+
+> **Note:** `samtools bam2fq` was tried initially but caused an assertion crash in hifiasm_meta due to quality string encoding differences in PacBio CCS data. Switched to `pbtk bam2fastq` for compatibility.
+
+### hifiasm_meta assembly
+
+Script: `code/scripts/enterococcus_diversity_III/hifiasm_meta_assembly.sh`
+Output: `analyses/enterococcus_diversity_III/assembly/hifiasm_meta/{sample}/`
+
+- **Step 1** — Assembly with `hifiasm_meta -t 32` (`hifiasm` env; default parameters)
+- **Step 2** — GFA → FASTA conversion of primary contigs (`asm.p_ctg.fasta`)
+
+Resources: 32 CPUs, 256 GB RAM, 72 h.
+
+> **Note:** Memory was bumped from 128 GB to 256 GB after two samples (1044E, bc2057) were OOM-killed in the first run.
+
+### myloasm assembly
+
+Script: `code/scripts/enterococcus_diversity_III/myloasm_assembly.sh`
+Output: `analyses/enterococcus_diversity_III/assembly/myloasm/{sample}/`
+
+- **Step 1** — Assembly with `myloasm --hifi -t 32` (`myloasm` env)
+
+Resources: 32 CPUs, 128 GB RAM, 72 h.
+
+> myloasm writes all progress messages to stderr — these are INFO logs, not errors.
+
+Submit the entire pipeline from the project root using the wrapper script:
+
+```bash
+ssh pardodc@islogin01.mskcc.org "cd /data1/xavierj/carlos/bsi_prediction && bash code/scripts/enterococcus_diversity_III/submit_assemblies.sh"
+```
+
+Second run job IDs (after first-run fixes): conversion `18822273`, hifiasm_meta `18822274`, myloasm `18822275`.
+
+## Assembly results
+
+Final assemblies are summarized below for direct tool-to-tool comparison.
+
+- **myloasm**: all samples from SLURM job `18822275` (128 GB)
+- **hifiasm_meta**: 1044E and bc2057 from initial 256 GB run (`18822274`), plus rerun of bc2017/1179C/1179I/1044N at 512 GB (`19083904`)
+
+| Sample | myloasm contigs (`assembly_primary.fa`) | myloasm elapsed | hifiasm_meta contigs (`asm.p_ctg.fasta`) | hifiasm_meta elapsed | hifiasm_meta peak RSS |
+|--------|-----------------------------------------|-----------------|-------------------------------------------|----------------------|-----------------------|
+| bc2017 | 161 | 00:35:34 | 196 | 04:54:08 (rerun) | 252.1 GB |
+| 1179C  | 364 | 00:45:03 | 267 | 10:50:55 (rerun) | 300.1 GB |
+| 1179I  | 76  | 01:07:52 | 91  | 1-01:54:16 (rerun) | 372.4 GB |
+| 1044E  | 771 | 00:51:29 | 744 | 08:48:39 | n/a (not captured in rerun log format) |
+| 1044N  | 163 | 01:29:14 | 496 | 00:05:56 (rerun) | 71.7 GB |
+| bc2057 | 779 | 00:54:59 | 651 | 11:41:31 | n/a (not captured in rerun log format) |
+
+**Summary:** myloasm completed all samples in under 1.5 h each, while hifiasm_meta required higher memory and longer runtimes for several samples, but completed all six after the 512 GB rerun.
+

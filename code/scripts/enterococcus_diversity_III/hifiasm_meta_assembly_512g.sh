@@ -1,17 +1,17 @@
 #!/bin/bash
 #
 # hifiasm_meta_assembly_512g.sh
-# Re-run of the 4 samples (bc2017, 1179C, 1179I, 1044N) that OOM-killed at
-# 256 GB in job 18822274.  Uses --array=1,2,3,5 to target only those tasks
-# from the original pacbio_samples.txt ordering.
+# High-memory hifiasm_meta cohort for samples that require >256 GB.
+# Uses --array=1,2,3,5 (bc2017, 1179C, 1179I, 1044N) based on observed
+# memory usage from prior runs.
 #
-# Input:  gzipped FASTQs already produced by bam_to_fastq.sh (job 18822273)
+# Input:  gzipped FASTQs already produced by bam_to_fastq.sh
 #           analyses/enterococcus_diversity_III/reads/{sample}.fastq.gz
 # Output: per-sample assemblies in
 #           analyses/enterococcus_diversity_III/assembly/hifiasm_meta/{sample}/
 
 #SBATCH --array=1,2,3,5          # bc2017(1), 1179C(2), 1179I(3), 1044N(5)
-#SBATCH --mem=512G               # Bumped from 256G after OOM kills
+#SBATCH --mem=512G               # Required for high-memory cohort
 #SBATCH -c 32
 #SBATCH --time=72:00:00
 #SBATCH --error=log/enterococcus_diversity_III/hifiasm_meta_512g_%A_%a.err

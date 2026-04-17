@@ -16,10 +16,10 @@
 #   Col 1 = barcode  (matches BAM filename)
 #   Col 2 = sample_name (used for output naming; allo_SampleID if unique, else barcode)
 #
-# Array: one task per sample (6 total).
+# Array: low-memory cohort only (indices that completed at 256 GB).
 
-#SBATCH --array=1-6              # One task per sample
-#SBATCH --mem=256G               # Increased from 128G; complex stool metagenomes OOM-killed at 128G
+#SBATCH --array=4,6              # 1044E(4), bc2057(6)
+#SBATCH --mem=256G               # Sufficient for the low-memory cohort
 #SBATCH -c 32                    # Threads passed to hifiasm_meta -t
 #SBATCH --time=72:00:00          # HiFi metagenomic assemblies can be slow
 #SBATCH --error=log/enterococcus_diversity_III/hifiasm_meta_assembly_%A_%a.err

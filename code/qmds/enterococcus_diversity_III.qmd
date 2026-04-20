@@ -116,3 +116,125 @@ Final assemblies are summarized below for direct tool-to-tool comparison.
 
 **Summary:** myloasm completed all samples in under 1.5 h each, while hifiasm_meta required higher memory and longer runtimes for several samples, but completed all six after the 512 GB rerun.
 
+## Phase I — Assembly QC, taxonomic pre-screen, and binning
+
+Phase I aims to:
+
+1. Compute detailed assembly statistics for all assembler/sample combinations.
+2. Map HiFi reads back to each assembly to generate coverage information for binning.
+3. Classify all contigs with Kraken2 to pre-screen taxonomic content.
+4. Bin contigs into metagenome-assembled genomes (MAGs) using VAMB (single-sample mode).
+5. Classify bins with GTDB-Tk to identify *E. faecium* candidates.
+6. Assess bin completeness and contamination with CheckM2.
+
+bc2017 and bc2057 are included for QC and benchmarking but excluded from downstream strain-level inference.
+
+### Environments and tools
+
+| Tool | Env / binary | Notes |
+|------|-------------|-------|
+| seqkit stats | `hmmerseqkit` conda env | Assembly metrics |
+| minimap2 | `minimap2` conda env | HiFi read mapping (`-ax map-hifi`) |
+| samtools | `minimap2` conda env | BAM sort/index |
+| Kraken2 | `kraken2` conda env | Contig taxonomy; DB: `/data1/xavierj/carlos/dbs/kraken/18042025` |
+| VAMB | `/home/pardodc/.local/bin/vamb` | Single-sample binning; no conda env required |
+| GTDB-Tk | `gtdb` conda env | Bin taxonomy; DB: `/data1/xavierj/carlos/dbs/gtdbtk-2.4.1/db/` |
+| CheckM2 | `checkm2` conda env | Bin completeness/contamination |
+
+The `minimap2` conda env was created for this phase as minimap2 was not available in any existing environment (`software/conda/minimap2.yml`).
+
+```bash
+conda env create -f software/conda/minimap2.yml --prefix /home/pardodc/minimap2
+```
+
+### Pipeline structure
+
+```
+seqkit_stats   (job 1)  — independent
+map_reads      (job 2)  — independent, array 1-12
+kraken2_contigs (job 3) — independent, array 1-12
+                               │
+                    vamb_binning (job 4, afterok job 2)
+                          ┌────┴────┐
+               gtdbtk_bins (job 5) checkm2_bins (job 6)
+```
+
+Scripts: `code/scripts/enterococcus_diversity_III/`
+
+Submit all Phase I jobs from the local project root:
+
+```bash
+source hpc_helpers.sh && hpc-sync-submit code/scripts/enterococcus_diversity_III/submit_phase1.sh
+```
+
+### Step 1: Assembly statistics (seqkit_stats)
+
+Script: `code/scripts/enterococcus_diversity_III/seqkit_stats.sh`
+Output: `analyses/enterococcus_diversity_III/qc/seqkit/assembly_stats.tsv`
+
+Runs `seqkit stats -a` on all 12 assemblies (6 samples × 2 assemblers) in a single pass. Reports contig count, total length, N50, mean/max length, and GC content.
+
+Resources: 4 CPUs, 8 GB RAM, 1 h.
+
+### Step 2: HiFi read mapping (map_reads)
+
+Script: `code/scripts/enterococcus_diversity_III/map_reads.sh`
+Output: `analyses/enterococcus_diversity_III/qc/mapping/{assembler}/{sample}/{sample}_sorted.bam`
+
+Maps each sample's HiFi reads back to its own assembly with `minimap2 -ax map-hifi`, then sorts and indexes the BAM with samtools. The sorted BAMs are required by VAMB for coverage-based binning.
+
+Resources: 16 CPUs, 32 GB RAM, 4 h per task (array 1–12).
+
+### Step 3: Contig taxonomy (kraken2_contigs)
+
+Script: `code/scripts/enterococcus_diversity_III/kraken2_contigs.sh`
+Output: `analyses/enterococcus_diversity_III/qc/taxonomy/kraken2/{assembler}/{sample}/`
+
+Classifies all contigs against the standard Kraken2 DB (18 April 2025 build). The classification output is gzip-compressed to save storage; only the human-readable `_kraken_report.txt` is kept uncompressed.
+
+Resources: 16 CPUs, 128 GB RAM, 4 h per task (array 1–12).
+
+### Step 4: Binning (vamb_binning)
+
+Script: `code/scripts/enterococcus_diversity_III/vamb_binning.sh`
+Output: `analyses/enterococcus_diversity_III/binning/vamb/{assembler}/{sample}/bins/`
+
+Runs VAMB (`bin default`) in single-sample mode using the assembly FASTA and the sorted BAM from Step 2. Only bins ≥ 200 kbp are written to disk (`--minfasta 200000`). Contigs shorter than 1,000 bp are excluded (`-m 1000`). Sorted BAMs are removed after binning to save storage.
+
+> VAMB is installed standalone at `/home/pardodc/.local/bin/vamb` (added to `PATH` inside the script).
+
+Resources: 16 CPUs, 64 GB RAM, 4 h per task (array 1–12).
+
+### Step 5: Bin taxonomy (gtdbtk_bins)
+
+Script: `code/scripts/enterococcus_diversity_III/gtdbtk_bins.sh`
+Output: `analyses/enterococcus_diversity_III/binning/gtdb/{assembler}/{sample}/`
+
+Classifies MAGs with `gtdbtk classify_wf` against GTDB-Tk r220. Tasks with no bins are automatically skipped.
+
+Resources: 24 CPUs, 256 GB RAM, 12 h per task (array 1–12).
+
+### Step 6: Bin completeness/contamination (checkm2_bins)
+
+Script: `code/scripts/enterococcus_diversity_III/checkm2_bins.sh`
+Output: `analyses/enterococcus_diversity_III/binning/checkm2/{assembler}/{sample}/quality_report.tsv`
+
+Assesses each bin with CheckM2. Intermediate diamond files are removed (`--remove_intermediates`). Tasks with no bins are automatically skipped.
+
+Resources: 12 CPUs, 64 GB RAM, 8 h per task (array 1–12).
+
+### Phase I job IDs
+
+| Job | Script | SLURM ID |
+|-----|--------|----------|
+| seqkit_stats | seqkit_stats.sh | `19695987` |
+| map_reads | map_reads.sh | `19695988` (array 1–12) |
+| kraken2_contigs | kraken2_contigs.sh | `19695989` (array 1–12) |
+| vamb_binning | vamb_binning.sh | `19695990` (array 1–12; afterok `19695988`) |
+| gtdbtk_bins | gtdbtk_bins.sh | `19695991` (array 1–12; afterok `19695990`) |
+| checkm2_bins | checkm2_bins.sh | `19695992` (array 1–12; afterok `19695990`) |
+
+### Phase I results
+
+*To be filled in after jobs complete.*
+

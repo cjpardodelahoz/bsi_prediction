@@ -161,6 +161,23 @@ p <- ggplot(
     )
 
 # -----------------------------------------------------------------------
+# Add IS family labels above arrows (arrows too small for internal gene labels)
+# -----------------------------------------------------------------------
+is_label_data <- nbhd %>%
+    filter(is_transposase, !is.na(is_family)) %>%
+    mutate(label_mid = (plot_start + plot_end) / 2)
+
+p <- p + geom_text(
+    data        = is_label_data,
+    mapping     = aes(x = label_mid, y = molecule, label = is_family),
+    inherit.aes = FALSE,
+    size        = 2.4,
+    vjust       = -1.2,
+    color       = '#2A2A2A',
+    fontface    = 'bold'
+)
+
+# -----------------------------------------------------------------------
 # Save outputs
 # -----------------------------------------------------------------------
 n_genomes <- n_distinct(nbhd$genome_id)

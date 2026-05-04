@@ -444,7 +444,7 @@ ST assignments are identical to the pilot: 1044N → ST789; 1179I → ST736; 117
 
 ### Goal
 
-Annotate the 9 confirmed *E. faecium* circular chromosomes (§ Phase II) with Prokka and ISEScan to characterise the structure of the beta-lactam resistance gene cluster (*ftsW3* – *psr* – *pbp5*) across the four patient strains and two assemblers, with particular attention to IS element insertions that can disrupt or upregulate resistance gene expression.
+Annotate the 9 confirmed *E. faecium* circular chromosomes (§ Phase II) with Prokka and ISEScan to characterise the structure of the beta-lactam resistance gene cluster (*ftsW3* – *psr* – *pbp5*) across two patients (1044 and 1179) sampled at two time points each, with particular attention to IS element insertions that can disrupt or upregulate resistance gene expression.
 
 ### Environments and tools
 
@@ -526,23 +526,23 @@ All 9 genomes annotated successfully. *pbp5* and *ftsW3* were identified in ever
 
 #### *pbp5* cluster structure
 
-```{r pbp5-cluster-plot, fig.cap="**pbp5 cluster structure across E. faecium patient strains.** Strand-aware gene arrows normalised so pbp5 always points rightward at position 0. IS/transposase elements (dark grey) annotated with IS family from ISEScan. Rows ordered alphabetically by sample; E. faecium DO reference (ST17) shown at bottom. Concordant assembler pairs (hifiasm_meta / myloasm) for the same patient are adjacent.", out.width="100%", echo=FALSE}
-knitr::include_graphics("../../analyses/enterococcus_diversity_III/pbp5_neighborhood/pbp5_cluster_plot.png")
-```
+![**pbp5 cluster structure across E. faecium patient strains.** Strand-aware gene arrows normalised so pbp5 always points rightward at position 0. IS/transposase elements (dark grey) annotated with IS family from ISEScan. Rows ordered alphabetically by sample; E. faecium DO reference (ST17) shown at bottom. Concordant assembler pairs (hifiasm_meta / myloasm) for the same patient are adjacent.](../../analyses/enterococcus_diversity_III/pbp5_neighborhood/pbp5_cluster_plot.png)
 
 The ±5 CDS neighborhood of *pbp5* reveals two distinct cluster configurations across the patient strains:
 
-**Clean cluster — 1179C (ST18, ST736) and 1179I (ST736):**
-The cluster is structurally intact: *ftsW3* – *psr* – *pbp5*, with no IS elements within the five-gene window flanking *pbp5*. The directly adjacent *psr* (LytR transcriptional regulator) and *ftsW3* (cell division protein) genes are uninterrupted and conserved identically between both assemblers per patient.
+**Clean cluster — Patient 1179 (samples C and I, two time points; ST18 and ST736):**
+The cluster is structurally intact: *ftsW3* – *psr* – *pbp5*, with no IS elements within the five-gene window flanking *pbp5*. This architecture is conserved across **both sampling time points** (C and I) and across both assemblers per time point. Notably, the 1179C sample contains two strains simultaneously (ST18 and ST736, seen as separate circular chromosomes), yet both carry the same uninterrupted cluster configuration.
 
-**IS element insertion — 1044E (novel ST) and 1044N (ST789):**
-A two-ORF IS982 element (one hypothetical ORF + one IS4-family transposase, both classified as IS982 complete by ISEScan) is inserted between *ftsW3* and *psr*, immediately upstream of *psr*. This insertion is present in **both assemblers** for each patient (hifiasm_meta and myloasm), confirming it is a genuine genomic feature and not an assembly artefact. The *psr* – *pbp5* adjacency is preserved; the IS element lengthens the *ftsW3*–*psr* intergenic space by ~2 kb.
+**IS element insertion — Patient 1044 (samples E and N, two time points; novel ST and ST789):**
+A two-ORF IS982 element (one hypothetical ORF + one IS4-family transposase, both classified as IS982 complete by ISEScan) is inserted between *ftsW3* and *psr*, immediately upstream of *psr*. This insertion is present **at both time points** (E and N) and in both assemblers for each time point (hifiasm_meta and myloasm), confirming it is a genuine genomic feature that persisted — or was already present — across the sampled interval. The *psr* – *pbp5* adjacency is preserved; the IS element lengthens the *ftsW3*–*psr* intergenic space by ~2 kb.
 
 **Reference *E. faecium* DO (ST17, CP003583.1):**
 The reference has the ancestral *ftsW3* – *psr* – *pbp5* arrangement but carries a transposase ORF further upstream of *ftsW3* (outside the ±3-gene window of *pbp5*), and an additional hypothetical ORF between *psr* and *pbp5* not present in the patient strains. The cluster orientation in DO is on the complement strand, while all patient strains assembled the cluster on the forward strand — reflecting contig orientation rather than a biological inversion.
 
 **Interpretation:**
-The IS982/IS4 insertion between *ftsW3* and *psr* in 1044E and 1044N is consistent with a transposition event that occurred in a common ancestor of these two patients' strains. This type of insertion upstream of *psr* could affect the transcriptional coupling of the *ftsW3–psr–pbp5* operon. The 1179 patients (ST18/ST736) lack this insertion entirely, suggesting they carry strains from a distinct evolutionary lineage in which the cluster remains uninterrupted.
+The *pbp5* cluster architecture is conserved within each patient across the two sampled time points, which is **surprising in the context of antibiotic-driven strain replacement** previously observed in this cohort. One possible explanation is that the antibiotic selective pressure reshapes *which strains dominate* the gut community (as captured by 16S/MLST) while the *pbp5* cluster structure remains invariant — either because the IS982 insertion provides no fitness differential under the antibiotic regimens used, or because IS element mobility at this locus is constrained. Alternatively, the dominant strain at each time point may already carry a fixed IS982 insertion that predates the sampling window, and strain replacements are occurring at other genomic loci not examined here.
+
+The between-patient contrast (insertion present in patient 1044 but absent in patient 1179 across all time points) is consistent with an IS982 transposition event that occurred in a lineage ancestor of the 1044 strains. This type of insertion upstream of *psr* could disrupt transcriptional read-through of the *ftsW3–psr–pbp5* operon, with potential consequences for penicillin-binding protein expression and beta-lactam resistance levels — a hypothesis that warrants future functional characterisation.
 
 
 

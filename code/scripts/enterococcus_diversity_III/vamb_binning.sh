@@ -49,7 +49,8 @@ OUT_DIR="${OUT_BASE}/${ASSEMBLER}/${SAMPLE}"
 VAMB_OUT="${OUT_DIR}/vamb_out"
 BINS_DIR="${OUT_DIR}/bins"
 
-mkdir -p "${VAMB_OUT}" "${BINS_DIR}"
+mkdir -p "${OUT_DIR}" "${BINS_DIR}"
+# NOTE: do NOT create ${VAMB_OUT} — VAMB will create it and refuse to overwrite
 
 echo "Sample: ${SAMPLE}  Assembler: ${ASSEMBLER}"
 echo "FASTA:  ${FASTA}"
@@ -70,8 +71,7 @@ vamb bin default \
     --bamfiles "${BAM}" \
     --minfasta 200000 \
     -m 1000 \
-    -p 16 \
-    -o C
+    -p 16
 
 # Move bin FASTAs to a cleaner bins/ directory
 if ls "${VAMB_OUT}/bins/"*.fna 2>/dev/null | head -1 >/dev/null; then

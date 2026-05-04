@@ -234,7 +234,122 @@ Resources: 12 CPUs, 64 GB RAM, 8 h per task (array 1–12).
 | gtdbtk_bins | gtdbtk_bins.sh | `19695991` (array 1–12; afterok `19695990`) |
 | checkm2_bins | checkm2_bins.sh | `19695992` (array 1–12; afterok `19695990`) |
 
-### Phase I results
+### Phase I results (patient samples; *E. faecium*-focused)
 
-*To be filled in after jobs complete.*
+Phase I completed successfully for all jobs after VAMB script corrections (final successful runs: `vamb_binning` `19717853`, `gtdbtk_bins` `19717880`, `checkm2_bins` `19717881`).
+
+> **Taxonomy note:** GTDB-Tk r220 uses the revised nomenclature `g__Enterococcus_B;s__Enterococcus_B faecium` for the species that corresponds to *Enterococcus faecium* in NCBI/LPSN. All references to "*E. faecium*" below use this GTDB species designation.
+
+#### *E. faecium* bins per sample
+
+VAMB recovered *E. faecium* bins (≥ 200 kbp) in all four patient samples for both assemblers. Bin counts, header-reported circular contig counts, completeness, and contamination from CheckM2:
+
+| Assembler | Sample | Bin | # contigs | Circular contigs | Circular >= 2 MB | Completeness (%) | Contamination (%) | Genome size (bp) |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| hifiasm_meta | 1179C | 2 | 22 | 5 | 2 | 99.55 | 103.54 | 6,763,857 |
+| hifiasm_meta | 1179I | 1 | 2 | 1 | 1 | 99.99 | 8.77 | 3,064,447 |
+| hifiasm_meta | 1044E | 10 | 3 | 3 | 1 | 100.0 | 2.21 | 3,041,988 |
+| hifiasm_meta | 1044N | 1 | 10 | 2 | 1 | 100.0 | 21.16 | 3,499,844 |
+| hifiasm_meta | 1044N | 21 | 13 | 0 | 0 | 50.55 | 4.79 | 1,413,784 |
+| myloasm | 1179C | 2 | 38 | 11 | 1 | 99.29 | 107.58 | 10,008,304 |
+| myloasm | 1179I | 1 | 1 | 1 | 1 | 100.0 | 1.03 | 2,965,970 |
+| myloasm | 1044E | 1 | 49 | 14 | 6 | 99.99 | 119.14 | 47,215,356 |
+| myloasm | 1044N | 1 | 32 | 4 | 1 | 99.13 | 59.3 | 5,778,362 |
+
+**Circularity:** the "Circular contigs" column counts contigs with assembler-reported circular topology in the bin FASTA headers. For myloasm, this is the `circular-yes` header annotation; for hifiasm_meta, this is the trailing `c` suffix in the contig ID. These are assembler-emitted annotations, not de-novo independent validation.
+
+**Circular >= 2 MB column:** counts how many circular contigs in each bin are ≥ 2,000,000 bp, computed exactly from contig sequence lengths in the bin FASTA files (no estimation).
+
+**High-contamination bins:** 1179C and 1044E myloasm bins have very high contamination (>100%) and inflated sizes, consistent with chimeric assembly or strain mixing (multiple strains merged into one bin). The 1179C hifiasm_meta bin 2 also shows contamination > 100%. These should be inspected for strain-level multiplicity before use in downstream analysis.
+
+#### Kraken2 *E. faecium* contig-level signal
+
+Kraken2 species-level reports confirm substantial *E. faecium* signal in all patient samples; the clade count (includes subspecies taxids) and direct count (taxid 1352 only) from the per-sample reports:
+
+| Assembler | Sample | Kraken2 *E. faecium* clade contigs | Kraken2 *E. faecium* direct contigs |
+|---|---|---:|---:|
+| hifiasm_meta | 1179C | 39 | 35 |
+| hifiasm_meta | 1179I | 55 | 53 |
+| hifiasm_meta | 1044E | 19 | 13 |
+| hifiasm_meta | 1044N | 436 | 424 |
+| myloasm | 1179C | 35 | 32 |
+| myloasm | 1179I | 28 | 26 |
+| myloasm | 1044E | 33 | 29 |
+| myloasm | 1044N | 56 | 48 |
+
+#### *E. faecium* FASTA sorting
+
+GTDB-Tk classified bins and Kraken2 per-contig outputs were combined to produce two sets of FASTAs per sample × assembler, written to `analyses/enterococcus_diversity_III/efaecium/{sample}/`:
+
+1. **Binned FASTAs** — one file per GTDB-Tk *E. faecium* bin, copied from the VAMB bins directory and renamed `{assembler}_bin{bin_id}_efaecium.fasta`. Source: `binning/gtdb/{assembler}/{sample}/classify/gtdbtk.bac120.summary.tsv` (rows where `classification` contains `s__Enterococcus_B faecium`) → corresponding `.fna` file in `binning/vamb/{assembler}/{sample}/bins/`.
+
+2. **Unbinned clade FASTA** — `{assembler}_kraken_efaecium_clade_not_in_bins.fasta`: contigs that Kraken2 assigned to the *E. faecium* clade (any taxon with "Enterococcus" + "faecium" in the Kraken2 report) but that were **not** part of any GTDB-Tk *E. faecium* bin.
+
+**Reproducible workflow (including focal contig sorting >= 2 Mb):**
+
+1. Run `code/scripts/enterococcus_diversity_III/efaecium_extract_from_kraken.sh` to create the sample-level `*_bin*_efaecium.fasta` files and the unbinned clade FASTAs.
+2. Run `code/scripts/enterococcus_diversity_III/extract_circular_contigs_from_efaecium_bins.py` to perform second-level sorting directly from the bin FASTAs, writing one FASTA per circular contig **only if contig length is >= 2,000,000 bp**.
+
+Commands used:
+```bash
+sbatch /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/efaecium_extract_from_kraken.sh
+python3 /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/extract_circular_contigs_from_efaecium_bins.py
+```
+
+Second-level output location and naming:
+
+- Directory: `analyses/enterococcus_diversity_III/efaecium/{sample}/circular_contigs/`
+- File pattern: `{assembler}_bin{bin_id}_circular_{contig_id}.fasta`
+- Inclusion criterion: circular contig and length >= 2,000,000 bp
+
+> **Note on Kraken2 per-contig output bug:** the original `kraken2_contigs.sh` used `--output -` piped to `gzip`, which produced empty (20-byte) gz files. A fix run (`kraken2_fix_patients.sh`) regenerated the per-contig outputs using `--output <file>` followed by a separate `gzip` step; these are stored in `qc/taxonomy/kraken2_fix/` and were used for the unbinned extraction above. The original `kraken2_contigs.sh` has been corrected — future pipeline iterations will write valid per-contig output directly to `qc/taxonomy/kraken2/` and will not require a rerun.
+
+#### MLST classification of circular contigs
+
+Multi-locus sequence typing (MLST) was performed on all 14 circular contigs ≥ 2 Mb using the [mlst](https://github.com/tseemann/mlst) tool (v2.23.0) with the `efaecium` PubMLST scheme (7 loci: *adk*, *atpA*, *ddl*, *gdh*, *gyd*, *pstS*, *purK*). Results were written to `analyses/enterococcus_diversity_III/mlst/`.
+
+```bash
+sbatch /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/mlst_circular_contigs.sh
+# Output: analyses/enterococcus_diversity_III/mlst/circular_contigs_mlst.tsv
+#         analyses/enterococcus_diversity_III/mlst/circular_contigs_mlst.json
+```
+
+**Results** (`--scheme efaecium`; `~` = similar but not exact allele match; `-` = no allele detected; GTDB species and ANI from focal GTDB-Tk run described below):
+
+| Sample | Assembler | Bin | Contig | Size (Mb) | GTDB species | ANI (%) | ST | adk | atpA | ddl | gdh | gyd | pstS | purK |
+|--------|-----------|-----|--------|-----------|--------------|---------|----|-----|------|-----|-----|-----|------|------|
+| 1044E | hifiasm-meta | bin10 | s10.ctg000011c | 2.82 | *E. faecium* | 99.28 | — | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| 1044E | myloasm | bin1 | u444610ctg | 2.85 | *E. faecium* | 99.28 | — | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| 1044E | myloasm | bin1 | u385659ctg | 3.38 | *Sellimonas intestinalis* | 98.93 | — | — | — | — | — | — | — | — |
+| 1044E | myloasm | bin1 | u569930ctg | 4.32 | *Eubacterium callanderi* | 98.45 | — | — | — | — | — | — | — | — |
+| 1044E | myloasm | bin1 | u430470ctg | 6.02 | *Enterocloster bolteae* | 99.14 | — | — | — | — | — | — | — | — |
+| 1044E | myloasm | bin1 | u39684ctg | 5.39 | *Otoolea symbiosa* | 99.04 | — | — | — | — | — | — | — | — |
+| 1044E | myloasm | bin1 | u300900ctg | 6.88 | *Hungatella effluvii* | 95.05 | — | — | — | — | — | — | — | — |
+| 1044N | hifiasm-meta | bin1 | s3.ctg000004c | 2.64 | *E. faecium* | 99.02 | **789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| 1044N | myloasm | bin1 | u856496ctg | 2.64 | *E. faecium* | 99.13 | **789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| 1179C | hifiasm-meta | bin2 | s0.ctg000001c | 2.83 | *E. faecium* | 99.28 | **18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| 1179C | myloasm | bin2 | u34442ctg | 2.84 | *E. faecium* | 99.28 | **18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| 1179C | hifiasm-meta | bin2 | s1.ctg000002c | 2.97 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| 1179I | hifiasm-meta | bin1 | s1.ctg000002c | 3.01 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| 1179I | myloasm | bin1 | u1202231ctg | 2.97 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+
+**Summary of findings:**
+
+- **Patient 1044N → ST789.** Both assemblers independently recovered a chromosome-scale circular contig (~2.64 Mb) confirmed as *E. faecium* by GTDB-Tk (>99% ANI) and assigned to ST789.
+- **Patient 1179I → ST736.** Both assemblers agree on ST736; both contigs confirmed *E. faecium* (99.19% ANI).
+- **Patient 1179C → ST18 + ST736.** Two distinct *E. faecium* STs: ST18 supported by two concordant contigs (~2.83–2.84 Mb) and ST736 by a second hifiasm-meta contig (~2.97 Mb), consistent with co-colonisation by two strains. ST736 is shared with patient 1179I, possibly indicating clonal spread.
+- **Patient 1044E → one novel *E. faecium* ST + five contaminating chromosomes.** GTDB-Tk confirms only two of the seven circular contigs as *E. faecium*: the hifiasm-meta bin10 contig (~2.82 Mb, 99.28% ANI) and the myloasm u444610ctg (~2.85 Mb, 99.28% ANI). These carry 6 exact MLST allele matches but a *gdh* allele only similar to allele 1 (~), yielding no catalogued ST — consistent with a novel allele or novel ST. The remaining five large myloasm contigs (3.4–6.9 Mb) are **mis-binned contaminants**: GTDB-Tk assigns them to *Sellimonas intestinalis*, *Eubacterium callanderi*, *Enterocloster bolteae*, *Otoolea symbiosa*, and *Hungatella effluvii* (all Lachnospiraceae/Eubacteriaceae), explaining the absence of any *E. faecium* MLST loci.
+
+#### GTDB-Tk focal classification of circular contigs
+
+To independently verify species identity and detect potential bin contamination, GTDB-Tk v2.4.1 (GTDB r226) was run directly on the 14 circular contig FASTAs using `classify_wf`. The 14 FASTAs were staged into a flat input directory with sample-prefixed filenames (`{sample}__{original_filename}.fna`) to ensure unique genome IDs traceable to their source.
+
+All 14 genomes were classified via the ANI pre-screening step (skani v0.2.2 against the Mash reference sketch), completing in seconds; the Identify/Align steps were skipped as all genomes were placed by ANI.
+
+```bash
+sbatch /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/gtdbtk_circular_contigs.sh
+# Staged input:  analyses/enterococcus_diversity_III/gtdb_circular/input_genomes/
+# Output:        analyses/enterococcus_diversity_III/gtdb_circular/
+#   gtdbtk.bac120.summary.tsv  (primary classification table)
+```
 

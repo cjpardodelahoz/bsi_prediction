@@ -53,8 +53,9 @@ echo "FASTA:  ${FASTA}"
 kraken2 --db "${KRAKEN_DB}" \
     --threads 16 \
     --report "${OUT_DIR}/${SAMPLE}_kraken_report.txt" \
-    --output - \
-    "${FASTA}" \
-    | gzip > "${OUT_DIR}/${SAMPLE}_kraken_output.txt.gz"
+    --output "${OUT_DIR}/${SAMPLE}_kraken_output.txt" \
+    "${FASTA}"
+
+gzip "${OUT_DIR}/${SAMPLE}_kraken_output.txt"
 
 echo "Done. Report: ${OUT_DIR}/${SAMPLE}_kraken_report.txt"

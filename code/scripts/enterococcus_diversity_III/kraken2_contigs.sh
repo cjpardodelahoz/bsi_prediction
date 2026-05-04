@@ -7,7 +7,7 @@
 # Input:
 #   analyses/enterococcus_diversity_III/assembly/{assembler}/{sample}/*.fasta / *.fa
 # Output:
-#   analyses/enterococcus_diversity_III/qc/taxonomy/kraken2/{assembler}/{sample}/
+#   analyses/enterococcus_diversity_III/kraken2/{assembler}/{sample}/
 #     {sample}_kraken_report.txt
 #     {sample}_kraken_output.txt.gz   (compressed to save space)
 
@@ -28,7 +28,7 @@ conda activate kraken2
 SAMPLES=( bc2017 1179C 1179I 1044E 1044N bc2057 )
 ASSEMBLERS=( hifiasm_meta myloasm )
 ASM_DIR="analyses/enterococcus_diversity_III/assembly"
-OUT_BASE="analyses/enterococcus_diversity_III/qc/taxonomy/kraken2"
+OUT_BASE="analyses/enterococcus_diversity_III/kraken2"
 KRAKEN_DB="/data1/xavierj/carlos/dbs/kraken/18042025"
 
 # Map task ID to (sample, assembler)

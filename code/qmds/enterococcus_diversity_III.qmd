@@ -277,7 +277,9 @@ Kraken2 species-level reports confirm substantial *E. faecium* signal in all pat
 | myloasm | 1044E | 33 | 29 |
 | myloasm | 1044N | 56 | 48 |
 
-#### *E. faecium* FASTA sorting
+#### *E. faecium* contig sorting
+
+##### Pilot: bin-based approach
 
 GTDB-Tk classified bins and Kraken2 per-contig outputs were combined to produce two sets of FASTAs per sample × assembler, written to `analyses/enterococcus_diversity_III/efaecium/{sample}/`:
 
@@ -302,7 +304,7 @@ Second-level output location and naming:
 - File pattern: `{assembler}_bin{bin_id}_circular_{contig_id}.fasta`
 - Inclusion criterion: circular contig and length >= 2,000,000 bp
 
-> **Note on Kraken2 per-contig output bug:** the original `kraken2_contigs.sh` used `--output -` piped to `gzip`, which produced empty (20-byte) gz files. A fix run (`kraken2_fix_patients.sh`) regenerated the per-contig outputs using `--output <file>` followed by a separate `gzip` step; these are stored in `qc/taxonomy/kraken2_fix/` and were used for the unbinned extraction above. The original `kraken2_contigs.sh` has been corrected — future pipeline iterations will write valid per-contig output directly to `qc/taxonomy/kraken2/` and will not require a rerun.
+> **Note on Kraken2 per-contig output bug:** the original `kraken2_contigs.sh` used `--output -` piped to `gzip`, which produced empty (20-byte) gz files. A fix run (`kraken2_fix_patients.sh`) regenerated the per-contig outputs for the four patient samples using `--output <file>` followed by a separate `gzip` step; those outputs were stored in `qc/taxonomy/kraken2_fix/`. The control samples were unaffected (their outputs were written to `qc/taxonomy/kraken2/`). All outputs have now been consolidated into the canonical `kraken2/{assembler}/{sample}/` directory, and `kraken2_contigs.sh` has been corrected to write there directly for all future runs.
 
 #### MLST classification of circular contigs
 
@@ -352,4 +354,68 @@ sbatch /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_
 # Output:        analyses/enterococcus_diversity_III/gtdb_circular/
 #   gtdbtk.bac120.summary.tsv  (primary classification table)
 ```
+
+> **Motivation for revised workflow:** GTDB-Tk confirmed that five of the seven circular contigs ≥2 Mb from the 1044E myloasm `bin1` are non-*E. faecium* organisms mis-binned by VAMB (*Sellimonas intestinalis*, *Eubacterium callanderi*, *Enterocloster bolteae*, *Otoolea symbiosa*, *Hungatella effluvii*). Using VAMB bins as the sorting unit therefore introduces assembly-level contamination. The scripts from this pilot are preserved in `code/scripts/enterococcus_diversity_III/archive/`; their HPC outputs are preserved in `analyses/enterococcus_diversity_III/bin_based/`. The primary workflow below bypasses binning entirely.
+
+##### Primary workflow: assembly-level contig sorting
+
+The bin-free approach classifies contigs individually, avoiding VAMB bin contamination. Two parallel pathways are applied per sample × assembler:
+
+**Pathway 1 — GTDB-confirmed circular chromosomes (≥2 Mb):** All circular contigs ≥2 Mb are extracted directly from raw assembly FASTAs (not bins), classified individually by GTDB-Tk `classify_wf`, and only contigs assigned to *s__Enterococcus_B faecium* are retained. This yields high-confidence, species-verified chromosome-scale sequences.
+
+**Pathway 2 — Kraken2 *E. faecium* clade contigs (linear + small circular):** All contigs assigned to the *E. faecium* clade by Kraken2 are collected from the per-contig output, excluding any contig already captured by Pathway 1 (via the circular manifest).
+
+Each sample's output directory contains:
+
+- `{assembler}_circular_{contig_id}.fasta` — one file per GTDB-confirmed *E. faecium* circular contig (≥2 Mb)
+- `{assembler}_kraken_efaecium_linear.fasta` — all remaining Kraken2 *E. faecium* clade contigs
+
+**Pipeline (run sequentially, each step depends on the prior):**
+
+```
+extract_all_circular_contigs.sh   (Step 1: extract circular >=2Mb from all assemblies)
+             |
+gtdbtk_all_circular.sh            (Step 2: GTDB-Tk on all circular contigs)
+             |
+sort_efaecium_contigs.sh          (Step 3: GTDB filter + Kraken2 linear filter)
+             |
+mlst_circular_efaecium.sh         (Step 4: MLST on GTDB-confirmed E. faecium circulars)
+```
+
+**Commands:**
+
+```bash
+# Step 1 — extract circular contigs
+JOB1=$(sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/extract_all_circular_contigs.sh \
+  | awk '{print $NF}')
+
+# Step 2 — GTDB-Tk (after Step 1)
+JOB2=$(sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  --dependency=afterok:${JOB1} \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/gtdbtk_all_circular.sh \
+  | awk '{print $NF}')
+
+# Step 3 — sort E. faecium contigs (after Step 2)
+JOB3=$(sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  --dependency=afterok:${JOB2} \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/sort_efaecium_contigs.sh \
+  | awk '{print $NF}')
+
+# Step 4 — MLST (after Step 3)
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  --dependency=afterok:${JOB3} \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/mlst_circular_efaecium.sh
+```
+
+Output directories:
+
+- `analyses/enterococcus_diversity_III/all_circular_contigs/` — per-contig FASTAs + `circular_manifest.tsv`
+- `analyses/enterococcus_diversity_III/gtdb_circular/` — GTDB-Tk classification (replacing old bin-based run)
+- `analyses/enterococcus_diversity_III/efaecium/{sample}/` — primary sorted *E. faecium* contigs
+- `analyses/enterococcus_diversity_III/mlst/` — MLST results (`circular_efaecium_mlst.tsv`)
+- `analyses/enterococcus_diversity_III/bin_based/` — archived bin-based outputs from pilot
+
+**Results:** *(pending — jobs to be submitted)*
+
 

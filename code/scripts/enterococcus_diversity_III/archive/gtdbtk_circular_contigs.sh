@@ -1,5 +1,11 @@
 #!/bin/bash
 #
+# SUPERSEDED — 2025. This script ran GTDB-Tk on circular contigs extracted
+# from VAMB E. faecium bins. It was replaced by gtdbtk_all_circular.sh after
+# bin-level contamination was detected in the 1044E myloasm assembly.
+# The new script operates on contigs extracted directly from raw assemblies.
+# See: code/scripts/enterococcus_diversity_III/gtdbtk_all_circular.sh
+#
 # gtdbtk_circular_contigs.sh
 # GTDB-Tk species classification of E. faecium circular contigs >= 2 Mb.
 #

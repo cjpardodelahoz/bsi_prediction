@@ -1,4 +1,12 @@
 #!/bin/bash
+#
+# SUPERSEDED — 2025. This script extracted E. faecium bin FASTAs + Kraken2 unbinned
+# clade contigs using VAMB bins as the primary sorting unit. It was replaced by
+# sort_efaecium_contigs.sh after GTDB-Tk revealed that VAMB bin1 (1044E/myloasm)
+# contained 5 mis-binned non-E. faecium chromosomes (Lachnospiraceae/Eubacteriaceae).
+# The new workflow operates directly on raw assembly contigs (bin-free).
+# See: code/scripts/enterococcus_diversity_III/sort_efaecium_contigs.sh
+#
 #SBATCH --job-name=efaecium_extract
 #SBATCH --output=log/enterococcus_diversity_III/efaecium_extract_%j.out
 #SBATCH --error=log/enterococcus_diversity_III/efaecium_extract_%j.err

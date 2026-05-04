@@ -1,3 +1,9 @@
+# SUPERSEDED — 2025. This script extracted circular contigs >= 2 Mb from VAMB
+# bin FASTAs (efaecium_extract_from_kraken.sh output). It was replaced by
+# extract_all_circular_contigs.py after GTDB-Tk confirmed bin-level contamination
+# in the 1044E myloasm assembly. The new script reads raw assembly FASTAs directly.
+# See: code/scripts/enterococcus_diversity_III/extract_all_circular_contigs.py
+
 from pathlib import Path
 import re
 

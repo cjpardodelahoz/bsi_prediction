@@ -1,5 +1,11 @@
 #!/bin/bash
 #
+# SUPERSEDED — 2025. This script ran MLST on circular contigs extracted
+# from VAMB E. faecium bins. It was replaced by mlst_circular_efaecium.sh
+# which reads from efaecium/{sample}/{assembler}_circular_{contig_id}.fasta
+# (output of sort_efaecium_contigs.sh — bin-free assembly-level workflow).
+# See: code/scripts/enterococcus_diversity_III/mlst_circular_efaecium.sh
+#
 # mlst_circular_contigs.sh
 # MLST classification of E. faecium circular contigs (>= 2 Mb).
 #

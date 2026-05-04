@@ -40,6 +40,7 @@ from Bio import SeqIO
 from Bio.SeqFeature import SeqFeature
 import csv
 import re
+import glob
 
 # -----------------------------------------------------------------------
 # Configuration
@@ -61,7 +62,7 @@ GENOMES = [
         'assembler': 'reference',
         'st':        'ST17',
         'gbk':       LOCAL_ROOT / 'misc_files/enterococcus_diversity/efaecium_DO.gbk',
-        'isescan':   None,   # reference has transposase CDS already annotated
+        'isescan_dir': None,
         'safe_id':   None,
     },
     {
@@ -70,7 +71,7 @@ GENOMES = [
         'assembler': 'hifiasm_meta',
         'st':        'novel',
         'gbk':       ANA_ROOT / 'prokka/1044E__hifiasm_meta__s10_ctg000011c/1044E__hifiasm_meta__s10_ctg000011c.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1044E__hifiasm_meta__s10_ctg000011c/s10_ctg000011c.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1044E__hifiasm_meta__s10_ctg000011c',
         'safe_id':   's10_ctg000011c',
     },
     {
@@ -79,7 +80,7 @@ GENOMES = [
         'assembler': 'myloasm',
         'st':        'novel',
         'gbk':       ANA_ROOT / 'prokka/1044E__myloasm__u444610ctg/1044E__myloasm__u444610ctg.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1044E__myloasm__u444610ctg/u444610ctg.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1044E__myloasm__u444610ctg',
         'safe_id':   'u444610ctg',
     },
     {
@@ -88,7 +89,7 @@ GENOMES = [
         'assembler': 'hifiasm_meta',
         'st':        'ST789',
         'gbk':       ANA_ROOT / 'prokka/1044N__hifiasm_meta__s3_ctg000004c/1044N__hifiasm_meta__s3_ctg000004c.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1044N__hifiasm_meta__s3_ctg000004c/s3_ctg000004c.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1044N__hifiasm_meta__s3_ctg000004c',
         'safe_id':   's3_ctg000004c',
     },
     {
@@ -97,7 +98,7 @@ GENOMES = [
         'assembler': 'myloasm',
         'st':        'ST789',
         'gbk':       ANA_ROOT / 'prokka/1044N__myloasm__u856496ctg/1044N__myloasm__u856496ctg.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1044N__myloasm__u856496ctg/u856496ctg.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1044N__myloasm__u856496ctg',
         'safe_id':   'u856496ctg',
     },
     {
@@ -106,7 +107,7 @@ GENOMES = [
         'assembler': 'hifiasm_meta',
         'st':        'ST18',
         'gbk':       ANA_ROOT / 'prokka/1179C__hifiasm_meta__s0_ctg000001c/1179C__hifiasm_meta__s0_ctg000001c.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1179C__hifiasm_meta__s0_ctg000001c/s0_ctg000001c.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1179C__hifiasm_meta__s0_ctg000001c',
         'safe_id':   's0_ctg000001c',
     },
     {
@@ -115,7 +116,7 @@ GENOMES = [
         'assembler': 'hifiasm_meta',
         'st':        'ST736',
         'gbk':       ANA_ROOT / 'prokka/1179C__hifiasm_meta__s1_ctg000002c/1179C__hifiasm_meta__s1_ctg000002c.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1179C__hifiasm_meta__s1_ctg000002c/s1_ctg000002c.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1179C__hifiasm_meta__s1_ctg000002c',
         'safe_id':   's1_ctg000002c',
     },
     {
@@ -124,7 +125,7 @@ GENOMES = [
         'assembler': 'myloasm',
         'st':        'ST18',
         'gbk':       ANA_ROOT / 'prokka/1179C__myloasm__u34442ctg/1179C__myloasm__u34442ctg.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1179C__myloasm__u34442ctg/u34442ctg.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1179C__myloasm__u34442ctg',
         'safe_id':   'u34442ctg',
     },
     {
@@ -133,7 +134,7 @@ GENOMES = [
         'assembler': 'hifiasm_meta',
         'st':        'ST736',
         'gbk':       ANA_ROOT / 'prokka/1179I__hifiasm_meta__s1_ctg000002c/1179I__hifiasm_meta__s1_ctg000002c.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1179I__hifiasm_meta__s1_ctg000002c/s1_ctg000002c.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1179I__hifiasm_meta__s1_ctg000002c',
         'safe_id':   's1_ctg000002c',
     },
     {
@@ -142,7 +143,7 @@ GENOMES = [
         'assembler': 'myloasm',
         'st':        'ST736',
         'gbk':       ANA_ROOT / 'prokka/1179I__myloasm__u1202231ctg/1179I__myloasm__u1202231ctg.gbk',
-        'isescan':   ANA_ROOT / 'isescan/1179I__myloasm__u1202231ctg/u1202231ctg.fasta.tsv',
+        'isescan_dir': ANA_ROOT / 'isescan/1179I__myloasm__u1202231ctg',
         'safe_id':   'u1202231ctg',
     },
 ]
@@ -151,12 +152,21 @@ GENOMES = [
 # -----------------------------------------------------------------------
 # Helper: load ISEScan TSV into a list of dicts
 # -----------------------------------------------------------------------
-def load_isescan(tsv_path):
-    """Return list of IS element dicts; empty list if file missing or empty."""
-    if tsv_path is None or not Path(tsv_path).exists():
+def load_isescan(isescan_dir, safe_id):
+    """
+    Find the ISEScan TSV for this genome under isescan_dir.
+    ISEScan places the TSV in a temp-named subdir:
+      {isescan_dir}/{tmp.XXXXX}/{safe_id}.fasta.tsv
+    Use a glob to locate it regardless of temp dir name.
+    Returns list of IS element dicts; empty list if not found.
+    """
+    if isescan_dir is None:
+        return []
+    matches = list(Path(isescan_dir).glob(f'**/{safe_id}.fasta.tsv'))
+    if not matches:
         return []
     rows = []
-    with open(tsv_path) as fh:
+    with open(matches[0]) as fh:
         rd = csv.DictReader(fh, delimiter='\t')
         for row in rd:
             rows.append(row)
@@ -247,7 +257,8 @@ rows_out = []
 for genome in GENOMES:
     gid     = genome['genome_id']
     gbk_p   = genome['gbk']
-    ise_p   = genome['isescan']
+    ise_dir = genome['isescan_dir']
+    safe_id = genome['safe_id']
     sample  = genome['sample']
     asm     = genome['assembler']
     st      = genome['st']
@@ -259,7 +270,7 @@ for genome in GENOMES:
     print(f'[INFO] Processing {gid}...')
 
     # Load ISEScan results
-    is_rows = load_isescan(ise_p)
+    is_rows = load_isescan(ise_dir, safe_id)
     print(f'  ISEScan IS elements: {len(is_rows)}')
 
     # Parse GBK — take first (and only) record for these complete chromosomes

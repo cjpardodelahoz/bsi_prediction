@@ -50,21 +50,18 @@ nbhd <- read_tsv(nbhd_tsv, show_col_types = FALSE)
 # -----------------------------------------------------------------------
 # Define row order (genome_id → display label + sort key)
 # -----------------------------------------------------------------------
-# ST sort order: reference first, then ST18, ST736, ST789, novel
-ST_ORDER <- c('ST17', 'ST18', 'ST736', 'ST789', 'novel')
-
+# Row order: reference first, then alphabetically by sample, then assembler
 genome_meta <- nbhd %>%
     select(genome_id, sample, assembler, st) %>%
     distinct() %>%
     mutate(
-        st_rank = match(st, ST_ORDER),
-        st_rank = if_else(is.na(st_rank), length(ST_ORDER) + 1L, st_rank),
-        label   = case_when(
-            genome_id == 'DO_reference' ~ 'DO reference | — | ST17',
+        is_ref    = genome_id == 'DO_reference',
+        label     = case_when(
+            genome_id == 'DO_reference' ~ 'DO reference | ref | ST17',
             TRUE ~ paste0(sample, ' | ', assembler, ' | ', st)
         )
     ) %>%
-    arrange(st_rank, sample, assembler) %>%
+    arrange(desc(is_ref), sample, assembler) %>%
     mutate(row_order = row_number())
 
 nbhd <- nbhd %>%
@@ -159,7 +156,7 @@ p <- ggplot(
         plot.subtitle      = element_text(size = 9, color = 'grey40')
     ) +
     labs(
-        title    = expression(italic('pbp5') ~ 'gene cluster — ±5 gene neighborhood'),
+        title    = expression(italic('pbp5') ~ 'gene cluster - +/-5 gene neighborhood'),
         subtitle = 'E. faecium circular chromosomes (9 patient isolates + reference DO); arrows normalized to pbp5 TSS'
     )
 

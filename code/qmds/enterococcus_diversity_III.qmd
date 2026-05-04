@@ -416,6 +416,28 @@ Output directories:
 - `analyses/enterococcus_diversity_III/mlst/` — MLST results (`circular_efaecium_mlst.tsv`)
 - `analyses/enterococcus_diversity_III/bin_based/` — archived bin-based outputs from pilot
 
-**Results:** *(pending — jobs to be submitted)*
+**Results:**
+
+GTDB-Tk classified all 36 circular contigs ≥2 Mb across 4 patient samples × 2 assemblers. Of these, **9 were confirmed *E. faecium*** (identical to the bin-based pilot — no additional *E. faecium* contigs were missed). The remaining contigs represent other commensal organisms co-colonizing these patients; notably:
+
+- **1044E hifiasm_meta** yielded 9 additional large circular chromosomes (not captured in the pilot's bin-based view of hifiasm): *Enterocloster bolteae*, *Eubacterium callanderi*, *Thomasclavelia ramosa*, *Clostridioides difficile*, *Faecalimonas phoceensis*, *Clostridium_AQ innocuum*, *Hungatella effluvii*, *Blautia coccoides*, and an *Enterococcus faecalis* chromosome. These are genuine assembled chromosomes from other gut microbiome members.
+- **1179C** had two additional hifiasm_meta circular contigs (*Levilactobacillus brevis*, 2.45 Mb; *Pediococcus acidilactici*, 2.01 Mb) and a large myloasm contig (*Escherichia coli*, 4.97 Mb).
+- **1179I** had additional circular contigs from *Lacticaseibacillus rhamnosus* and *Staphylococcus epidermidis* (recovered by both assemblers).
+
+All non-*E. faecium* contigs were correctly excluded by the GTDB filter. The MLST results are fully concordant with the pilot:
+
+| Sample | Assembler | Contig | Size (Mb) | GTDB species | ANI (%) | ST | adk | atpA | ddl | gdh | gyd | pstS | purK |
+|--------|-----------|--------|-----------|-------------|---------|-----|-----|------|-----|-----|-----|------|------|
+| 1044E | hifiasm_meta | s10.ctg000011c | 2.82 | *E. faecium* | 99.28 | — | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| 1044E | myloasm | u444610ctg | 2.85 | *E. faecium* | 99.28 | — | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| 1044N | hifiasm_meta | s3.ctg000004c | 2.64 | *E. faecium* | 99.02 | **789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| 1044N | myloasm | u856496ctg | 2.64 | *E. faecium* | 99.13 | **789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| 1179C | hifiasm_meta | s0.ctg000001c | 2.83 | *E. faecium* | 99.28 | **18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| 1179C | hifiasm_meta | s1.ctg000002c | 2.97 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| 1179C | myloasm | u34442ctg | 2.84 | *E. faecium* | 99.28 | **18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| 1179I | hifiasm_meta | s1.ctg000002c | 3.01 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| 1179I | myloasm | u1202231ctg | 2.97 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+
+ST assignments are identical to the pilot: 1044N → ST789; 1179I → ST736; 1179C → ST18 + ST736 (co-colonisation); 1044E → novel ST (near-exact profile with *gdh* ~1, not catalogued).
 
 

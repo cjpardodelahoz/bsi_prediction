@@ -277,9 +277,9 @@ Kraken2 species-level reports confirm substantial *E. faecium* signal in all pat
 | myloasm | 1044E | 33 | 29 |
 | myloasm | 1044N | 56 | 48 |
 
-#### *E. faecium* contig sorting
+## Phase II - *E. faecium* contig sorting
 
-##### Pilot: bin-based approach
+### Pilot: bin-based approach
 
 GTDB-Tk classified bins and Kraken2 per-contig outputs were combined to produce two sets of FASTAs per sample × assembler, written to `analyses/enterococcus_diversity_III/efaecium/{sample}/`:
 
@@ -357,7 +357,7 @@ sbatch /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_
 
 > **Motivation for revised workflow:** GTDB-Tk confirmed that five of the seven circular contigs ≥2 Mb from the 1044E myloasm `bin1` are non-*E. faecium* organisms mis-binned by VAMB (*Sellimonas intestinalis*, *Eubacterium callanderi*, *Enterocloster bolteae*, *Otoolea symbiosa*, *Hungatella effluvii*). Using VAMB bins as the sorting unit therefore introduces assembly-level contamination. The scripts from this pilot are preserved in `code/scripts/enterococcus_diversity_III/archive/`; their HPC outputs are preserved in `analyses/enterococcus_diversity_III/bin_based/`. The primary workflow below bypasses binning entirely.
 
-##### Primary workflow: assembly-level contig sorting
+### Primary workflow: assembly-level contig sorting
 
 The bin-free approach classifies contigs individually, avoiding VAMB bin contamination. Two parallel pathways are applied per sample × assembler:
 
@@ -439,5 +439,110 @@ All non-*E. faecium* contigs were correctly excluded by the GTDB filter. The MLS
 | 1179I | myloasm | u1202231ctg | 2.97 | *E. faecium* | 99.19 | **736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
 
 ST assignments are identical to the pilot: 1044N → ST789; 1179I → ST736; 1179C → ST18 + ST736 (co-colonisation); 1044E → novel ST (near-exact profile with *gdh* ~1, not catalogued).
+
+## Phase III — *pbp5* cluster annotation and IS element survey
+
+### Goal
+
+Annotate the 9 confirmed *E. faecium* circular chromosomes (§ Phase II) with Prokka and ISEScan to characterise the structure of the beta-lactam resistance gene cluster (*ftsW3* – *psr* – *pbp5*) across the four patient strains and two assemblers, with particular attention to IS element insertions that can disrupt or upregulate resistance gene expression.
+
+### Environments and tools
+
+| Tool | Version | Conda env | Notes |
+|------|---------|-----------|-------|
+| Prokka | (system) | `prokka` (pre-installed on HPC) | Gene annotation; `--proteins efaecium_DO.gbk` to propagate *E. faecium* gene names |
+| ISEScan | 1.7.3 | `isescan` (`software/conda/isescan.yml`) | IS element detection; HMM-based |
+| BioPython | 1.78 | `biopython` (local) | GBK parsing and IS coordinate merging |
+| gggenes | 0.6.0 | `r-4.4.2` (local) | Strand-aware gene arrow visualisation |
+
+### Pipeline
+
+**Step 1 — Prokka annotation (SLURM array, job 2286479)**
+
+`code/scripts/enterococcus_diversity_III/prokka_circular_efaecium.sh` — SLURM array of 9 tasks (one per genome). Each task:
+
+1. Sanitizes the FASTA header to comply with Prokka `--compliant` (≤20-char alphanumeric IDs): myloasm headers are truncated at `_len-`; hifiasm headers have dots replaced with underscores.
+2. Runs Prokka with `--genus Enterococcus --species faecium --usegenus --compliant --addgenes --proteins misc_files/enterococcus_diversity/efaecium_DO.gbk` and a unique `--locustag` prefix (EFM001–EFM009) to avoid locus tag collisions between genomes.
+
+Output: `analyses/enterococcus_diversity_III/prokka/{prefix}/{prefix}.gbk`
+
+**Step 2 — ISEScan IS element detection (SLURM array, job 2287347)**
+
+`code/scripts/enterococcus_diversity_III/isescan_circular_efaecium.sh` — parallel array of 9 tasks, independent of Step 1. Same header sanitization ensures sequence IDs match Prokka output.
+
+Output: `analyses/enterococcus_diversity_III/isescan/{prefix}/tmp.*/` — TSV with IS family, cluster, coordinates, completeness (c/p), and transposase ORF coordinates.
+
+**Step 3 — Neighborhood extraction (local, `extract_pbp5_neighborhood.py`)**
+
+For each of the 9 patient GBKs + reference *E. faecium* DO (10 total): extracts ±5 CDS features around *pbp5* (located by `/gene="pbp5"` qualifier), cross-references each feature against ISEScan IS element coordinates, and normalises plot coordinates so *pbp5* always points rightward at position 0. Output: `analyses/enterococcus_diversity_III/pbp5_neighborhood/neighborhood.tsv`.
+
+**Step 4 — Visualisation (local, `plot_pbp5_neighborhood.R`)**
+
+Generates strand-aware gene arrow plot with `gggenes`; rows ordered alphabetically by sample with reference at the bottom; *pbp5* (coral), *psr* (orange), *ftsW3* (cornflower blue), IS/transposase elements (dark grey), other named CDS (teal), hypothetical proteins (light grey).
+
+```bash
+# Sync and submit (from local project root)
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' code/ \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+# Step 1: Prokka (job 2286479)
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/prokka_circular_efaecium.sh"
+
+# Step 2: ISEScan (job 2287347, parallel with Step 1)
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/enterococcus_diversity_III/isescan_circular_efaecium.sh"
+
+# After both complete: rsync outputs and run local scripts
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/prokka/ \
+  analyses/enterococcus_diversity_III/prokka/
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/isescan/ \
+  analyses/enterococcus_diversity_III/isescan/
+
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp5_neighborhood.py
+
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_neighborhood.R
+```
+
+### Results
+
+#### Prokka annotation
+
+All 9 genomes annotated successfully. *pbp5* and *ftsW3* were identified in every genome, confirming successful propagation of gene names from the *E. faecium* DO reference. IS element counts from ISEScan ranged from 92 to 150 per chromosome, consistent with the IS-rich character typical of clinical *E. faecium*.
+
+| Genome | Sample | Assembler | ST | IS elements |
+|--------|--------|-----------|-----|-------------|
+| 1044E__hifiasm_meta__s10_ctg000011c | 1044E | hifiasm_meta | novel | 118 |
+| 1044E__myloasm__u444610ctg | 1044E | myloasm | novel | 118 |
+| 1044N__hifiasm_meta__s3_ctg000004c | 1044N | hifiasm_meta | ST789 | 92 |
+| 1044N__myloasm__u856496ctg | 1044N | myloasm | ST789 | 92 |
+| 1179C__hifiasm_meta__s0_ctg000001c | 1179C | hifiasm_meta | ST18 | 134 |
+| 1179C__hifiasm_meta__s1_ctg000002c | 1179C | hifiasm_meta | ST736 | 145 |
+| 1179C__myloasm__u34442ctg | 1179C | myloasm | ST18 | 135 |
+| 1179I__hifiasm_meta__s1_ctg000002c | 1179I | hifiasm_meta | ST736 | 150 |
+| 1179I__myloasm__u1202231ctg | 1179I | myloasm | ST736 | 143 |
+
+#### *pbp5* cluster structure
+
+```{r pbp5-cluster-plot, fig.cap="**pbp5 cluster structure across E. faecium patient strains.** Strand-aware gene arrows normalised so pbp5 always points rightward at position 0. IS/transposase elements (dark grey) annotated with IS family from ISEScan. Rows ordered alphabetically by sample; E. faecium DO reference (ST17) shown at bottom. Concordant assembler pairs (hifiasm_meta / myloasm) for the same patient are adjacent.", out.width="100%", echo=FALSE}
+knitr::include_graphics("../../analyses/enterococcus_diversity_III/pbp5_neighborhood/pbp5_cluster_plot.png")
+```
+
+The ±5 CDS neighborhood of *pbp5* reveals two distinct cluster configurations across the patient strains:
+
+**Clean cluster — 1179C (ST18, ST736) and 1179I (ST736):**
+The cluster is structurally intact: *ftsW3* – *psr* – *pbp5*, with no IS elements within the five-gene window flanking *pbp5*. The directly adjacent *psr* (LytR transcriptional regulator) and *ftsW3* (cell division protein) genes are uninterrupted and conserved identically between both assemblers per patient.
+
+**IS element insertion — 1044E (novel ST) and 1044N (ST789):**
+A two-ORF IS982 element (one hypothetical ORF + one IS4-family transposase, both classified as IS982 complete by ISEScan) is inserted between *ftsW3* and *psr*, immediately upstream of *psr*. This insertion is present in **both assemblers** for each patient (hifiasm_meta and myloasm), confirming it is a genuine genomic feature and not an assembly artefact. The *psr* – *pbp5* adjacency is preserved; the IS element lengthens the *ftsW3*–*psr* intergenic space by ~2 kb.
+
+**Reference *E. faecium* DO (ST17, CP003583.1):**
+The reference has the ancestral *ftsW3* – *psr* – *pbp5* arrangement but carries a transposase ORF further upstream of *ftsW3* (outside the ±3-gene window of *pbp5*), and an additional hypothetical ORF between *psr* and *pbp5* not present in the patient strains. The cluster orientation in DO is on the complement strand, while all patient strains assembled the cluster on the forward strand — reflecting contig orientation rather than a biological inversion.
+
+**Interpretation:**
+The IS982/IS4 insertion between *ftsW3* and *psr* in 1044E and 1044N is consistent with a transposition event that occurred in a common ancestor of these two patients' strains. This type of insertion upstream of *psr* could affect the transcriptional coupling of the *ftsW3–psr–pbp5* operon. The 1179 patients (ST18/ST736) lack this insertion entirely, suggesting they carry strains from a distinct evolutionary lineage in which the cluster remains uninterrupted.
+
 
 

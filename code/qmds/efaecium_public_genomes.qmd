@@ -67,24 +67,24 @@ Outputs:
 ## Step 2 — Parse assembly metadata
 
 Handled automatically at the end of `download_efaecium_public.sh` via
-`software/custom/ncbi_jsonl_to_csv.py`. After rsyncing, the parsed CSV is at
-`analyses/efaecium_public/ncbi/assembly_metadata.csv`.
-
-Rsync after download:
-
-```{bash}
-rsync -avz --progress \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/ncbi/ \
-    analyses/efaecium_public/ncbi/
-```
+`software/custom/ncbi_jsonl_to_csv.py`. The parsed CSV is at
+`analyses/efaecium_public/ncbi/assembly_metadata.csv` on HPC.
+Steps 3 and 4 (filtering) also run on HPC — no local rsync needed.
 
 ## Step 3 — Filter to human-associated isolates
 
-Retain genomes where `host_taxid == 9606`, or `host` contains "Homo sapiens"
-or "human" (case-insensitive), or `isolation_source` contains "human"/"blood"/
-"urine"/"wound" (heuristic). Exclude metagenome-assembled genomes.
+The NCBI assembly metadata does not carry BioSample-level `isolation_source`.
+`host_taxid` is populated for only ~55 of 1,936 assemblies; the remainder are
+`NA`. Since RefSeq *E. faecium* is predominantly clinical/human-associated, we
+exclude only explicitly non-human isolates (e.g. bovine, `host_taxid = 9913`)
+and metagenome-assembled genomes.
 
-Run locally after rsyncing the metadata CSV.
+Run on HPC with `code/scripts/efaecium_public/filter_efaecium.R`.
+
+```{bash}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/filter_efaecium.R  # or run via Rscript
+```
 
 ```{r}
 library(tidyverse)
@@ -94,24 +94,20 @@ meta <- read_csv("analyses/efaecium_public/ncbi/assembly_metadata.csv")
 human_meta <- meta |>
   filter(
     assembly_level != "Metagenome-Assembled Genome" | is.na(assembly_level),
-    host_taxid == "9606" |
-      grepl("Homo sapiens|human", host, ignore.case = TRUE) |
-      grepl("human|blood|urine|wound|fec|stool|rectal|hospital|patient",
-            isolation_source, ignore.case = TRUE)
+    is.na(host_taxid) | host_taxid == 9606
   )
 
 cat("Total genomes:", nrow(meta), "\n")
-cat("Human-associated:", nrow(human_meta), "\n")
+cat("After host filter:", nrow(human_meta), "\n")
 
 write_csv(human_meta, "analyses/efaecium_public/human_genome_metadata.csv")
-write_lines(human_meta$accession, "analyses/efaecium_public/human_accessions.txt")
 ```
 
 ## Step 4 — Quality filter from NCBI metadata
 
 NCBI assembly metadata already includes CheckM2-derived `checkm_completeness`
-and `checkm_contamination` fields (parsed in Step 2). Apply the same thresholds
-(≥90% completeness, ≤5% contamination) locally — no HPC job needed.
+and `checkm_contamination` fields (parsed in Step 2). All 1,936 genomes have
+completeness ≥95% (range 95.49–99.84); 6 have contamination >5%.
 
 ```{r}
 library(tidyverse)

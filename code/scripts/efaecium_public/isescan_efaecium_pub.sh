@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --time=2:00:00
-#SBATCH --array=1-NGENOMES    # replace NGENOMES after QC pass list is known
+#SBATCH --array=1-1910
 
 # ISEScan on Prokka-annotated public E. faecium genomes.
 # Run AFTER prokka_efaecium_pub.sh is complete.

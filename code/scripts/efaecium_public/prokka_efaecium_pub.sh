@@ -5,7 +5,7 @@
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=8G
 #SBATCH --time=2:00:00
-#SBATCH --array=1-NGENOMES    # replace NGENOMES after QC pass list is known
+#SBATCH --array=1-1910
 
 # Prokka annotation for each QC-passing public E. faecium genome.
 # Uses E. faecium DO as reference protein set (same as Phase III pipeline).

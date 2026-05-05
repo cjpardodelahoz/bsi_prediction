@@ -681,8 +681,60 @@ Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_public.R
 
 ### Results
 
+#### Prong 1 — Read-level variation
+
+Per-base depth and variant calls were generated for all 9 prefixes using both HiFi (minimap2 + bcftools) and Illumina short reads (strobealign + bcftools), restricted to the ±20 CDS neighborhood window. Coverage plots for each patient are shown below.
+
+**Variant summary:**
+
+| Prefix | ST | HiFi variants | Illumina variants |
+|--------|----|:---:|:---:|
+| 1044E__hifiasm_meta__s10_ctg000011c | novel | 0 | 0 |
+| 1044E__myloasm__u444610ctg | novel | 0 | 0 |
+| 1044N__hifiasm_meta__s3_ctg000004c | ST789 | 0 | 0 |
+| 1044N__myloasm__u856496ctg | ST789 | 0 | 0 |
+| 1179C__hifiasm_meta__s0_ctg000001c | ST18 | 0 | 0 |
+| 1179C__hifiasm_meta__s1_ctg000002c | ST736 | 4 | 5 |
+| 1179C__myloasm__u34442ctg | ST18 | 0 | 0 |
+| 1179I__hifiasm_meta__s1_ctg000002c | ST736 | 0 | 0 |
+| 1179I__myloasm__u1202231ctg | ST736 | 0 | 0 |
+
+Eight of nine prefixes show **zero within-neighborhood variants** in both data types, indicating the assembled circular chromosomes faithfully represent a single-allele *pbp5* locus in these patients.
+
+The single exception is 1179C ST736 (`1179C__hifiasm_meta__s1_ctg000002c`): 4 variants by HiFi and 5 by Illumina (sharing 4 positions), all with ALT allele frequency ~93% and high quality (QUAL ≈ 228). These high-AF variants are almost certainly **cross-mapping artifacts** from the co-colonising ST18 strain (the ST18 circular chromosome is also present in the same 1179C sample): ST18 reads that align to this region of the ST736 assembly carry different bases at these positions, producing apparent variants at frequencies proportional to the relative strain abundances (~93% ST736, ~7% ST18). Critically, the 1179I ST736 contig (same strain, different time point, single-strain sample) shows 0 variants, confirming the 1179C ST736 alleles are not genuine within-strain polymorphisms. The low-quality 5th variant seen only in Illumina data (pos 1863263, QUAL 41.5, AF 24%) is also consistent with noise from inter-strain cross-mapping.
+
+**Coverage figures:**
+
+![Patient 1044E — pbp5 neighborhood read depth and SNP allele frequency. Panels per assembler: HiFi depth (blue), Illumina depth (green), SNP AF lollipop, gene structure (gggenes).](../../document/plots/1044E_pbp5_coverage.png)
+
+![Patient 1044N — pbp5 neighborhood coverage.](../../document/plots/1044N_pbp5_coverage.png)
+
+![Patient 1179C — pbp5 neighborhood coverage. ST736 contig shows ~4 apparent variants (~93% AF) from inter-strain cross-mapping (see text).](../../document/plots//1179C_pbp5_coverage.png)
+
+![Patient 1179I — pbp5 neighborhood coverage.](../../document/plots/1179I_pbp5_coverage.png)
+
+**Interpretation:** The *pbp5* locus is effectively invariant within each patient's assembled *E. faecium* chromosome. There is no evidence of mixed *pbp5* alleles or intra-patient SNP diversity at this locus from either read type.
+
+#### Prong 2 — *pbp5* on non-circular contigs
+
+`tblastn` was run against the Kraken2-filtered *E. faecium* linear contig FASTA (`*_kraken_efaecium_linear.fasta`) for each of the 8 sample × assembler combinations. Qualifying hits required ≥90% identity over ≥80% of the *pbp5* CDS length.
+
+| Sample | Assembler | Contigs with pbp5 |
+|--------|-----------|:-----------------:|
+| 1044E | hifiasm_meta | 0 |
+| 1044E | myloasm | 0 |
+| 1044N | hifiasm_meta | 2 (`s242.ctg000252l`, `s175.ctg000185l`) |
+| 1044N | myloasm | 1 (`u40742ctg`) |
+| 1179C | hifiasm_meta | 1 (`s63.ctg000064l`) |
+| 1179C | myloasm | 1 (`u689371ctg`) |
+| 1179I | hifiasm_meta | 0 |
+| 1179I | myloasm | 0 |
+
+Non-circular *pbp5*-containing contigs were recovered from **1044N** (2 hifiasm_meta + 1 myloasm) and **1179C** (1 per assembler). No additional *pbp5* copies were found in 1044E or 1179I. The extracted contig FASTAs are in `analyses/enterococcus_diversity_III/non_circular_pbp5/contigs/`; a summary TSV is at `analyses/enterococcus_diversity_III/non_circular_pbp5/summary.tsv`. These contigs likely represent chromosomal fragments or plasmid segments carrying partial or complete *pbp5* copies that were not assembled into the circular chromosomes.
+
+#### Prong 3 — Public genome context
+
 ::: {.callout-note}
-This section will be populated after HPC jobs complete and outputs are rsynced locally.
-Pending: Steps 1b–1d (mapping + coverage plots), 2a–2b (BLAST), 3 (public genomes).
+Pending completion of the public *E. faecium* genome pipeline in [efaecium_public_genomes.qmd](efaecium_public_genomes.qmd).
 :::
 

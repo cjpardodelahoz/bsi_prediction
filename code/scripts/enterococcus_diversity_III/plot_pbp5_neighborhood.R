@@ -38,8 +38,7 @@ library(cowplot)
 root_dir  <- '/Users/pardodc/projects/bsi_prediction'
 nbhd_tsv  <- file.path(root_dir,
                 'analyses/enterococcus_diversity_III/pbp5_neighborhood/neighborhood.tsv')
-out_dir   <- file.path(root_dir,
-                'analyses/enterococcus_diversity_III/pbp5_neighborhood')
+out_dir   <- file.path(root_dir, 'document/plots')
 dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
 
 # -----------------------------------------------------------------------

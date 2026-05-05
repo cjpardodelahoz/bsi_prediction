@@ -526,7 +526,7 @@ All 9 genomes annotated successfully. *pbp5* and *ftsW3* were identified in ever
 
 #### *pbp5* cluster structure
 
-![**pbp5 cluster structure across E. faecium patient strains.** Strand-aware gene arrows normalised so pbp5 always points rightward at position 0. IS/transposase elements (dark grey) annotated with IS family from ISEScan. Rows ordered alphabetically by sample; E. faecium DO reference (ST17) shown at bottom. Concordant assembler pairs (hifiasm_meta / myloasm) for the same patient are adjacent.](../../analyses/enterococcus_diversity_III/pbp5_neighborhood/pbp5_cluster_plot.png)
+![**pbp5 cluster structure across E. faecium patient strains.** Strand-aware gene arrows normalised so pbp5 always points rightward at position 0. IS/transposase elements (dark grey) annotated with IS family from ISEScan. Rows ordered alphabetically by sample; E. faecium DO reference (ST17) shown at bottom. Concordant assembler pairs (hifiasm_meta / myloasm) for the same patient are adjacent.](../../document/plots/pbp5_cluster_plot.png)
 
 The ±5 CDS neighborhood of *pbp5* reveals two distinct cluster configurations across the patient strains:
 
@@ -540,9 +540,149 @@ A two-ORF IS982 element (one hypothetical ORF + one IS4-family transposase, both
 The reference has the ancestral *ftsW3* – *psr* – *pbp5* arrangement but carries a transposase ORF further upstream of *ftsW3* (outside the ±3-gene window of *pbp5*), and an additional hypothetical ORF between *psr* and *pbp5* not present in the patient strains. The cluster orientation in DO is on the complement strand, while all patient strains assembled the cluster on the forward strand — reflecting contig orientation rather than a biological inversion.
 
 **Interpretation:**
-The *pbp5* cluster architecture is conserved within each patient across the two sampled time points, which is **surprising in the context of antibiotic-driven strain replacement** previously observed in this cohort. One possible explanation is that the antibiotic selective pressure reshapes *which strains dominate* the gut community (as captured by 16S/MLST) while the *pbp5* cluster structure remains invariant — either because the IS982 insertion provides no fitness differential under the antibiotic regimens used, or because IS element mobility at this locus is constrained. Alternatively, the dominant strain at each time point may already carry a fixed IS982 insertion that predates the sampling window, and strain replacements are occurring at other genomic loci not examined here.
-
-The between-patient contrast (insertion present in patient 1044 but absent in patient 1179 across all time points) is consistent with an IS982 transposition event that occurred in a lineage ancestor of the 1044 strains. This type of insertion upstream of *psr* could disrupt transcriptional read-through of the *ftsW3–psr–pbp5* operon, with potential consequences for penicillin-binding protein expression and beta-lactam resistance levels — a hypothesis that warrants future functional characterisation.
+The *pbp5* cluster architecture is conserved within each patient across the two sampled time points, which is **surprising in the context of antibiotic-driven strain replacement** previously observed in this cohort.
 
 
+---
+
+## Phase IV — pbp5 read-level variation and public genome context
+
+### Goal
+
+Phase III demonstrated that the *pbp5* cluster is architecturally conserved within each patient. Phase IV addresses three complementary questions:
+
+1. **Prong 1 — Read-level variation within patients**: Is there evidence of mixed *pbp5* alleles (e.g., SNPs near the β-lactam active site) detectable by either HiFi long reads or Illumina short reads? Or is the assembled chromosome an accurate single-allele representation?
+2. **Prong 2 — pbp5 on non-circular contigs**: Are there additional copies of *pbp5* on plasmids or non-circular chromosomal fragments not captured in the circular assemblies?
+3. **Prong 3 — Public genome context**: How does the IS982 insertion in patient 1044 compare to the broader *E. faecium* population? Does IS982 insertion in the *ftsW3–psr* window correlate with ST or with hospital/clinical source?
+
+### Tools
+
+| Tool | Version | Environment | Purpose |
+|------|---------|-------------|---------|
+| minimap2 | ≥2.28 | `minimap2` | HiFi → chromosome mapping |
+| samtools | ≥1.21 | `minimap2` | BAM sorting, depth |
+| bcftools | ≥1.21 | `minimap2` | Variant calling |
+| strobealign | 0.16.0 | `strobealign` | Illumina → chromosome mapping |
+| samtools | ≥1.21 | `strobealign` | BAM sorting (Illumina) |
+| tblastn | BLAST+ | `blast` | pbp5 search in non-circular contigs |
+| mlst | ≥2.23 | `mlst` | Public genome ST typing |
+| checkm2 | latest | `checkm2` | Public genome QC |
+| prokka | ≥1.14 | `prokka` | Public genome annotation |
+| isescan | latest | `isescan` | Public genome IS elements |
+
+### Prong 1 — Read-level variation
+
+#### Step 1a — Extract pbp5 neighborhood coordinate manifest (local)
+
+Parses the 9 patient Prokka GBKs to identify the ±20 CDS window around *pbp5*
+and outputs sub-FASTAs and a coordinate manifest used by the SLURM mapping jobs.
+
+```{bash, eval=FALSE}
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp5_reference_fasta.py
+# Outputs:
+#   analyses/enterococcus_diversity_III/neighborhood_references/neighborhood_coords.tsv
+#   analyses/enterococcus_diversity_III/neighborhood_references/neighborhood_genes.tsv
+#   analyses/enterococcus_diversity_III/neighborhood_references/{prefix}.fasta  (9 files)
+```
+
+#### Step 1b — Map HiFi long reads (HPC)
+
+Maps each sample's HiFi reads to the full circular chromosome and generates
+per-base depth and variant calls restricted to the ±20 CDS neighborhood window.
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/enterococcus_diversity_III/map_longreads_pbp5.sh
+# SLURM array 1–9; one job per prefix
+# Outputs per prefix:
+#   analyses/enterococcus_diversity_III/long_read_mapping/{prefix}/
+#     {prefix}.sorted.bam(.bai)
+#     {prefix}.depth.tsv.gz    (columns: chrom, pos, depth)
+#     {prefix}.variants.vcf.gz
+#     {prefix}.variants.tsv.gz (columns: chrom, pos, ref, alt, qual, dp, af)
+```
+
+#### Step 1c — Map Illumina short reads (HPC)
+
+Same manifest; short reads from Yan et al. 2022 (SRA).
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/enterococcus_diversity_III/map_shortreads_pbp5.sh
+# SLURM array 1–9
+# Outputs per prefix:
+#   analyses/enterococcus_diversity_III/short_read_mapping/{prefix}/
+#     (same file types as long-read mapping)
+```
+
+#### Step 1d — Coverage and variant visualisation (local)
+
+After rsyncing mapping outputs locally, generate per-patient multi-panel figures
+showing HiFi depth, Illumina depth, SNP allele frequency, and gene structure.
+
+```{bash, eval=FALSE}
+# Rsync mapping outputs
+rsync -avz --include='*.depth.tsv.gz' --include='*.variants.tsv.gz' \
+    --include='*/' --exclude='*.bam' --exclude='*.bai' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/long_read_mapping/ \
+    analyses/enterococcus_diversity_III/long_read_mapping/
+rsync -avz --include='*.depth.tsv.gz' --include='*.variants.tsv.gz' \
+    --include='*/' --exclude='*.bam' --exclude='*.bai' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/short_read_mapping/ \
+    analyses/enterococcus_diversity_III/short_read_mapping/
+
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_coverage.R
+# Outputs:
+#   document/plots/{sample}_pbp5_coverage.{pdf,png}  (4 patients × 2 files)
+```
+
+### Prong 2 — pbp5 on non-circular contigs
+
+Searches for *pbp5* in non-circular E. faecium contigs (linear/plasmid fragments
+not captured in the circular chromosomes) using `tblastn`.
+
+#### Step 2a — tblastn search (HPC)
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/enterococcus_diversity_III/blast_pbp5_contigs.sh
+# SLURM array 1–8 (4 samples × 2 assemblers)
+# Query: pbp5 protein from 1044E hifiasm_meta (penicillin binding protein 2 prime)
+# Subject per job: efaecium/{sample}/{assembler}*linear*.fasta
+# Outputs:
+#   analyses/enterococcus_diversity_III/non_circular_pbp5/blast_hits/{tag}_pbp5.tsv
+```
+
+#### Step 2b — Extract novel contigs (local)
+
+```{bash, eval=FALSE}
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp5_contigs.py
+# Outputs:
+#   analyses/enterococcus_diversity_III/non_circular_pbp5/summary.tsv
+#   analyses/enterococcus_diversity_III/non_circular_pbp5/contigs/{tag}_pbp5_contigs.fasta
+```
+
+### Prong 3 — Public genome context
+
+Public *E. faecium* genome library is built and annotated in a standalone document:
+
+→ [efaecium_public_genomes.qmd](efaecium_public_genomes.qmd)
+
+After completing that pipeline, visualise:
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_public.R
+# Output: document/plots/pbp5_cluster_public.{pdf,png}
+```
+
+### Results
+
+::: {.callout-note}
+This section will be populated after HPC jobs complete and outputs are rsynced locally.
+Pending: Steps 1b–1d (mapping + coverage plots), 2a–2b (BLAST), 3 (public genomes).
+:::
 

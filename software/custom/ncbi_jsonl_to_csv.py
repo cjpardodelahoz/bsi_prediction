@@ -64,6 +64,14 @@ def process_jsonl(input_file, output_file):
                     "host_taxid": next(
                         (attr.get("value") for attr in entry.get("assemblyInfo", {}).get("biosample", {}).get("attributes", [])
                          if attr.get("name") == "host_taxid"), None
+                    ),
+                    "host": next(
+                        (attr.get("value") for attr in entry.get("assemblyInfo", {}).get("biosample", {}).get("attributes", [])
+                         if attr.get("name") == "host"), None
+                    ),
+                    "isolation_source": next(
+                        (attr.get("value") for attr in entry.get("assemblyInfo", {}).get("biosample", {}).get("attributes", [])
+                         if attr.get("name") == "isolation_source"), None
                     )
                 })
     except FileNotFoundError:

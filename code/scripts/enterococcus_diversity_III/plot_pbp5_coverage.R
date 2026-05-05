@@ -81,9 +81,10 @@ load_depth <- function(prefix, read_type, coords_row) {
   d <- d |>
     mutate(pos0 = pos - 1) |>
     mutate(
-      rel_pos = if_else(coords_row$pbp5_strand == 1,
-                        pos0 - coords_row$pbp5_start,
-                        coords_row$pbp5_end - pos0 - 1)
+      rel_pos = if (coords_row$pbp5_strand == 1)
+                  pos0 - coords_row$pbp5_start
+                else
+                  coords_row$pbp5_end - pos0 - 1
     ) |>
     mutate(prefix = prefix, read_type = read_type)
 
@@ -103,9 +104,10 @@ load_snps <- function(prefix, read_type, coords_row) {
   snps <- snps |>
     mutate(pos0 = pos - 1) |>
     mutate(
-      rel_pos = if_else(coords_row$pbp5_strand == 1,
-                        pos0 - coords_row$pbp5_start,
-                        coords_row$pbp5_end - pos0 - 1)
+      rel_pos = if (coords_row$pbp5_strand == 1)
+                  pos0 - coords_row$pbp5_start
+                else
+                  coords_row$pbp5_end - pos0 - 1
     ) |>
     mutate(prefix = prefix, read_type = read_type)
 

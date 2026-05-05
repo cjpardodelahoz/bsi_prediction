@@ -25,11 +25,10 @@ for pbp5 cluster architecture across known STs.
 
 1. Download all *E. faecium* RefSeq genomes (dehydrated) via NCBI Datasets CLI
 2. Parse assembly metadata to CSV
-3. Filter to human-associated isolates
-4. Quality filter by CheckM2 metrics
-5. MLST typing with `mlst` (Torsten Seemann)
-6. Extract pbp5 ±20 CDS neighborhood with Prokka + ISEScan
-7. Visualise with `plot_pbp5_public.R`
+3. Filter to human-associated isolates and apply quality thresholds from NCBI metadata (`checkm_completeness` ≥90, `checkm_contamination` ≤5)
+4. MLST typing with `mlst` (Torsten Seemann)
+5. Extract pbp5 ±20 CDS neighborhood with Prokka + ISEScan
+6. Visualise with `plot_pbp5_public.R`
 
 ### Output root
 
@@ -41,7 +40,6 @@ All outputs under `analyses/efaecium_public/`.
 |------|---------|-------------|
 | ncbi-datasets-cli | ≥18.0.1 | `ncbi` |
 | ncbi_jsonl_to_csv.py | custom | `python3` |
-| checkm2 | latest | `checkm2` |
 | mlst | ≥2.23 | `mlst` |
 | prokka | ≥1.14 | `prokka` |
 | isescan | latest | `isescan` |
@@ -109,51 +107,29 @@ write_csv(human_meta, "analyses/efaecium_public/human_genome_metadata.csv")
 write_lines(human_meta$accession, "analyses/efaecium_public/human_accessions.txt")
 ```
 
-## Step 4 — Quality filter (CheckM2)
+## Step 4 — Quality filter from NCBI metadata
 
-Run on HPC. CheckM2 ≥90% completeness, ≤5% contamination.
-FASTAs are staged from the NCBI download inside the job script.
-
-Script: [code/scripts/efaecium_public/checkm2_efaecium_pub.sh](../scripts/efaecium_public/checkm2_efaecium_pub.sh)
-
-```{bash}
-# Rsync human_accessions.txt to HPC first, then submit
-rsync -avz analyses/efaecium_public/human_accessions.txt \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/
-
-source hpc_helpers.sh
-hpc-sync-submit code/scripts/efaecium_public/checkm2_efaecium_pub.sh
-```
-
-After job completes, rsync results and filter locally:
-
-```{bash}
-rsync -avz --progress \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/checkm2/ \
-    analyses/efaecium_public/checkm2/
-```
+NCBI assembly metadata already includes CheckM2-derived `checkm_completeness`
+and `checkm_contamination` fields (parsed in Step 2). Apply the same thresholds
+(≥90% completeness, ≤5% contamination) locally — no HPC job needed.
 
 ```{r}
 library(tidyverse)
 
-checkm <- read_tsv("analyses/efaecium_public/checkm2/quality_report.tsv")
 human_meta <- read_csv("analyses/efaecium_public/human_genome_metadata.csv")
 
-# CheckM2 Name field = file stem = accession
-checkm_filtered <- checkm |>
-  rename(accession = Name) |>
-  filter(Completeness >= 90, Contamination <= 5)
-
 final_meta <- human_meta |>
-  filter(accession %in% checkm_filtered$accession) |>
-  left_join(
-    checkm_filtered |> select(accession, Completeness, Contamination),
-    by = 'accession'
+  filter(
+    !is.na(checkm_completeness),
+    checkm_completeness >= 90,
+    checkm_contamination <= 5
   )
 
-cat("After CheckM2 filter:", nrow(final_meta), "genomes\n")
+cat("Human-associated:", nrow(human_meta), "\n")
+cat("After QC filter:", nrow(final_meta), "genomes\n")
+
 write_csv(final_meta, "analyses/efaecium_public/final_genome_metadata.csv")
-# qc_pass_accessions.txt is used by downstream HPC scripts
+# qc_pass_accessions.txt used by downstream HPC scripts
 write_lines(final_meta$accession, "analyses/efaecium_public/qc_pass_accessions.txt")
 ```
 

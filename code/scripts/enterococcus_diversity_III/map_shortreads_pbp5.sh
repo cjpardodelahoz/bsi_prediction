@@ -92,8 +92,9 @@ fi
 SEQID=$(echo "${REGION_LINE}"     | cut -f4)
 NBHD_START=$(echo "${REGION_LINE}" | cut -f5)
 NBHD_END=$(echo "${REGION_LINE}"   | cut -f6)
+# Prokka FNA headers use gnl|Prokka|<seqid>; samtools uses 1-based, end-inclusive
 SAM_START=$(( NBHD_START + 1 ))
-REGION="${SEQID}:${SAM_START}-${NBHD_END}"
+REGION="gnl|Prokka|${SEQID}:${SAM_START}-${NBHD_END}"
 
 echo "[$(date)] Neighborhood region: ${REGION}"
 

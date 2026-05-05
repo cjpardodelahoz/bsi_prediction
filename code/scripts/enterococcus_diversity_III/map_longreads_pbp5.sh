@@ -23,7 +23,7 @@
 set -euo pipefail
 
 # ── Conda ────────────────────────────────────────────────────────────────────
-source /home/pardodc/miniconda3/etc/profile.d/conda.sh
+source /admin/software/miniforge3/etc/profile.d/conda.sh
 conda activate minimap2
 
 # ── Paths ────────────────────────────────────────────────────────────────────
@@ -88,9 +88,9 @@ fi
 SEQID=$(echo "${REGION_LINE}"    | cut -f4)
 NBHD_START=$(echo "${REGION_LINE}" | cut -f5)
 NBHD_END=$(echo "${REGION_LINE}"   | cut -f6)
-# samtools uses 1-based, end-inclusive
+# Prokka FNA headers use gnl|Prokka|<seqid>; samtools uses 1-based, end-inclusive
 SAM_START=$(( NBHD_START + 1 ))
-REGION="${SEQID}:${SAM_START}-${NBHD_END}"
+REGION="gnl|Prokka|${SEQID}:${SAM_START}-${NBHD_END}"
 
 echo "[$(date)] Neighborhood region: ${REGION}"
 

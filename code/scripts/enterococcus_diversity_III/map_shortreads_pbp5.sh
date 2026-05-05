@@ -15,9 +15,9 @@
 #   python3 code/scripts/enterococcus_diversity_III/extract_pbp5_reference_fasta.py
 #   → produces analyses/enterococcus_diversity_III/neighborhood_references/neighborhood_coords.tsv
 #
-# Requires conda env: strobealign  (strobealign=0.16.0, samtools >=1.21)
-#                     minimap2     (bcftools >=1.21)
-# Both envs are activated sequentially within the same job.
+# Requires conda env: minimap2  (samtools >=1.21, bcftools >=1.21)
+# strobealign is a standalone install: /home/pardodc/strobealign/bin/strobealign
+#   (not in any conda env)
 #
 # Short reads (Yan et al. 2022, SRA):
 #   data/reads/yan_sd_2022/s_{sample}/s_{sample}_R{1,2}_all.fastq.gz
@@ -106,19 +106,19 @@ DEPTH="${OUT_DIR}/${PREFIX}.depth.tsv.gz"
 VCF="${OUT_DIR}/${PREFIX}.variants.vcf.gz"
 SNP_TSV="${OUT_DIR}/${PREFIX}.variants.tsv.gz"
 
-# ── Map: Illumina → full chromosome (strobealign, then minimap2 env for bcftools) ────
+# ── Map: Illumina → full chromosome (strobealign standalone + minimap2 env) ─────
+# strobealign is a standalone install; activate minimap2 for samtools + bcftools
 echo "[$(date)] Mapping with strobealign ..."
 source $(conda info --base)/etc/profile.d/conda.sh
-conda activate strobealign
+conda activate minimap2
 
-strobealign -t "${SLURM_CPUS_PER_TASK}" \
+STROBEALIGN=/home/pardodc/strobealign/bin/strobealign
+
+"${STROBEALIGN}" -t "${SLURM_CPUS_PER_TASK}" \
     "${REF}" "${R1}" "${R2}" \
     | samtools sort -@ 4 -o "${BAM}"
 samtools index "${BAM}"
 echo "[$(date)] BAM written: ${BAM}"
-
-# ── Switch to minimap2 env for samtools depth + bcftools ─────────────────────
-conda activate minimap2
 
 # ── Depth over neighborhood window ────────────────────────────────────────────
 echo "[$(date)] Computing per-base depth over ${REGION} ..."

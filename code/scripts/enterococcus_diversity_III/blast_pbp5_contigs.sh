@@ -110,7 +110,7 @@ echo "[$(date)] Subject FASTA: ${SUBJECT_FASTA}"
 # ── Make BLAST database ────────────────────────────────────────────────────────
 DBDIR="${HITS_DIR}/${TAG}_db"
 mkdir -p "${DBDIR}"
-makeblastdb -in "${SUBJECT_FASTA}" -dbtype nucl -out "${DBDIR}/db" -title "${TAG}"
+makeblastdb -in "${SUBJECT_FASTA}" -dbtype nucl -out "${DBDIR}/db" -title "${TAG}" -parse_seqids
 
 # ── Run tblastn ────────────────────────────────────────────────────────────────
 # Columns: qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore qcovs
@@ -171,19 +171,18 @@ echo "[$(date)] Filtered hits: ${N_FILTERED}"
 
 # ── Extract unique hit contig sequences ────────────────────────────────────────
 OUT_FASTA="${CONTIGS_DIR}/${TAG}_pbp5_contigs.fasta"
-HIT_CONTIGS=$(awk '{print $2}' "${FILTERED_TSV}" | sort -u)
+HIT_IDS_FILE="${HITS_DIR}/${TAG}_hit_ids.txt"
+awk '{print $2}' "${FILTERED_TSV}" | sort -u > "${HIT_IDS_FILE}"
 
-if [[ -z "${HIT_CONTIGS}" ]]; then
+if [[ ! -s "${HIT_IDS_FILE}" ]]; then
     echo "[$(date)] No qualifying non-circular pbp5 hits for ${TAG}"
     > "${OUT_FASTA}"
 else
-    echo "${HIT_CONTIGS}" | while read CTGID; do
-        blastdbcmd \
-            -db "${DBDIR}/db" \
-            -entry "${CTGID}" \
-            -out - \
-            >> "${OUT_FASTA}"
-    done
+    # Index the assembly FASTA (idempotent) and extract by ID
+    source $(conda info --base)/etc/profile.d/conda.sh
+    conda activate minimap2
+    samtools faidx "${SUBJECT_FASTA}"
+    xargs -a "${HIT_IDS_FILE}" samtools faidx "${SUBJECT_FASTA}" > "${OUT_FASTA}"
     N_CONTIGS=$(grep -c '^>' "${OUT_FASTA}" || true)
     echo "[$(date)] Extracted ${N_CONTIGS} contig(s) to ${OUT_FASTA}"
 fi

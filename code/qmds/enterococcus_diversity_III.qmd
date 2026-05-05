@@ -640,29 +640,81 @@ Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_coverage.R
 
 ### Prong 2 — pbp5 on non-circular contigs
 
-Searches for *pbp5* in non-circular E. faecium contigs (linear/plasmid fragments
-not captured in the circular chromosomes) using `tblastn`.
+Searches for *pbp5* in the **full assembly** (hifiasm_meta `asm.p_ctg.fasta` or
+myloasm `assembly_primary.fa`) rather than only the Kraken2-filtered *E. faecium*
+linear contigs, so no potential host-assignment errors can exclude hits. Known
+circular contig IDs (from the circular manifest) are filtered out post-BLAST to
+retain only non-circular hits. Qualifying contigs are then Prokka-annotated and
+ISEscan-scanned so their *pbp5* cluster structure can be directly compared to the
+circular chromosomes from the same patient.
 
-#### Step 2a — tblastn search (HPC)
+#### Step 2a — tblastn vs. full assembly (HPC)
 
 ```{bash, eval=FALSE}
 source hpc_helpers.sh
 hpc-sync-submit code/scripts/enterococcus_diversity_III/blast_pbp5_contigs.sh
 # SLURM array 1–8 (4 samples × 2 assemblers)
-# Query: pbp5 protein from 1044E hifiasm_meta (penicillin binding protein 2 prime)
-# Subject per job: efaecium/{sample}/{assembler}*linear*.fasta
+# Query: pbp5 protein from 1044E hifiasm_meta Prokka GBK
+# Subject per job: full assembly (asm.p_ctg.fasta or assembly_primary.fa)
+# Post-BLAST: excludes known circular contig IDs; applies pident ≥70, qcovs ≥80
+# Extracts qualifying contig sequences with blastdbcmd
 # Outputs:
-#   analyses/enterococcus_diversity_III/non_circular_pbp5/blast_hits/{tag}_pbp5.tsv
+#   analyses/enterococcus_diversity_III/non_circular_pbp5/blast_hits/{tag}_pbp5_filtered.tsv
+#   analyses/enterococcus_diversity_III/non_circular_pbp5/contigs/{tag}_pbp5_contigs.fasta
 ```
 
-#### Step 2b — Extract novel contigs (local)
+#### Step 2b — Consolidate summary (local)
 
 ```{bash, eval=FALSE}
+# Rsync outputs from HPC
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/non_circular_pbp5/ \
+    analyses/enterococcus_diversity_III/non_circular_pbp5/
+
 conda activate biopython
 python3 code/scripts/enterococcus_diversity_III/extract_pbp5_contigs.py
-# Outputs:
-#   analyses/enterococcus_diversity_III/non_circular_pbp5/summary.tsv
-#   analyses/enterococcus_diversity_III/non_circular_pbp5/contigs/{tag}_pbp5_contigs.fasta
+# Reads pre-extracted contigs/{tag}_pbp5_contigs.fasta + blast_hits/{tag}_pbp5_filtered.tsv
+# Output: analyses/enterococcus_diversity_III/non_circular_pbp5/summary.tsv
+```
+
+#### Step 2c — Prokka annotation of extra contigs (HPC)
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/enterococcus_diversity_III/prokka_pbp5_extra_contigs.sh
+# SLURM array 1–8; skips tasks with empty FASTA (no hits)
+# Output: analyses/enterococcus_diversity_III/non_circular_pbp5/prokka/{tag}/{tag}.gbk
+```
+
+#### Step 2d — ISEScan on extra contigs (HPC)
+
+```{bash, eval=FALSE}
+hpc-sync-submit code/scripts/enterococcus_diversity_III/isescan_pbp5_extra_contigs.sh
+# Reads non_circular_pbp5/prokka/{tag}/{tag}.fna
+# Output: analyses/enterococcus_diversity_III/non_circular_pbp5/isescan/{tag}/
+```
+
+#### Step 2e — Extract pbp5 neighborhood for extra contigs (local)
+
+```{bash, eval=FALSE}
+# Rsync prokka + isescan
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/non_circular_pbp5/ \
+    analyses/enterococcus_diversity_III/non_circular_pbp5/
+
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp5_neighborhood_extra.py
+# Scans non_circular_pbp5/prokka/ dynamically for GBKs
+# Output: analyses/enterococcus_diversity_III/non_circular_pbp5/pbp5_neighborhood_extra.tsv
+```
+
+#### Step 2f — Comparison plot (local)
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_extra_contigs.R
+# Compares extra-contig pbp5 cluster to circular chromosomes per patient
+# Output: document/plots/{sample}_pbp5_extra_comparison.{pdf,png}
 ```
 
 ### Prong 3 — Public genome context
@@ -717,7 +769,15 @@ The single exception is 1179C ST736 (`1179C__hifiasm_meta__s1_ctg000002c`): 4 va
 
 #### Prong 2 — *pbp5* on non-circular contigs
 
-`tblastn` was run against the Kraken2-filtered *E. faecium* linear contig FASTA (`*_kraken_efaecium_linear.fasta`) for each of the 8 sample × assembler combinations. Qualifying hits required ≥90% identity over ≥80% of the *pbp5* CDS length.
+::: {.callout-note}
+**Revised pipeline pending re-run.** The results below are from an initial search
+against Kraken2-filtered *E. faecium* linear contig FASTAs (pident ≥90, qcovs ≥80).
+The pipeline has been revised to search the **full assembly** (pident ≥70, qcovs ≥80)
+and explicitly exclude known circular contig IDs to avoid redundancy. Re-run,
+Prokka/ISEScan annotation, and cluster-structure comparison are in progress.
+:::
+
+**Initial search results (Kraken2 linear, ≥90% identity):**
 
 | Sample | Assembler | Contigs with pbp5 |
 |--------|-----------|:-----------------:|
@@ -730,7 +790,15 @@ The single exception is 1179C ST736 (`1179C__hifiasm_meta__s1_ctg000002c`): 4 va
 | 1179I | hifiasm_meta | 0 |
 | 1179I | myloasm | 0 |
 
-Non-circular *pbp5*-containing contigs were recovered from **1044N** (2 hifiasm_meta + 1 myloasm) and **1179C** (1 per assembler). No additional *pbp5* copies were found in 1044E or 1179I. The extracted contig FASTAs are in `analyses/enterococcus_diversity_III/non_circular_pbp5/contigs/`; a summary TSV is at `analyses/enterococcus_diversity_III/non_circular_pbp5/summary.tsv`. These contigs likely represent chromosomal fragments or plasmid segments carrying partial or complete *pbp5* copies that were not assembled into the circular chromosomes.
+Non-circular *pbp5*-containing contigs were recovered from **1044N** (2 hifiasm_meta
++ 1 myloasm) and **1179C** (1 per assembler). No additional *pbp5* copies were found
+in 1044E or 1179I.
+
+Once the revised full-assembly search completes (Steps 2a–2f above), Prokka
+annotation and ISEScan will be run on the qualifying contigs. The *pbp5* cluster
+structure (±5 CDS window, IS element positions) of extra contigs will then be
+compared side-by-side with the circular chromosomes from the same patient sample
+(`document/plots/{sample}_pbp5_extra_comparison.png`).
 
 #### Prong 3 — Public genome context
 

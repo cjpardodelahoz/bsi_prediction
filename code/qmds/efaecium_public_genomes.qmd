@@ -51,52 +51,47 @@ All outputs under `analyses/efaecium_public/`.
 ## Step 1 — Download *E. faecium* genomes from RefSeq
 
 Run on HPC. Downloads all scaffold/chromosome/complete-level RefSeq assemblies
-for *Enterococcus faecium* in dehydrated format, then rehydrates the FASTA files.
+for *Enterococcus faecium* in dehydrated format, then rehydrates the FASTA files,
+then parses the assembly metadata JSON to CSV.
+
+Script: [code/scripts/efaecium_public/download_efaecium_public.sh](../scripts/efaecium_public/download_efaecium_public.sh)
 
 ```{bash}
-conda activate ncbi
-
-OUT=analyses/efaecium_public/ncbi
-mkdir -p ${OUT}
-
-# Download (dehydrated): scaffold, chromosome, complete; RefSeq only
-datasets download genome taxon "Enterococcus faecium" \
-    --assembly-source RefSeq \
-    --assembly-level scaffold,chromosome,complete \
-    --dehydrated \
-    --filename ${OUT}/efaecium_genomes.zip
-
-unzip ${OUT}/efaecium_genomes.zip -d ${OUT}
-datasets rehydrate --directory ${OUT}
-
-echo "Download complete"
+# Submit (from local project root)
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/download_efaecium_public.sh
 ```
+
+Outputs:
+- `analyses/efaecium_public/ncbi/ncbi_dataset/data/*/GC*.fna` — genome FASTAs
+- `analyses/efaecium_public/ncbi/assembly_metadata.csv` — parsed metadata
 
 ## Step 2 — Parse assembly metadata
 
-Run locally after rsyncing `analyses/efaecium_public/ncbi/ncbi_dataset/data/assembly_data_report.jsonl`.
+Handled automatically at the end of `download_efaecium_public.sh` via
+`software/custom/ncbi_jsonl_to_csv.py`. After rsyncing, the parsed CSV is at
+`analyses/efaecium_public/ncbi/assembly_metadata.csv`.
+
+Rsync after download:
 
 ```{bash}
-conda activate python3
-
-python software/custom/ncbi_jsonl_to_csv.py \
-    analyses/efaecium_public/ncbi/ncbi_dataset/data/assembly_data_report.jsonl \
-    analyses/efaecium_public/genome_metadata.csv
-
-echo "Metadata written to analyses/efaecium_public/genome_metadata.csv"
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/ncbi/ \
+    analyses/efaecium_public/ncbi/
 ```
 
 ## Step 3 — Filter to human-associated isolates
 
 Retain genomes where `host_taxid == 9606`, or `host` contains "Homo sapiens"
 or "human" (case-insensitive), or `isolation_source` contains "human"/"blood"/
-"urine"/"wound" (heuristic). Exclude metagenome-assembled genomes
-(`assembly_level != "Metagenome-Assembled Genome"`).
+"urine"/"wound" (heuristic). Exclude metagenome-assembled genomes.
+
+Run locally after rsyncing the metadata CSV.
 
 ```{r}
 library(tidyverse)
 
-meta <- read_csv("analyses/efaecium_public/genome_metadata.csv")
+meta <- read_csv("analyses/efaecium_public/ncbi/assembly_metadata.csv")
 
 human_meta <- meta |>
   filter(
@@ -111,58 +106,32 @@ cat("Total genomes:", nrow(meta), "\n")
 cat("Human-associated:", nrow(human_meta), "\n")
 
 write_csv(human_meta, "analyses/efaecium_public/human_genome_metadata.csv")
+write_lines(human_meta$accession, "analyses/efaecium_public/human_accessions.txt")
 ```
 
 ## Step 4 — Quality filter (CheckM2)
 
 Run on HPC. CheckM2 ≥90% completeness, ≤5% contamination.
+FASTAs are staged from the NCBI download inside the job script.
 
-First, collect the genome FASTA paths for the human-filtered set:
-
-```{r}
-# Write list of accessions for HPC
-human_meta <- read_csv("analyses/efaecium_public/human_genome_metadata.csv")
-write_lines(human_meta$accession, "analyses/efaecium_public/human_accessions.txt")
-```
-
-Collect genome FASTAs for filtered set on HPC:
+Script: [code/scripts/efaecium_public/checkm2_efaecium_pub.sh](../scripts/efaecium_public/checkm2_efaecium_pub.sh)
 
 ```{bash}
-conda activate ncbi
+# Rsync human_accessions.txt to HPC first, then submit
+rsync -avz analyses/efaecium_public/human_accessions.txt \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/
 
-OUT_FASTAS=analyses/efaecium_public/genomes/fastas
-mkdir -p ${OUT_FASTAS}
-
-# Move/link FASTA files for human-associated accessions
-while read acc; do
-    fasta=$(find analyses/efaecium_public/ncbi/ncbi_dataset/data/${acc}/ -name "*.fna" 2>/dev/null | head -1)
-    if [[ -n "${fasta}" ]]; then
-        cp "${fasta}" "${OUT_FASTAS}/${acc}.fna"
-    fi
-done < analyses/efaecium_public/human_accessions.txt
-
-echo "FASTAs copied: $(ls ${OUT_FASTAS} | wc -l)"
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/checkm2_efaecium_pub.sh
 ```
 
-Run CheckM2:
+After job completes, rsync results and filter locally:
 
 ```{bash}
-#SBATCH --job-name=checkm2_efaecium
-#SBATCH --cpus-per-task=16
-#SBATCH --mem=64G
-#SBATCH --time=12:00:00
-
-conda activate checkm2
-
-checkm2 predict \
-    --threads 16 \
-    --input analyses/efaecium_public/genomes/fastas/ \
-    --output-directory analyses/efaecium_public/checkm2/ \
-    --database_path /data1/xavierj/databases/checkm2_db/uniref100.KO.1.dmnd \
-    -x fna
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/checkm2/ \
+    analyses/efaecium_public/checkm2/
 ```
-
-Filter by CheckM2 results:
 
 ```{r}
 library(tidyverse)
@@ -184,41 +153,39 @@ final_meta <- human_meta |>
 
 cat("After CheckM2 filter:", nrow(final_meta), "genomes\n")
 write_csv(final_meta, "analyses/efaecium_public/final_genome_metadata.csv")
-write_lines(final_meta$accession, "analyses/efaecium_public/final_accessions.txt")
+# qc_pass_accessions.txt is used by downstream HPC scripts
+write_lines(final_meta$accession, "analyses/efaecium_public/qc_pass_accessions.txt")
 ```
 
 ## Step 5 — MLST typing
 
-Run on HPC.
+Run on HPC. Rsync `qc_pass_accessions.txt` first; the job script uses
+`analyses/efaecium_public/genomes/fastas_qc_pass/` (symlinked inside script).
+
+Script: [code/scripts/efaecium_public/mlst_efaecium_pub.sh](../scripts/efaecium_public/mlst_efaecium_pub.sh)
 
 ```{bash}
-#SBATCH --job-name=mlst_efaecium
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=16G
-#SBATCH --time=2:00:00
+rsync -avz analyses/efaecium_public/qc_pass_accessions.txt \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/
 
-conda activate mlst
-
-OUT_DIR=analyses/efaecium_public/mlst
-mkdir -p ${OUT_DIR}
-
-# Run mlst on all final FASTAs
-mlst --scheme efaecium \
-    --threads 4 \
-    analyses/efaecium_public/genomes/fastas/*.fna \
-    > ${OUT_DIR}/efaecium_mlst.tsv
-
-echo "MLST complete: $(wc -l < ${OUT_DIR}/efaecium_mlst.tsv) genomes typed"
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/mlst_efaecium_pub.sh
 ```
 
-Parse and join ST to metadata:
+After job completes:
+
+```{bash}
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mlst/ \
+    analyses/efaecium_public/mlst/
+```
 
 ```{r}
 library(tidyverse)
 
 mlst <- read_tsv(
   "analyses/efaecium_public/mlst/efaecium_mlst.tsv",
-  col_names = c('file','scheme','st', paste0('allele', 1:7))
+  col_names = c('file', 'scheme', 'st', paste0('allele', 1:7))
 ) |>
   mutate(accession = str_remove(basename(file), "\\.fna$"))
 
@@ -235,86 +202,65 @@ write_csv(final_meta, "analyses/efaecium_public/final_genome_metadata.csv")
 
 ### 6a — Prokka annotation of filtered genomes
 
-Run on HPC. Large array job; split into batches of 500 if needed.
+Run on HPC. Large array job; `--array` limit is determined by the number of
+lines in `qc_pass_accessions.txt`. Patch before submitting:
+
+Script: [code/scripts/efaecium_public/prokka_efaecium_pub.sh](../scripts/efaecium_public/prokka_efaecium_pub.sh)
 
 ```{bash}
-#SBATCH --job-name=prokka_efaecium_pub
-#SBATCH --array=1-NGENOMES   # replace NGENOMES at submission
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=8G
-#SBATCH --time=2:00:00
+# Determine array size and submit
+N=$(ssh pardodc@islogin01.mskcc.org \
+    "wc -l < /data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/qc_pass_accessions.txt")
 
-conda activate prokka
-
-ANA=analyses/efaecium_public
-FASTAS=${ANA}/genomes/fastas
-PROKKA_OUT=${ANA}/prokka
-
-mkdir -p ${PROKKA_OUT} logs
-
-GENOMES_LIST=($(ls ${FASTAS}/*.fna))
-IDX=$(( SLURM_ARRAY_TASK_ID - 1 ))
-FASTA="${GENOMES_LIST[$IDX]}"
-ACC=$(basename "${FASTA}" .fna)
-
-prokka \
-    --outdir ${PROKKA_OUT}/${ACC} \
-    --prefix ${ACC} \
-    --genus Enterococcus \
-    --species faecium \
-    --cpus ${SLURM_CPUS_PER_TASK} \
-    --quiet \
-    "${FASTA}"
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/prokka_efaecium_pub.sh
+# Then manually sbatch with --array=1-${N} if hpc-sync-submit doesn't auto-patch
 ```
 
 ### 6b — ISEScan on all genomes
 
-Run on HPC.
+Run on HPC after Prokka completes.
+
+Script: [code/scripts/efaecium_public/isescan_efaecium_pub.sh](../scripts/efaecium_public/isescan_efaecium_pub.sh)
 
 ```{bash}
-#SBATCH --job-name=isescan_efaecium_pub
-#SBATCH --array=1-NGENOMES
-#SBATCH --cpus-per-task=4
-#SBATCH --mem=8G
-#SBATCH --time=2:00:00
-
-conda activate isescan
-
-ANA=analyses/efaecium_public
-PROKKA_OUT=${ANA}/prokka
-ISESCAN_OUT=${ANA}/isescan
-
-mkdir -p ${ISESCAN_OUT} logs
-
-ACCS=($(ls ${PROKKA_OUT}))
-IDX=$(( SLURM_ARRAY_TASK_ID - 1 ))
-ACC="${ACCS[$IDX]}"
-FNA="${PROKKA_OUT}/${ACC}/${ACC}.fna"
-
-mkdir -p "${ISESCAN_OUT}/${ACC}"
-isescan.py \
-    --seqfile "${FNA}" \
-    --output "${ISESCAN_OUT}/${ACC}" \
-    --nthread ${SLURM_CPUS_PER_TASK}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/isescan_efaecium_pub.sh
+# Patch --array=1-N as for Prokka
 ```
 
 ### 6c — Extract pbp5 neighborhood (local)
 
-Reuses the same extraction logic as the patient genomes, adapted for the
-public library scale.
+After rsyncing `analyses/efaecium_public/prokka/` and `analyses/efaecium_public/isescan/`:
+
+```{bash}
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/prokka/ \
+    analyses/efaecium_public/prokka/
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/isescan/ \
+    analyses/efaecium_public/isescan/
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mlst/ \
+    analyses/efaecium_public/mlst/
+```
+
+Script: [code/scripts/efaecium_public/extract_pbp5_neighborhood_public.py](../scripts/efaecium_public/extract_pbp5_neighborhood_public.py)
 
 ```{bash}
 conda activate biopython
 python3 code/scripts/efaecium_public/extract_pbp5_neighborhood_public.py
 ```
 
+Output: `analyses/efaecium_public/pbp5_neighborhood/neighborhood.tsv`
+
 ## Step 7 — Visualise pbp5 cluster
 
-After rsyncing outputs locally:
+After extraction completes locally:
 
 ```{bash}
 conda activate r-4.4.2
-Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_public.R
+Rscript code/scripts/efaecium_public/plot_pbp5_public.R
 ```
 
 Saved to `document/plots/pbp5_cluster_public.{pdf,png}`.

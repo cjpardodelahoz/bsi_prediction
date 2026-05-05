@@ -130,9 +130,9 @@ bcftools index -t "${VCF}"
 echo "[$(date)] VCF written: ${VCF}"
 
 # ── Simple SNP/indel table ─────────────────────────────────────────────────────
-# Columns: CHROM, POS, REF, ALT, QUAL, DP (INFO/DP), AF (INFO/AF)
+# Columns: CHROM, POS, REF, ALT, QUAL, DP (INFO/DP), DP4 (ref-fwd,ref-rev,alt-fwd,alt-rev)
 bcftools query \
-    -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%INFO/DP\t%INFO/AF\n' \
+    -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%INFO/DP\t%INFO/DP4\n' \
     "${VCF}" \
     | gzip -c > "${SNP_TSV}"
 echo "[$(date)] SNP table written: ${SNP_TSV}"

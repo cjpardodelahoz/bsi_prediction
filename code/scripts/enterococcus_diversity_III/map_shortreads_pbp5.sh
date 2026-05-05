@@ -141,7 +141,7 @@ echo "[$(date)] VCF written: ${VCF}"
 
 # ── Simple SNP/indel table ─────────────────────────────────────────────────────
 bcftools query \
-    -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%INFO/DP\t%INFO/AF\n' \
+    -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%INFO/DP\t%INFO/DP4\n' \
     "${VCF}" \
     | gzip -c > "${SNP_TSV}"
 echo "[$(date)] SNP table written: ${SNP_TSV}"

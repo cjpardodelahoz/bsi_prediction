@@ -25,7 +25,7 @@
 
 set -euo pipefail
 
-source /home/pardodc/miniconda3/etc/profile.d/conda.sh
+source /admin/software/miniforge3/etc/profile.d/conda.sh
 conda activate blast
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
@@ -104,7 +104,7 @@ echo "[$(date)] Subject FASTA: ${LINEAR_FASTA}"
 # ── Make BLAST database ────────────────────────────────────────────────────────
 DBDIR="${HITS_DIR}/${SAMPLE}_${ASSEMBLER}_db"
 mkdir -p "${DBDIR}"
-makeblastdb -in "${LINEAR_FASTA}" -dbtype nucl -out "${DBDIR}/db" -title "${SAMPLE}_${ASSEMBLER}" -parse_seqids
+makeblastdb -in "${LINEAR_FASTA}" -dbtype nucl -out "${DBDIR}/db" -title "${SAMPLE}_${ASSEMBLER}"
 
 # ── Run tblastn ────────────────────────────────────────────────────────────────
 # Columns: qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore qcovs
@@ -115,7 +115,6 @@ tblastn \
     -out "${OUT_TSV}" \
     -outfmt "6 qseqid sseqid pident length mismatch gapopen qstart qend sstart send evalue bitscore qcovs" \
     -evalue 1e-10 \
-    -perc_identity 70 \
     -num_threads "${SLURM_CPUS_PER_TASK}"
 
 N_HITS=$(wc -l < "${OUT_TSV}")

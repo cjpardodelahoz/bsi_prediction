@@ -105,18 +105,20 @@ DEPTH="${OUT_DIR}/${PREFIX}.depth.tsv.gz"
 VCF="${OUT_DIR}/${PREFIX}.variants.vcf.gz"
 SNP_TSV="${OUT_DIR}/${PREFIX}.variants.tsv.gz"
 
-# ── Map: Illumina → full chromosome (strobealign) ────────────────────────────
+# ── Map: Illumina → full chromosome (strobealign + minimap2-env samtools) ────
 echo "[$(date)] Mapping with strobealign ..."
-source /home/pardodc/miniconda3/etc/profile.d/conda.sh
+source /admin/software/miniforge3/etc/profile.d/conda.sh
 conda activate strobealign
+
+SAMTOOLS_BIN="$(conda run -n minimap2 which samtools)"
 
 strobealign -t "${SLURM_CPUS_PER_TASK}" \
     "${REF}" "${R1}" "${R2}" \
-    | samtools sort -@ 4 -o "${BAM}"
-samtools index "${BAM}"
+    | "${SAMTOOLS_BIN}" sort -@ 4 -o "${BAM}"
+"${SAMTOOLS_BIN}" index "${BAM}"
 echo "[$(date)] BAM written: ${BAM}"
 
-# ── Switch to minimap2 env for bcftools ───────────────────────────────────────
+# ── Switch to minimap2 env for bcftools + samtools ────────────────────────────
 conda activate minimap2
 
 # ── Depth over neighborhood window ────────────────────────────────────────────

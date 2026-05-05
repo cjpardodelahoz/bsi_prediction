@@ -25,7 +25,7 @@
 
 set -euo pipefail
 
-source /admin/software/miniforge3/etc/profile.d/conda.sh
+source $(conda info --base)/etc/profile.d/conda.sh
 conda activate blast
 
 # ── Paths ─────────────────────────────────────────────────────────────────────

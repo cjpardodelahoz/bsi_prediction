@@ -106,41 +106,41 @@ DEPTH="${OUT_DIR}/${PREFIX}.depth.tsv.gz"
 VCF="${OUT_DIR}/${PREFIX}.variants.vcf.gz"
 SNP_TSV="${OUT_DIR}/${PREFIX}.variants.tsv.gz"
 
-# ── Map: Illumina → full chromosome (strobealign + minimap2-env samtools) ────
+# ── Map: Illumina → full chromosome (strobealign, then minimap2 env for bcftools) ────
 echo "[$(date)] Mapping with strobealign ..."
-source /admin/software/miniforge3/etc/profile.d/conda.sh
+source $(conda info --base)/etc/profile.d/conda.sh
 conda activate strobealign
-
-SAMTOOLS_BIN="$(conda run -n minimap2 which samtools)"
-BCFTOOLS_BIN="$(conda run -n minimap2 which bcftools)"
 
 strobealign -t "${SLURM_CPUS_PER_TASK}" \
     "${REF}" "${R1}" "${R2}" \
-    | "${SAMTOOLS_BIN}" sort -@ 4 -o "${BAM}"
-"${SAMTOOLS_BIN}" index "${BAM}"
+    | samtools sort -@ 4 -o "${BAM}"
+samtools index "${BAM}"
 echo "[$(date)] BAM written: ${BAM}"
+
+# ── Switch to minimap2 env for samtools depth + bcftools ─────────────────────
+conda activate minimap2
 
 # ── Depth over neighborhood window ────────────────────────────────────────────
 echo "[$(date)] Computing per-base depth over ${REGION} ..."
-"${SAMTOOLS_BIN}" depth -a -r "${REGION}" "${BAM}" \
+samtools depth -a -r "${REGION}" "${BAM}" \
     | gzip -c > "${DEPTH}"
 echo "[$(date)] Depth written: ${DEPTH}"
 
 # ── Variant calling over neighborhood window ──────────────────────────────────
 echo "[$(date)] Calling variants over ${REGION} ..."
-"${BCFTOOLS_BIN}" mpileup \
+bcftools mpileup \
     -r "${REGION}" \
     -f "${REF}" \
     -Ou \
     --max-depth 10000 \
     --min-MQ 20 \
     "${BAM}" \
-    | "${BCFTOOLS_BIN}" call -mv -Oz -o "${VCF}"
-"${BCFTOOLS_BIN}" index -t "${VCF}"
+    | bcftools call -mv -Oz -o "${VCF}"
+bcftools index -t "${VCF}"
 echo "[$(date)] VCF written: ${VCF}"
 
 # ── Simple SNP/indel table ─────────────────────────────────────────────────────
-"${BCFTOOLS_BIN}" query \
+bcftools query \
     -f '%CHROM\t%POS\t%REF\t%ALT\t%QUAL\t%INFO/DP\t%INFO/AF\n' \
     "${VCF}" \
     | gzip -c > "${SNP_TSV}"

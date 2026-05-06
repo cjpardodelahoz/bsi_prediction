@@ -63,9 +63,14 @@ def load_mlst(mlst_tsv):
     return st_map
 
 
-def load_isescan(isescan_acc_dir, seqid):
-    """Glob for {isescan_acc_dir}/**/{seqid}.fasta.tsv."""
-    matches = list(Path(isescan_acc_dir).glob(f'**/{seqid}.fasta.tsv'))
+def load_isescan(isescan_acc_dir):
+    """
+    Load all IS elements for an accession directory.
+    ISEScan produces one TSV per input FASTA (all contigs together):
+      {isescan_acc_dir}/{acc}/{acc}.fna.tsv
+    Returns list of IS element dicts (all contigs).
+    """
+    matches = list(Path(isescan_acc_dir).glob('**/*.fna.tsv'))
     if not matches:
         return []
     rows = []
@@ -76,8 +81,10 @@ def load_isescan(isescan_acc_dir, seqid):
     return rows
 
 
-def is_overlapping(feat, is_rows):
+def is_overlapping(feat, is_rows, seqid):
     for row in is_rows:
+        if row.get('seqID', '') != seqid:
+            continue
         try:
             is_start = int(row['isBegin']) - 1
             is_end   = int(row['isEnd'])
@@ -156,7 +163,7 @@ for gbk_path in gbk_paths:
     for record in records:
         contig = record.id
 
-        is_rows = load_isescan(ise_acc_dir, contig) if ise_acc_dir.exists() else []
+        is_rows = load_isescan(ise_acc_dir) if ise_acc_dir.exists() else []
 
         cds_feats = sorted(
             [f for f in record.features if f.type == 'CDS'],
@@ -182,7 +189,7 @@ for gbk_path in gbk_paths:
             product = feat.qualifiers.get('product', ['hypothetical protein'])[0]
             aa_seq  = feat.qualifiers.get('translation', [''])[0]
 
-            is_family, is_type, is_cluster = is_overlapping(feat, is_rows)
+            is_family, is_type, is_cluster = is_overlapping(feat, is_rows, contig)
 
             is_transposase = 1 if (
                 is_family or

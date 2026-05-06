@@ -24,6 +24,7 @@ Run locally after rsyncing HPC outputs:
 from pathlib import Path
 from Bio import SeqIO
 import csv
+import re
 
 # ── Config ────────────────────────────────────────────────────────────────────
 LOCAL_ROOT = Path('/Users/pardodc/projects/bsi_prediction')

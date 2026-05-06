@@ -171,11 +171,12 @@ for (pat in patients) {
 
     # ── Save ─────────────────────────────────────────────────────────────────
     out_base <- file.path(out_dir, paste0(pat, '_pbp5_extra_comparison'))
+    plot_h <- max(8, 2.5 * (n_circ + n_extra))
     ggsave(paste0(out_base, '.pdf'), combined,
-           width = 14, height = 2.5 * (n_circ + n_extra) / 3,
+           width = 22, height = plot_h,
            units = 'cm', limitsize = FALSE)
     ggsave(paste0(out_base, '.png'), combined,
-           width = 14, height = 2.5 * (n_circ + n_extra) / 3,
+           width = 22, height = plot_h,
            units = 'cm', limitsize = FALSE, dpi = 150)
     message('Saved: ', pat, '_pbp5_extra_comparison.{pdf,png}')
 }

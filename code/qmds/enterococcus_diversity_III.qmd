@@ -727,8 +727,11 @@ After completing that pipeline, visualise:
 
 ```{bash, eval=FALSE}
 conda activate r-4.4.2
-Rscript code/scripts/enterococcus_diversity_III/plot_pbp5_public.R
-# Output: document/plots/pbp5_cluster_public.{pdf,png}
+Rscript code/scripts/efaecium_public/plot_pbp5_public.R
+# Reads:  analyses/efaecium_public/pbp5_neighborhood/neighborhood.tsv (1,910 public genomes)
+#         analyses/enterococcus_diversity_III/pbp5_neighborhood/neighborhood.tsv (patient circular)
+# Outputs: document/plots/pbp5_public_ST_panels.{pdf,png}
+#          document/plots/pbp5_public_is_summary.{pdf,png}
 ```
 
 ### Results
@@ -769,40 +772,44 @@ The single exception is 1179C ST736 (`1179C__hifiasm_meta__s1_ctg000002c`): 4 va
 
 #### Prong 2 — *pbp5* on non-circular contigs
 
-::: {.callout-note}
-**Revised pipeline pending re-run.** The results below are from an initial search
-against Kraken2-filtered *E. faecium* linear contig FASTAs (pident ≥90, qcovs ≥80).
-The pipeline has been revised to search the **full assembly** (pident ≥70, qcovs ≥80)
-and explicitly exclude known circular contig IDs to avoid redundancy. Re-run,
-Prokka/ISEScan annotation, and cluster-structure comparison are in progress.
-:::
+The revised full-assembly search (tblastn; pident ≥70, qcovs ≥80; circular contig IDs excluded) identified pbp5-containing non-circular contigs in three of four patient samples:
 
-**Initial search results (Kraken2 linear, ≥90% identity):**
+| Sample | Assembler | Contig | Identity | Length (bp) |
+|--------|-----------|--------|:--------:|:-----------:|
+| 1044E | hifiasm_meta | HKAFFBNC_1 | 99.7% | — |
+| 1044N | hifiasm_meta | DGEJIKKO_1 | 99.7% | 55,633 |
+| 1044N | hifiasm_meta | DGEJIKKO_2 | 99.7% | 44,980 |
+| 1044N | myloasm | GBMNBIPG_1 | 99.7% | 223,028 |
+| 1179C | hifiasm_meta | FHDILLGL_1 | 99.4% | 45,418 |
+| 1179C | myloasm | NFMFLLCB_1 | 99.4% | 2,994,533 |
 
-| Sample | Assembler | Contigs with pbp5 |
-|--------|-----------|:-----------------:|
-| 1044E | hifiasm_meta | 0 |
-| 1044E | myloasm | 0 |
-| 1044N | hifiasm_meta | 2 (`s242.ctg000252l`, `s175.ctg000185l`) |
-| 1044N | myloasm | 1 (`u40742ctg`) |
-| 1179C | hifiasm_meta | 1 (`s63.ctg000064l`) |
-| 1179C | myloasm | 1 (`u689371ctg`) |
-| 1179I | hifiasm_meta | 0 |
-| 1179I | myloasm | 0 |
+1179I returned no hits from either assembler, consistent with single-strain colonisation at that time point. All five qualifying contigs were annotated with Prokka and scanned for IS elements with ISEScan.
 
-Non-circular *pbp5*-containing contigs were recovered from **1044N** (2 hifiasm_meta
-+ 1 myloasm) and **1179C** (1 per assembler). No additional *pbp5* copies were found
-in 1044E or 1179I.
+Comparison plots show the ±5 CDS neighborhood of pbp5 on each extra contig alongside the circular chromosome(s) from the same patient:
 
-Once the revised full-assembly search completes (Steps 2a–2f above), Prokka
-annotation and ISEScan will be run on the qualifying contigs. The *pbp5* cluster
-structure (±5 CDS window, IS element positions) of extra contigs will then be
-compared side-by-side with the circular chromosomes from the same patient sample
-(`document/plots/{sample}_pbp5_extra_comparison.png`).
+**Patient 1044E** — The hifiasm_meta extra contig (HKAFFBNC_1) carries an essentially identical pbp5 neighborhood to the two circular assemblies (novel ST). The ftsW3 → psr → pbp5 gene order is conserved; no IS element flanks pbp5 on the extra contig, matching the circular chromosomes.
+
+![1044E — pbp5 neighborhood: circular chromosomes (top) vs. non-circular contig (bottom). Gene order and IS element arrangement are concordant.](../../document/plots/1044E_pbp5_extra_comparison.png)
+
+**Patient 1044N** — The three extra contigs vary. The myloasm contig (GBMNBIPG_1) closely matches the ST789 circular chromosomes. The shorter hifiasm_meta contig (DGEJIKKO_2) lacks psr and has a reduced upstream region. The third contig (DGEJIKKO_1) is IS-element-rich and likely represents a region under active transposon activity or a fragmented assembly of a heterologous strain.
+
+![1044N — pbp5 neighborhood: circular chromosomes (top, ST789) vs. non-circular contigs (bottom). GBMNBIPG_1 matches the circular layout; DGEJIKKO_1 shows IS-rich disruption.](../../document/plots/1044N_pbp5_extra_comparison.png)
+
+**Patient 1179C** — Both extra contigs (one per assembler) have neighborhoods that are nearly identical to the ST18 circular chromosomes from the same sample, including the same upstream gene order and the absence of IS elements flanking pbp5. These contigs most likely represent incomplete or duplicated assemblies of the ST18 strain already captured in the circular chromosome.
+
+![1179C — pbp5 neighborhood: circular chromosomes (top, ST18 and ST736) vs. non-circular contigs (bottom). Extra contigs match the ST18 circular layout.](../../document/plots/1179C_pbp5_extra_comparison.png)
 
 #### Prong 3 — Public genome context
 
-::: {.callout-note}
-Pending completion of the public *E. faecium* genome pipeline in [efaecium_public_genomes.qmd](efaecium_public_genomes.qmd).
-:::
+The pbp5 ±5 CDS neighborhood was extracted from 1,905 of 1,910 QC-pass public genomes (5 lacked a pbp5 hit). The analysis was restricted to the three STs shared with patient circular chromosomes: **ST18** (n = 73), **ST736** (n = 52), and **ST789** (n = 4). Patient 1044E carries a novel ST with no match in any of the 1,910 public genomes.
+
+**ST18.** Patient 1179C (ST18 strain, shown as highlighted rows at top) fits within the IS-free subset of public ST18 genomes. The public collection shows substantial upstream variation — approximately 13 of 60 displayed genomes have an IS element (IS256, IS6, or IS30) flanking pbp5 at rank ±1, with IS982 common at ranks ±2–5. The 1179C patient strain has no IS element flanking pbp5, consistent with the canonical ST18 arrangement seen in the majority of public genomes.
+
+**ST736.** All 52 public ST736 genomes share an identical pbp5 neighborhood: ftsW3 → psr → pbp5, with no IS elements detected anywhere in the ±5 CDS window. Patient genomes 1179C (ST736 assembly) and 1179I match this conserved pattern exactly. ST736 appears to be an IS-free lineage with a highly stable pbp5 locus.
+
+**ST789.** Only 4 public genomes are available for this rare ST. The patient 1044N genomes (both assemblers, highlighted) are visually consistent with the 4 public references — no IS flanking, similar gene order — but the limited public data precludes strong inference.
+
+![pbp5 neighborhood across public E. faecium genomes for patient-matched STs. Patient genomes are shown as labelled, highlighted rows at the top of each panel. Public genomes are sorted with IS-flanked rows first. ST736 panel is shown at full scale (52 genomes, no IS elements).](../../document/plots/pbp5_public_ST_panels.png)
+
+![IS element family frequency in the pbp5 neighborhood by ST (public genomes only). IS982 dominates the extended window in ST18; IS256 and IS6 are the primary directly-flanking families. ST736 has no IS elements in this region.](../../document/plots/pbp5_public_is_summary.png)
 

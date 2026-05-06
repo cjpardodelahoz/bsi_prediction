@@ -7,7 +7,7 @@ enriched with ISEScan IS element annotations.
 
 Mirrors the logic of extract_pbp5_neighborhood.py.
 
-Run locally after rsyncing HPC outputs:
+Run on HPC (large Prokka/ISEScan outputs stay there):
   conda activate biopython
   python3 code/scripts/efaecium_public/extract_pbp5_neighborhood_public.py
 
@@ -20,14 +20,17 @@ Output:
   analyses/efaecium_public/pbp5_neighborhood/neighborhood.tsv
 """
 
+import os
 from pathlib import Path
 from Bio import SeqIO
 import csv
 import re
 
 # ── Config ────────────────────────────────────────────────────────────────────
-LOCAL_ROOT  = Path('/Users/pardodc/projects/bsi_prediction')
-ANA_ROOT    = LOCAL_ROOT / 'analyses/efaecium_public'
+# Support running on HPC or locally
+_default = '/data1/xavierj/carlos/bsi_prediction'
+PROJECT_ROOT = Path(os.environ.get('BSI_PROJECT', _default))
+ANA_ROOT    = PROJECT_ROOT / 'analyses/efaecium_public'
 PROKKA_DIR  = ANA_ROOT / 'prokka'
 ISESCAN_DIR = ANA_ROOT / 'isescan'
 MLST_TSV    = ANA_ROOT / 'mlst/efaecium_mlst.tsv'

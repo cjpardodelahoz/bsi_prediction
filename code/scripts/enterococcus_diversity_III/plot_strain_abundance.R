@@ -1,0 +1,110 @@
+#!/usr/bin/env Rscript
+# plot_strain_abundance.R
+# Compute per-ST relative abundance from cross-timepoint minimap2 coverage.
+# Uses meandepth × contig_length as the abundance proxy.
+
+suppressPackageStartupMessages({
+  library(tidyverse)
+})
+
+root_dir <- '/Users/pardodc/projects/bsi_prediction'
+abund_dir <- file.path(root_dir, 'analyses/enterococcus_diversity_III/strain_abundance')
+out_dir   <- file.path(root_dir, 'document/plots')
+
+# ── Contig → genome identity map ──────────────────────────────────────────────
+contig_map <- tribble(
+  ~rname,               ~genome_id,                                    ~patient, ~sample_source, ~st,
+  'gnl|Prokka|EFM001_1','1044E__hifiasm_meta__s10_ctg000011c',         '1044',   '1044E',        'novel',
+  'gnl|Prokka|EFM003_1','1044N__hifiasm_meta__s3_ctg000004c',          '1044',   '1044N',        'ST789',
+  'gnl|Prokka|EFM005_1','1179C__hifiasm_meta__s0_ctg000001c',          '1179',   '1179C (ST18)', 'ST18',
+  'gnl|Prokka|EFM006_1','1179C__hifiasm_meta__s1_ctg000002c',          '1179',   '1179C (ST736)','ST736'
+)
+
+# ── Load all coverage TSVs ────────────────────────────────────────────────────
+load_coverage <- function(sample, patient) {
+  f <- file.path(abund_dir, patient, paste0(sample, '_coverage.tsv'))
+  read_tsv(f, show_col_types = FALSE, comment = '') |>
+    rename(rname = `#rname`) |>
+    mutate(sample = sample, patient = patient)
+}
+
+cov <- bind_rows(
+  load_coverage('1044E', '1044'),
+  load_coverage('1044N', '1044'),
+  load_coverage('1179C', '1179'),
+  load_coverage('1179I', '1179')
+)
+
+# ── Relative abundance ─────────────────────────────────────────────────────────
+# depth_x_len = meandepth * contig_length  (proxy for total mapped bases)
+abund <- cov |>
+  left_join(contig_map |> select(-patient), by = 'rname') |>
+  mutate(
+    contig_len   = endpos - startpos + 1,
+    depth_x_len  = meandepth * contig_len
+  ) |>
+  group_by(sample, patient) |>
+  mutate(
+    rel_abund = depth_x_len / sum(depth_x_len),
+    total_mapped_bases = sum(depth_x_len)
+  ) |>
+  ungroup()
+
+cat('Relative abundances:\n')
+abund |>
+  select(sample, st, meandepth, coverage, rel_abund) |>
+  arrange(sample, st) |>
+  print()
+
+# ── Sample time-ordering ──────────────────────────────────────────────────────
+# 1044: E (timepoint 1) -> N (timepoint 2)
+# 1179: C (timepoint 1) -> I (timepoint 2)
+abund <- abund |>
+  mutate(
+    timepoint = case_when(
+      sample == '1044E' ~ 'E (pre-BSI)',
+      sample == '1044N' ~ 'N (post-BSI)',
+      sample == '1179C' ~ 'C (pre-BSI)',
+      sample == '1179I' ~ 'I (post-BSI)'
+    ),
+    patient_label = paste0('Patient ', patient)
+  )
+
+# ST color palette (consistent with other plots)
+st_colors <- c(
+  'novel' = '#9B59B6',
+  'ST789' = '#2980B9',
+  'ST18'  = '#27AE60',
+  'ST736' = '#E67E22'
+)
+
+# ── Plot ──────────────────────────────────────────────────────────────────────
+p <- ggplot(abund, aes(x = timepoint, y = rel_abund, fill = st)) +
+  geom_col(width = 0.65, color = 'white', linewidth = 0.3) +
+  geom_text(
+    aes(label = sprintf('%.0f%%', rel_abund * 100)),
+    position = position_stack(vjust = 0.5),
+    size = 3, color = 'white', fontface = 'bold'
+  ) +
+  facet_wrap(~ patient_label, scales = 'free_x', nrow = 1) +
+  scale_fill_manual(values = st_colors, name = 'ST') +
+  scale_y_continuous(labels = scales::percent_format(), expand = c(0, 0),
+                     limits = c(0, 1.02)) +
+  labs(
+    title    = expression(italic('E. faecium') ~ 'strain relative abundance by timepoint'),
+    subtitle = 'Estimated from HiFi read depth against per-patient combined reference (hifiasm_meta)',
+    x = NULL, y = 'Relative abundance'
+  ) +
+  theme_bw(base_size = 11) +
+  theme(
+    strip.text      = element_text(face = 'bold'),
+    legend.position = 'right',
+    panel.grid.major.x = element_blank(),
+    axis.text.x     = element_text(angle = 20, hjust = 1)
+  )
+
+ggsave(file.path(out_dir, 'efaecium_strain_abundance.pdf'), p,
+       width = 14, height = 10, units = 'cm', limitsize = FALSE)
+ggsave(file.path(out_dir, 'efaecium_strain_abundance.png'), p,
+       width = 14, height = 10, units = 'cm', limitsize = FALSE, dpi = 150)
+message('Saved: efaecium_strain_abundance.{pdf,png}')

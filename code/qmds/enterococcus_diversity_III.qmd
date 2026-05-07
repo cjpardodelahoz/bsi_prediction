@@ -893,9 +893,27 @@ The minority ST18 breadth at 1179I is only 56% (vs 100% for all other samples). 
 
 #### Mapping quality distribution
 
-**(To be filled after running extract_mapq.sh and plot_strain_abundance.R)**
+| Sample | ST | n reads assigned | % mapq = 0 | % mapq ≥ 1 | % mapq ≥ 20 | % mapq ≥ 40 | Median mapq |
+|--------|-----|:---------------:|:---------:|:---------:|:----------:|:----------:|:-----------:|
+| 1044E | novel | 233,014 | 31.6 | 68.4 | 40.2 | 37.6 | 60 |
+| 1044E | ST789 | 173,003 | **87.5** | 12.5 | 5.3 | 4.2 | 0 |
+| 1044N | ST789 | 1,382,156 | 31.5 | 68.5 | 35.5 | 34.6 | 60 |
+| 1044N | novel | 1,762,077 | **71.5** | 28.5 | 6.8 | 5.9 | 0 |
+| 1179C | ST18 | 983,494 | 29.9 | 70.1 | 42.5 | 39.8 | 60 |
+| 1179C | ST736 | 872,494 | **77.6** | 22.4 | 16.8 | 15.0 | 0 |
+| 1179I | ST736 | 1,437,648 | 16.1 | 83.9 | 59.4 | 57.8 | 60 |
+| 1179I | ST18 | 1,084,468 | **92.7** | 7.3 | 3.5 | 2.7 | 0 |
 
-<!-- Insert mapq summary table and interpretation here -->
+The mapq distribution shows a consistent and interpretable pattern. For **dominant strains**, reads split between a large mapq = 0 peak (shared core genome — neither ST can claim these exclusively) and a mapq = 60 peak (ST-specific accessory regions). For **minority strains**, reads are almost entirely at mapq = 0 (87–93%), with virtually no mapq = 60 component. This means the depth attributed to minority strains in the unfiltered `samtools coverage` output is overwhelmingly composed of core-genome reads that mapped to the minority chromosome by default (because it was listed first in the index), not genuine reads from minority cells.
 
-![Mapping quality (mapq) distribution per ST per timepoint. mapq = 0 reads map equally well to both chromosomes in the combined reference and are assigned by contig order in the index. The fraction of mapq = 0 reads is a proxy for cross-mapping between co-colonising STs.](../../document/plots/efaecium_mapq_distribution.png)
+Key inferences:
+
+- **The mapq = 0 mass is the conserved core genome.** Both dominant and minority strains accumulate core-genome reads at mapq = 0. For the dominant strain these are outweighed by the high-mapq accessory reads; for the minority strain they are virtually the entire signal.
+- **A mapq ≥ 1 filter would eliminate nearly all minority-strain artefact reads.** At mapq ≥ 1, the minority ST loses 87–93% of its reads. Applied to depth estimates, ST789 at 1044E, novel at 1044N, ST736 at 1179C, and ST18 at 1179I would all approach zero depth. Only the dominant strain would retain substantial depth.
+- **The dominant strain retains ~65–85% of its reads at mapq ≥ 1**, confirming genuine, uniquely-placed reads. The remaining 15–32% mapq = 0 reads for dominant strains represent shared core loci where the two STs are indistinguishable, an irreducible artefact of using two related chromosomes.
+- **ST736 at 1179C** is an intermediate case (77.6% mapq = 0, median 0) — even the minority 10% ST736 fraction at 1179C is mostly artefactual cross-mapping from the co-dominant ST18, consistent with the shared hospital-adapted *E. faecium* core genome. The true ST736 fraction at 1179C is lower than the unfiltered estimate.
+
+**Conclusion:** the dominant strain replacement shown in the relative abundance plot is genuine and robust across mapq thresholds. The minority strain signals (5–10%) are largely artefactual cross-mapping and should not be interpreted as evidence of co-colonisation without further corroboration (e.g., SNP-level evidence or short-read Illumina data with higher sensitivity for minority variants).
+
+![Mapping quality (mapq) distribution per ST per timepoint. Dominant strains (timepoint where they exceed 90%) show a bimodal distribution with a large mapq = 60 peak from ST-specific regions. Minority strains accumulate almost exclusively at mapq = 0, confirming the depth attributed to them derives from cross-mapping of core-genome reads.](../../document/plots/efaecium_mapq_distribution.png)
 

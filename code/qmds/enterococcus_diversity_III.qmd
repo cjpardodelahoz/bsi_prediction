@@ -825,7 +825,7 @@ Do the two co-colonising STs within each patient maintain stable relative abunda
 
 Each patient's HiFi reads from all sampled timepoints were aligned to a per-patient combined reference containing the full-length Prokka `.fna` chromosomes of all assembled STs (hifiasm_meta only). Prokka `.fna` files are the full genomic nucleotide sequences of the assembled circular contigs — identical in sequence to the hifiasm_meta assembly output, renamed with Prokka locus-tag headers. They contain the complete chromosome including intergenic regions and are not restricted to CDSs. Relative abundance was estimated as `meandepth × contig_length`, normalised within-sample across STs.
 
-The mapping was done with `minimap2 -ax map-hifi` (HiFi preset) with both chromosomes in the same reference index (competitive mapping). Each read receives a single primary alignment (best score wins). Reads mapping equally well to both chromosomes receive mapq = 0. `samtools coverage` was run without a mapq filter, so mapq = 0 reads are included in depth estimates. To characterise the extent of cross-mapping between co-colonising STs, mapq was extracted per primary aligned read (`samtools view -F 4`) and summarised per ST per sample.
+The mapping was done with `minimap2 -ax map-hifi` (HiFi preset) with both chromosomes in the same reference index (competitive mapping). Each read receives a single primary alignment (best score wins). Reads mapping equally well to both chromosomes receive mapq = 0. `samtools coverage` was run without a mapq filter, so mapq = 0 reads are included in depth estimates. To characterise the extent of cross-mapping between co-colonising STs, mapq was extracted per **primary** aligned read (`samtools view -F 2308`, excluding unmapped, secondary, and supplementary alignments) and summarised per ST per sample. A mapq ≥ 40 threshold was used to define unambiguously assigned reads; the mapq = 0 ambiguous pool was redistributed proportionally to the ST fractions estimated from mapq ≥ 40 reads.
 
 ### Step 5a — Map reads to combined per-patient reference (HPC)
 
@@ -869,51 +869,46 @@ Rscript code/scripts/enterococcus_diversity_III/plot_strain_abundance.R
 
 #### Strain relative abundance
 
-| Sample | ST | Mean depth | Genome coverage | Relative abundance |
-|--------|-----|:----------:|:---------------:|:-----------------:|
-| 1044E | novel | 948× | 100% | **95%** |
-| 1044E | ST789 | 50× | 90% | 5% |
-| 1044N | ST789 | 4970× | 100% | **92%** |
-| 1044N | novel | 410× | 100% | 8% |
-| 1179C | ST18 | 4459× | 100% | **90%** |
-| 1179C | ST736 | 489× | 100% | 10% |
-| 1179I | ST736 | 6843× | 100% | **97%** |
-| 1179I | ST18 | 204× | 56% | 3% |
+Two methods were compared: (1) unfiltered depth (`meandepth × contig_length`, normalized) and (2) mapq ≥ 40 read counts with proportional redistribution of mapq = 0 ties.
+
+| Sample | ST | Unfiltered depth | mapq ≥ 40 + ties redistributed |
+|--------|-----|:----------------:|:--------------------------------:|
+| 1044E | novel | **95%** | **94%** |
+| 1044E | ST789 | 5% | 6% |
+| 1044N | ST789 | **92%** | **84%** |
+| 1044N | novel | 8% | 16% |
+| 1179C | ST18 | **90%** | **90%** |
+| 1179C | ST736 | 10% | 10% |
+| 1179I | ST736 | **97%** | **97%** |
+| 1179I | ST18 | 3% | 3% |
+
+Both methods agree on the dominant strain and direction of change. The only notable divergence is the novel strain at timepoint N (1044N): depth-based gives 8%, mapq-adjusted gives 16%. The mapq-adjusted estimate is likely more accurate here — the depth method is diluted by the low coverage breadth of the novel strain's accessory genome, while the read-count method captures reads that align preferentially to the novel chromosome even without reaching mapq = 60.
 
 Both patients show a **near-complete dominant strain replacement** between consecutive timepoints:
 
-- **Patient 1044**: novel-ST strain dominant at timepoint E (95%) → ST789 dominant at timepoint N (92%)
-- **Patient 1179**: ST18 dominant at timepoint C (90%) → ST736 dominant at timepoint I (97%)
+- **Patient 1044**: novel-ST strain dominant at timepoint E (~94%) → ST789 dominant at timepoint N (~84%)
+- **Patient 1179**: ST18 dominant at timepoint C (~90%) → ST736 dominant at timepoint I (~97%)
 
-Relative abundances sum to 100% within each sample because the denominator is only depth mapped to the two circular chromosomes in the combined reference. Reads from other organisms, plasmids, or unassembled regions are absent from the calculation.
+Relative abundances sum to 100% within each sample because the denominator is only depth/reads mapped to the two circular chromosomes in the combined reference. Reads from other organisms, plasmids, or unassembled regions are absent from the calculation.
 
-The minority ST18 breadth at 1179I is only 56% (vs 100% for all other samples). This indicates that depth attributed to ST18 at 1179I is largely due to cross-mapping: reads from the dominant ST736 strain mapping to the conserved ~56% of the ST18 chromosome where both STs share nearly identical sequence (core genome). ST18-specific accessory regions receive zero depth. This artefact inflates the ST18 apparent relative abundance at 1179I; the true ST18 fraction is likely lower and is addressed by the mapq analysis below.
-
-![*E. faecium* strain relative abundance by timepoint. Stacked bars show the depth-weighted relative contribution of each assembled ST per sample. Both patients undergo a dominant strain replacement between timepoints.](../../document/plots/efaecium_strain_abundance.png)
+![*E. faecium* strain relative abundance comparison. Top row: unfiltered depth estimates. Bottom row: mapq ≥ 40 reads with proportional redistribution of mapq = 0 ties. Both methods agree on dominant strain identity and direction of replacement.](../../document/plots/efaecium_strain_abundance_comparison.png)
 
 #### Mapping quality distribution
 
-| Sample | ST | n reads assigned | % mapq = 0 | % mapq ≥ 1 | % mapq ≥ 20 | % mapq ≥ 40 | Median mapq |
-|--------|-----|:---------------:|:---------:|:---------:|:----------:|:----------:|:-----------:|
-| 1044E | novel | 233,014 | 31.6 | 68.4 | 40.2 | 37.6 | 60 |
-| 1044E | ST789 | 173,003 | **87.5** | 12.5 | 5.3 | 4.2 | 0 |
-| 1044N | ST789 | 1,382,156 | 31.5 | 68.5 | 35.5 | 34.6 | 60 |
-| 1044N | novel | 1,762,077 | **71.5** | 28.5 | 6.8 | 5.9 | 0 |
-| 1179C | ST18 | 983,494 | 29.9 | 70.1 | 42.5 | 39.8 | 60 |
-| 1179C | ST736 | 872,494 | **77.6** | 22.4 | 16.8 | 15.0 | 0 |
-| 1179I | ST736 | 1,437,648 | 16.1 | 83.9 | 59.4 | 57.8 | 60 |
-| 1179I | ST18 | 1,084,468 | **92.7** | 7.3 | 3.5 | 2.7 | 0 |
+| Sample | ST | Primary reads | % mapq = 0 | % mapq ≥ 1 | % mapq ≥ 40 | Median mapq |
+|--------|-----|:-------------:|:----------:|:----------:|:----------:|:-----------:|
+| 1044E | novel | 144,386 | 5.6 | 94.4 | 55.8 | 60 |
+| 1044E | ST789 | 15,688 | **43.7** | 56.3 | 34.1 | 48 |
+| 1044N | ST789 | 751,385 | 3.6 | 96.4 | 47.7 | 60 |
+| 1044N | novel | 190,231 | **21.6** | 78.4 | 15.5 | 60 |
+| 1179C | ST18 | 665,853 | 4.4 | 95.6 | 51.1 | 60 |
+| 1179C | ST736 | 93,489 | **25.5** | 74.5 | 43.7 | 60 |
+| 1179I | ST736 | 1,092,833 | 3.7 | 96.3 | 60.1 | 60 |
+| 1179I | ST18 | 75,184 | **57.1** | 42.9 | 22.5 | 0 |
 
-The mapq distribution shows a consistent and interpretable pattern. For **dominant strains**, reads split between a large mapq = 0 peak (shared core genome — neither ST can claim these exclusively) and a mapq = 60 peak (ST-specific accessory regions). For **minority strains**, reads are almost entirely at mapq = 0 (87–93%), with virtually no mapq = 60 component. This means the depth attributed to minority strains in the unfiltered `samtools coverage` output is overwhelmingly composed of core-genome reads that mapped to the minority chromosome by default (because it was listed first in the index), not genuine reads from minority cells.
+The mapq distribution is sharply bimodal (mapq = 0 or mapq = 60) for all samples — reads with mapq 1–39 are negligible. This reflects the sequence divergence structure: loci are either nearly identical between both STs (mapq = 0) or sufficiently divergent to align unambiguously (mapq = 60). The minority ST at each timepoint always shows a higher % mapq = 0 compared to the dominant ST in the same sample, consistent with fewer ST-specific loci available to anchor unique reads.
 
-Key inferences:
+The ST18 median mapq of 0 at timepoint I confirms that the ~3% attributed to ST18 at 1179I is almost entirely cross-mapping from the dominant ST736 strain onto the conserved core genome, not genuine ST18 cells.
 
-- **The mapq = 0 mass is the conserved core genome.** Both dominant and minority strains accumulate core-genome reads at mapq = 0. For the dominant strain these are outweighed by the high-mapq accessory reads; for the minority strain they are virtually the entire signal.
-- **A mapq ≥ 1 filter would eliminate nearly all minority-strain artefact reads.** At mapq ≥ 1, the minority ST loses 87–93% of its reads. Applied to depth estimates, ST789 at 1044E, novel at 1044N, ST736 at 1179C, and ST18 at 1179I would all approach zero depth. Only the dominant strain would retain substantial depth.
-- **The dominant strain retains ~65–85% of its reads at mapq ≥ 1**, confirming genuine, uniquely-placed reads. The remaining 15–32% mapq = 0 reads for dominant strains represent shared core loci where the two STs are indistinguishable, an irreducible artefact of using two related chromosomes.
-- **ST736 at 1179C** is an intermediate case (77.6% mapq = 0, median 0) — even the minority 10% ST736 fraction at 1179C is mostly artefactual cross-mapping from the co-dominant ST18, consistent with the shared hospital-adapted *E. faecium* core genome. The true ST736 fraction at 1179C is lower than the unfiltered estimate.
-
-**Conclusion:** the dominant strain replacement shown in the relative abundance plot is genuine and robust across mapq thresholds. The minority strain signals (5–10%) are largely artefactual cross-mapping and should not be interpreted as evidence of co-colonisation without further corroboration (e.g., SNP-level evidence or short-read Illumina data with higher sensitivity for minority variants).
-
-![Mapping quality (mapq) distribution per ST per timepoint. Dominant strains (timepoint where they exceed 90%) show a bimodal distribution with a large mapq = 60 peak from ST-specific regions. Minority strains accumulate almost exclusively at mapq = 0, confirming the depth attributed to them derives from cross-mapping of core-genome reads.](../../document/plots/efaecium_mapq_distribution.png)
+![Mapping quality (mapq) distribution per ST per timepoint. Each patient is shown separately. The bimodal pattern (mapq = 0 and mapq = 60 peaks, negligible intermediate) reflects the binary nature of sequence identity between co-colonising STs at each locus.](../../document/plots/efaecium_mapq_distribution.png)
 

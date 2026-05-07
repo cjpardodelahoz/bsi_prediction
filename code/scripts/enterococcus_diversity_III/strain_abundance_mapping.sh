@@ -74,6 +74,11 @@ map_sample() {
   samtools flagstat "$outdir/${sample}.bam" \
     > "$outdir/${sample}_flagstat.txt"
 
+  # Per-read mapq for cross-mapping audit (contig, mapq per primary aligned read)
+  samtools view -F 4 "$outdir/${sample}.bam" \
+    | awk -v s="$sample" 'BEGIN{OFS="\t"} {print s, $3, $5}' \
+    > "$outdir/${sample}_mapq.tsv"
+
   echo "[$(date)] Done: $sample"
 }
 

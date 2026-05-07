@@ -108,3 +108,73 @@ ggsave(file.path(out_dir, 'efaecium_strain_abundance.pdf'), p,
 ggsave(file.path(out_dir, 'efaecium_strain_abundance.png'), p,
        width = 14, height = 10, units = 'cm', limitsize = FALSE, dpi = 150)
 message('Saved: efaecium_strain_abundance.{pdf,png}')
+
+# ── mapq distribution ─────────────────────────────────────────────────────────
+load_mapq <- function(sample, patient) {
+  f <- file.path(abund_dir, patient, paste0(sample, '_mapq.tsv'))
+  if (!file.exists(f)) return(NULL)
+  read_tsv(f, col_names = c('sample', 'rname', 'mapq'),
+           col_types = 'cci', show_col_types = FALSE)
+}
+
+mapq_data <- bind_rows(
+  load_mapq('1044E', '1044'),
+  load_mapq('1044N', '1044'),
+  load_mapq('1179C', '1179'),
+  load_mapq('1179I', '1179')
+)
+
+if (nrow(mapq_data) == 0) {
+  message('No mapq TSVs found; skipping mapq analysis. Run extract_mapq.sh first.')
+} else {
+  mapq_data <- mapq_data |>
+    left_join(contig_map |> select(rname, st), by = 'rname') |>
+    mutate(
+      timepoint = case_when(
+        sample == '1044E' ~ 'E (pre-BSI)',
+        sample == '1044N' ~ 'N (post-BSI)',
+        sample == '1179C' ~ 'C (pre-BSI)',
+        sample == '1179I' ~ 'I (post-BSI)'
+      ),
+      patient_label = if_else(str_starts(sample, '1044'), 'Patient 1044', 'Patient 1179')
+    )
+
+  # Summary table: read counts and % at key mapq thresholds
+  mapq_summary <- mapq_data |>
+    group_by(sample, timepoint, patient_label, st) |>
+    summarise(
+      n_reads     = n(),
+      pct_mapq0   = round(mean(mapq == 0) * 100, 1),
+      pct_ge1     = round(mean(mapq >= 1)  * 100, 1),
+      pct_ge20    = round(mean(mapq >= 20) * 100, 1),
+      pct_ge40    = round(mean(mapq >= 40) * 100, 1),
+      median_mapq = median(mapq),
+      .groups = 'drop'
+    )
+
+  cat('\nmapq distribution summary (% of reads per ST per sample):\n')
+  print(mapq_summary, n = Inf)
+
+  # Histogram: one panel per sample × ST
+  p_mapq <- ggplot(mapq_data, aes(x = mapq, fill = st)) +
+    geom_histogram(binwidth = 2, color = NA, alpha = 0.85) +
+    facet_grid(st ~ timepoint, scales = 'free_y') +
+    scale_fill_manual(values = st_colors, guide = 'none') +
+    scale_x_continuous(breaks = c(0, 20, 40, 60)) +
+    labs(
+      title    = expression(italic('E. faecium') ~ 'mapping quality distribution'),
+      subtitle = 'mapq = 0: read aligns equally well to both STs; assigned by contig order',
+      x = 'Mapping quality (mapq)', y = 'Read count'
+    ) +
+    theme_bw(base_size = 10) +
+    theme(
+      strip.text        = element_text(size = 8),
+      panel.grid.minor  = element_blank()
+    )
+
+  ggsave(file.path(out_dir, 'efaecium_mapq_distribution.pdf'), p_mapq,
+         width = 20, height = 14, units = 'cm', limitsize = FALSE)
+  ggsave(file.path(out_dir, 'efaecium_mapq_distribution.png'), p_mapq,
+         width = 20, height = 14, units = 'cm', limitsize = FALSE, dpi = 150)
+  message('Saved: efaecium_mapq_distribution.{pdf,png}')
+}

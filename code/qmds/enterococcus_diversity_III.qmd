@@ -555,6 +555,51 @@ Phase III demonstrated that the *pbp5* cluster is architecturally conserved with
 2. **Prong 2 — pbp5 on non-circular contigs**: Are there additional copies of *pbp5* on plasmids or non-circular chromosomal fragments not captured in the circular assemblies?
 3. **Prong 3 — Public genome context**: How does the IS982 insertion in patient 1044 compare to the broader *E. faecium* population? Does IS982 insertion in the *ftsW3–psr* window correlate with ST or with hospital/clinical source?
 
+### ST relative abundance across timepoints
+
+To contextualise the circular assemblies, each patient's HiFi reads were mapped to a combined per-patient reference containing the full-length Prokka chromosomes of all assembled STs (hifiasm_meta only). Relative abundance was estimated as read depth × contig length, normalised to the total across STs.
+
+```{bash, eval=FALSE}
+# 1. Map reads to combined per-patient reference (HPC, SLURM job)
+source hpc_helpers.sh
+hpc-submit code/scripts/enterococcus_diversity_III/strain_abundance_mapping.sh
+# Job 2621335; 4 h, 32 CPUs, 32 GB
+# Outputs: analyses/enterococcus_diversity_III/strain_abundance/{1044,1179}/
+#   {sample}.bam(.bai), {sample}_coverage.tsv, {sample}_flagstat.txt
+
+# 2. Rsync coverage TSVs locally (BAMs excluded)
+rsync -avz --exclude='*.bam' --exclude='*.bai' --exclude='*.fasta' --exclude='*.mmi' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/strain_abundance/ \
+    analyses/enterococcus_diversity_III/strain_abundance/
+
+# 3. Plot
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_strain_abundance.R
+# Output: document/plots/efaecium_strain_abundance.{pdf,png}
+```
+
+**Results:**
+
+| Sample | ST | Mean depth | Genome coverage | Relative abundance |
+|--------|-----|:----------:|:---------------:|:-----------------:|
+| 1044E | novel | 948× | 100% | **95%** |
+| 1044E | ST789 | 50× | 90% | 5% |
+| 1044N | ST789 | 4970× | 100% | **92%** |
+| 1044N | novel | 410× | 100% | 8% |
+| 1179C | ST18 | 4459× | 100% | **90%** |
+| 1179C | ST736 | 489× | 100% | 10% |
+| 1179I | ST736 | 6843× | 100% | **97%** |
+| 1179I | ST18 | 204× | 56% | 3% |
+
+Both patients show a **complete dominant strain replacement** between consecutive timepoints:
+
+- **Patient 1044**: novel-ST strain dominant at timepoint E (95%) → ST789 dominant at timepoint N (92%)
+- **Patient 1179**: ST18 dominant at timepoint C (90%) → ST736 dominant at timepoint I (97%)
+
+The minority strain at each timepoint is still detectable (5–10%), consistent with low-level co-colonisation rather than de novo acquisition. The ST18 coverage of only 56% at timepoint I suggests that reads from the minority ST18 strain in patient 1179 partially fail to align to the ST18 chromosome, likely due to SNP divergence or assembly gaps, while the dominant ST736 strain maps cleanly at 100% breadth.
+
+![*E. faecium* strain relative abundance by timepoint. Stacked bars show the depth-weighted relative contribution of each assembled ST per sample. Both patients undergo a dominant strain replacement between timepoints.](../../document/plots/efaecium_strain_abundance.png)
+
 ### Tools
 
 | Tool | Version | Environment | Purpose |

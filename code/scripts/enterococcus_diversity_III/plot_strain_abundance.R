@@ -5,6 +5,8 @@
 
 suppressPackageStartupMessages({
   library(tidyverse)
+  library(patchwork)
+  library(scales)
 })
 
 root_dir <- '/Users/pardodc/projects/bsi_prediction'
@@ -62,10 +64,10 @@ abund |>
 abund <- abund |>
   mutate(
     timepoint = case_when(
-      sample == '1044E' ~ 'E (pre-BSI)',
-      sample == '1044N' ~ 'N (post-BSI)',
-      sample == '1179C' ~ 'C (pre-BSI)',
-      sample == '1179I' ~ 'I (post-BSI)'
+      sample == '1044E' ~ 'Timepoint E',
+      sample == '1044N' ~ 'Timepoint N',
+      sample == '1179C' ~ 'Timepoint C',
+      sample == '1179I' ~ 'Timepoint I'
     ),
     patient_label = paste0('Patient ', patient)
   )
@@ -128,20 +130,20 @@ if (nrow(mapq_data) == 0) {
   message('No mapq TSVs found; skipping mapq analysis. Run extract_mapq.sh first.')
 } else {
   mapq_data <- mapq_data |>
-    left_join(contig_map |> select(rname, st), by = 'rname') |>
+    left_join(contig_map |> select(rname, st, patient), by = 'rname') |>
     mutate(
       timepoint = case_when(
-        sample == '1044E' ~ 'E (pre-BSI)',
-        sample == '1044N' ~ 'N (post-BSI)',
-        sample == '1179C' ~ 'C (pre-BSI)',
-        sample == '1179I' ~ 'I (post-BSI)'
+        sample == '1044E' ~ 'Timepoint E',
+        sample == '1044N' ~ 'Timepoint N',
+        sample == '1179C' ~ 'Timepoint C',
+        sample == '1179I' ~ 'Timepoint I'
       ),
-      patient_label = if_else(str_starts(sample, '1044'), 'Patient 1044', 'Patient 1179')
+      patient_label = paste0('Patient ', patient)
     )
 
   # Summary table: read counts and % at key mapq thresholds
   mapq_summary <- mapq_data |>
-    group_by(sample, timepoint, patient_label, st) |>
+    group_by(sample, timepoint, patient_label, patient, st) |>
     summarise(
       n_reads     = n(),
       pct_mapq0   = round(mean(mapq == 0) * 100, 1),
@@ -155,22 +157,104 @@ if (nrow(mapq_data) == 0) {
   cat('\nmapq distribution summary (% of reads per ST per sample):\n')
   print(mapq_summary, n = Inf)
 
-  # Histogram: one panel per sample × ST
-  p_mapq <- ggplot(mapq_data, aes(x = mapq, fill = st)) +
-    geom_histogram(binwidth = 2, color = NA, alpha = 0.85) +
-    facet_grid(st ~ timepoint, scales = 'free_y') +
-    scale_fill_manual(values = st_colors, guide = 'none') +
-    scale_x_continuous(breaks = c(0, 20, 40, 60)) +
+  # ── mapq >= 40 read-count-based relative abundance ─────────────────────────
+  # H(ST)  = mapq >= 40 reads (uniquely assigned)
+  # M(ST)  = mapq 1-39 reads (primary assignment trusted)
+  # A      = mapq = 0 reads (ambiguous; redistributed proportionally to p_ST)
+  # p_ST   = H(ST) / sum(H)
+  # adjusted(ST) = H(ST) + M(ST) + p_ST * A_total
+  # rel_abund_adj(ST) = adjusted(ST) / sum(adjusted)
+  mapq_abund <- mapq_data |>
+    group_by(sample, patient_label, patient, st) |>
+    summarise(
+      H = sum(mapq >= 40),
+      M = sum(mapq >= 1 & mapq < 40),
+      A = sum(mapq == 0),
+      .groups = 'drop'
+    ) |>
+    group_by(sample) |>
+    mutate(
+      p_ST        = H / sum(H),
+      A_total     = sum(A),
+      adjusted    = H + M + p_ST * A_total,
+      rel_abund_adj = adjusted / sum(adjusted)
+    ) |>
+    ungroup()
+
+  cat('\nmapq>=40 + proportional redistribution of ties:\n')
+  mapq_abund |>
+    select(sample, st, H, M, A_total, p_ST, rel_abund_adj) |>
+    arrange(sample, st) |>
+    print()
+
+  # ── Relative abundance comparison plot (depth-based vs mapq-adjusted) ──────
+  abund_compare <- abund |>
+    select(sample, patient_label, timepoint, st, rel_abund_depth = rel_abund) |>
+    left_join(
+      mapq_abund |> select(sample, st, rel_abund_adj),
+      by = c('sample', 'st')
+    ) |>
+    pivot_longer(c(rel_abund_depth, rel_abund_adj),
+                 names_to = 'method', values_to = 'rel_abund') |>
+    mutate(method = recode(method,
+      rel_abund_depth = 'Unfiltered depth',
+      rel_abund_adj   = 'mapq \u226540 + ties redistributed'
+    ))
+
+  p_compare <- ggplot(abund_compare, aes(x = timepoint, y = rel_abund, fill = st)) +
+    geom_col(width = 0.65, color = 'white', linewidth = 0.3) +
+    geom_text(
+      aes(label = sprintf('%.0f%%', rel_abund * 100)),
+      position = position_stack(vjust = 0.5),
+      size = 2.8, color = 'white', fontface = 'bold'
+    ) +
+    facet_grid(method ~ patient_label, scales = 'free_x') +
+    scale_fill_manual(values = st_colors, name = 'ST') +
+    scale_y_continuous(labels = scales::percent_format(), expand = c(0, 0),
+                       limits = c(0, 1.02)) +
     labs(
-      title    = expression(italic('E. faecium') ~ 'mapping quality distribution'),
-      subtitle = 'mapq = 0: read aligns equally well to both STs; assigned by contig order',
-      x = 'Mapping quality (mapq)', y = 'Read count'
+      title    = expression(italic('E. faecium') ~ 'strain relative abundance — method comparison'),
+      subtitle = 'Top: unfiltered depth  |  Bottom: mapq ≥40 reads + proportional redistribution of ties',
+      x = NULL, y = 'Relative abundance'
     ) +
     theme_bw(base_size = 10) +
     theme(
-      strip.text        = element_text(size = 8),
-      panel.grid.minor  = element_blank()
+      strip.text         = element_text(face = 'bold', size = 8),
+      legend.position    = 'right',
+      panel.grid.major.x = element_blank(),
+      axis.text.x        = element_text(angle = 20, hjust = 1)
     )
+
+  ggsave(file.path(out_dir, 'efaecium_strain_abundance_comparison.pdf'), p_compare,
+         width = 18, height = 12, units = 'cm', limitsize = FALSE)
+  ggsave(file.path(out_dir, 'efaecium_strain_abundance_comparison.png'), p_compare,
+         width = 18, height = 12, units = 'cm', limitsize = FALSE, dpi = 150)
+  message('Saved: efaecium_strain_abundance_comparison.{pdf,png}')
+
+  # ── mapq histogram: per patient, only relevant STs ─────────────────────────
+  make_mapq_plot <- function(pt) {
+    d <- mapq_data |> filter(patient == pt)
+    ggplot(d, aes(x = mapq, fill = st)) +
+      geom_histogram(binwidth = 2, color = NA, alpha = 0.85) +
+      facet_grid(st ~ timepoint, scales = 'free_y') +
+      scale_fill_manual(values = st_colors, guide = 'none') +
+      scale_x_continuous(breaks = c(0, 20, 40, 60)) +
+      labs(
+        title    = paste0('Patient ', pt, ' — mapping quality distribution'),
+        subtitle = 'mapq = 0: read aligns equally well to both STs; assigned by index order',
+        x = 'Mapping quality (mapq)', y = 'Read count'
+      ) +
+      theme_bw(base_size = 10) +
+      theme(
+        strip.text       = element_text(size = 8, face = 'bold'),
+        panel.grid.minor = element_blank()
+      )
+  }
+
+  p_mapq_1044 <- make_mapq_plot('1044')
+  p_mapq_1179 <- make_mapq_plot('1179')
+
+  p_mapq <- p_mapq_1044 / p_mapq_1179 + patchwork::plot_layout(heights = c(1, 1))
 
   ggsave(file.path(out_dir, 'efaecium_mapq_distribution.pdf'), p_mapq,
          width = 20, height = 14, units = 'cm', limitsize = FALSE)

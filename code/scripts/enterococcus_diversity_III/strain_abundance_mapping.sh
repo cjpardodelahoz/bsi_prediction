@@ -74,8 +74,9 @@ map_sample() {
   samtools flagstat "$outdir/${sample}.bam" \
     > "$outdir/${sample}_flagstat.txt"
 
-  # Per-read mapq for cross-mapping audit (contig, mapq per primary aligned read)
-  samtools view -F 4 "$outdir/${sample}.bam" \
+  # Per-read mapq for cross-mapping audit (primary aligned reads only)
+  # -F 2308 = exclude unmapped (4) + secondary (256) + supplementary (2048)
+  samtools view -F 2308 "$outdir/${sample}.bam" \
     | awk -v s="$sample" 'BEGIN{OFS="\t"} {print s, $3, $5}' \
     > "$outdir/${sample}_mapq.tsv"
 

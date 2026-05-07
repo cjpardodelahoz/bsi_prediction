@@ -23,7 +23,8 @@ for patient in 1044 1179; do
   for bam in "$OUT/$patient"/*.bam; do
     sample=$(basename "$bam" .bam)
     echo "[$(date)] Extracting mapq: $sample"
-    samtools view -F 4 "$bam" \
+    # -F 2308 = exclude unmapped (4) + secondary (256) + supplementary (2048)
+    samtools view -F 2308 "$bam" \
       | awk -v s="$sample" 'BEGIN{OFS="\t"} {print s, $3, $5}' \
       > "$OUT/$patient/${sample}_mapq.tsv"
     echo "[$(date)]   Written: $OUT/$patient/${sample}_mapq.tsv"

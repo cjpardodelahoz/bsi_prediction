@@ -8,9 +8,11 @@
 #   Tier 3 — Power extrapolation / sensitivity curve
 #
 # Inputs (from analyses/enterococcus_diversity_III/minority_strains/):
-#   {sample}/{sample}_maf_table.tsv         (from call_minority_variants.sh)
-#   snp_catalog/1044_inter_strain.vcf.gz    (from build_snp_catalog.sh)
-#   snp_catalog/1179_inter_strain.vcf.gz
+#   {sample}/{sample}_maf_table.tsv              (from call_minority_variants.sh)
+#   snp_catalog/1044_inter_strain.vcf.gz         (EFM001_1 coords — used for 1044E)
+#   snp_catalog/1044N_inter_strain.vcf.gz        (EFM003_1 coords — used for 1044N)
+#   snp_catalog/1179_inter_strain.vcf.gz         (EFM005_1 coords — used for 1179C)
+#   snp_catalog/1179I_inter_strain.vcf.gz        (EFM006_1 coords — used for 1179I)
 #
 # Outputs (to document/plots/):
 #   efaecium_maf_distribution.{pdf,png}     (Tier 1 per-sample panels)
@@ -49,7 +51,9 @@ maf_data <- map(SAMPLES, function(s) {
   if (!file.exists(f)) {
     warning("MAF table not found: ", f); return(NULL)
   }
-  read_tsv(f, col_types = "cciiiid", show_col_types = FALSE) |>
+  read_tsv(f, col_types = "ciiiid", show_col_types = FALSE) |>
+    filter(MAF >= 0.005, MAF <= 0.5) |>   # cap at 0.5: high-MAF positions are dominant
+                                           # assembly polymorphisms, not minority signal
     mutate(sample = s)
 }) |>
   set_names(SAMPLES) |>
@@ -92,19 +96,22 @@ predict_null <- function(fit, bin_centers) {
   exp(pred_log)
 }
 
-null_sd <- function(fit, bin_centers, counts) {
-  # SD of residuals on the log scale, used for threshold
-  if (is.null(fit)) return(NA_real_)
+null_sd_robust <- function(fit, bin_centers, counts) {
+  # Robust sigma using MAD — resistant to inflated SD from cluster bins.
+  # SD-based sigma fails because cluster residuals (~5-8 log-units above null)
+  # inflate sigma, making the threshold impossibly large.
   keep <- counts > 0
-  if (sum(keep) < 3) return(NA_real_)
-  df     <- data.frame(x = bin_centers[keep], y = counts[keep])
-  resids <- log(df$y) - predict(fit, newdata = df)
-  sd(resids)
+  if (sum(keep) < 3) return(0.5)  # fallback
+  df       <- data.frame(x = bin_centers[keep], y = counts[keep])
+  pred_log <- predict(fit, newdata = df)
+  resids   <- log(df$y) - pred_log
+  mad(resids, constant = 1.4826)   # scaled to match SD for Gaussian data
 }
 
-tier1_detect <- function(mafs, sample_id, max_iter = 10, sd_thresh = 3) {
-  # Build histogram
-  breaks  <- seq(0, 0.5 + BIN_WIDTH, by = BIN_WIDTH)
+tier1_detect <- function(mafs, sample_id, max_iter = 10, sd_thresh = 3,
+                         min_count = 5, min_cluster_maf = 0.02) {
+  # Build histogram (MAF already capped at 0.5 at load time)
+  breaks  <- seq(0, 0.505, by = BIN_WIDTH)
   centers <- breaks[-length(breaks)] + BIN_WIDTH / 2
   counts  <- hist(mafs, breaks = breaks, plot = FALSE)$counts
 
@@ -121,15 +128,17 @@ tier1_detect <- function(mafs, sample_id, max_iter = 10, sd_thresh = 3) {
 
     fit   <- fit_null_exponential(fit_centers, fit_counts)
     pred  <- predict_null(fit, centers)
-    sigma <- null_sd(fit, fit_centers, fit_counts)
+    sigma <- null_sd_robust(fit, fit_centers, fit_counts)
 
     if (is.na(sigma) || sigma == 0) sigma <- 0.5  # fallback
 
-    # Threshold on raw counts: null + sd_thresh * (null * sigma approximation)
-    # In log space: log(obs) > log(pred) + sd_thresh * sigma
-    # Equivalent: obs > pred * exp(sd_thresh * sigma)
-    threshold <- pred * exp(sd_thresh * sigma)
-    cluster_flags <- counts > threshold & !is.na(threshold)
+    # Poisson-based threshold: null_pred + sd_thresh * sqrt(null_pred)
+    # pmax(..., 1) prevents sqrt(0); min_count guards sparse-bin false positives.
+    # min_cluster_maf excludes the sequencing error floor (MAF < 2%) from being
+    # labelled as a cluster — that peak is the null, not a minority strain signal.
+    threshold <- pred + sd_thresh * sqrt(pmax(pred, 1))
+    cluster_flags <- counts > threshold & counts >= min_count &
+                     !is.na(threshold) & centers >= min_cluster_maf
 
     # Record first-detection iteration for newly appearing clusters
     new_clusters <- which(cluster_flags & !(seq_along(cluster_flags) %in% names(cluster_first_iter)))
@@ -292,28 +301,35 @@ message("Saved: efaecium_maf_distribution.{pdf,png}")
 # appear in the inter-strain catalog / total catalog SNPs.
 
 read_vcf_positions <- function(vcf_gz) {
-  # Extract CHROM and POS from a bgzipped VCF using bcftools query
-  result <- tryCatch({
-    tmp <- tempfile(fileext = ".tsv")
-    system2("bcftools", c("query", "-f", "%CHROM\\t%POS\\n", vcf_gz),
-            stdout = tmp, stderr = FALSE)
-    read_tsv(tmp, col_names = c("CHROM", "POS"), col_types = "ci",
-             show_col_types = FALSE)
+  # Extract CHROM and POS from a bgzipped VCF using pure R (no bcftools needed).
+  # VCF lines beginning with '#' are header/comment lines; data lines are
+  # tab-delimited with CHROM in col 1 and POS in col 2.
+  tryCatch({
+    con   <- gzfile(vcf_gz, "rt")
+    lines <- readLines(con)
+    close(con)
+    data_lines <- lines[!startsWith(lines, "#")]
+    if (length(data_lines) == 0) return(NULL)
+    mat <- do.call(rbind, strsplit(data_lines, "\t", fixed = TRUE))
+    tibble(CHROM = mat[, 1], POS = as.integer(mat[, 2]))
   }, error = function(e) {
     warning("Could not read catalog VCF: ", vcf_gz, " — ", conditionMessage(e))
     NULL
   })
-  result
 }
 
-catalog_1044 <- read_vcf_positions(
-  file.path(MS, "snp_catalog/1044_inter_strain.vcf.gz"))
-catalog_1179 <- read_vcf_positions(
-  file.path(MS, "snp_catalog/1179_inter_strain.vcf.gz"))
+# Each sample uses the catalog built against its own dominant reference
+# (coordinate-matched reverse catalogs built in build_snp_catalog.sh)
+CATALOG_FILE <- c(
+  "1044E" = file.path(MS, "snp_catalog/1044_inter_strain.vcf.gz"),   # EFM001_1 coords
+  "1044N" = file.path(MS, "snp_catalog/1044N_inter_strain.vcf.gz"),  # EFM003_1 coords
+  "1179C" = file.path(MS, "snp_catalog/1179_inter_strain.vcf.gz"),   # EFM005_1 coords
+  "1179I" = file.path(MS, "snp_catalog/1179I_inter_strain.vcf.gz")   # EFM006_1 coords
+)
 
-get_catalog <- function(s) {
-  if (PATIENT[s] == "1044") catalog_1044 else catalog_1179
-}
+catalogs <- map(CATALOG_FILE, read_vcf_positions)
+
+get_catalog <- function(s) catalogs[[s]]
 
 tier2_results <- map(names(tier1_results), function(s) {
   cat_df  <- get_catalog(s)

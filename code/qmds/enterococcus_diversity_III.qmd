@@ -1037,4 +1037,34 @@ where $d$ is the observed depth at each catalog position and $f$ is the minority
 
 The theoretical detection limits are 0.2–0.4% MAF across all four samples, reflecting the high read depth. The observed recovery for 1044E (~19%) is consistent with the reduced catalog coverage at ~986× depth (only 923/4,744 catalog positions reach the DP ≥ 500 threshold, so 19% of total catalog SNPs ≈ 87% of callable positions). For 1044N and 1179C, the theoretical curves predict near-complete recovery at the Phase V abundance estimates, consistent with the observed values.
 
+### Are there additional strains beyond the two identified in Phase V?
+
+The Tier 1 null model detected a secondary MAF cluster (MAF ≥ 10%) in **1179I** that was not explained by the expected ST18 minority (~3%) alone, raising the question of whether a third *E. faecium* strain was present. This was investigated using depth-normalized coverage plots.
+
+**Approach:** 1 kb sliding-window mean depths were computed from the single-dominant-reference BAMs (`samtools depth`) and normalized to the chromosome median. Variant positions from the maf_table were classified into three groups:
+
+- *Error floor* (MAF < 2%): sequencing errors and cross-mapping noise
+- *Primary cluster* (2–10%): the expected minority strain signal
+- *Secondary cluster* (≥ 10%): the anomalous cluster of interest in 1179I
+
+A third strain at fixed abundance $f$ should appear as secondary-cluster points scattered uniformly along the chromosome at normal read depth (~7,000× for 1179I). In contrast, local copy number variation (amplification, rRNA operons, transposon multi-copy collapse) should produce secondary-cluster points co-located with **elevated depth** spikes, because reads from all genomic copies collapse onto a single reference locus.
+
+```r
+# code/scripts/enterococcus_diversity_III/plot_1179_coverage.R
+# Panel A: 1 kb windowed depth / chromosome median
+# Panel B: genomic MAF scatter coloured by class
+# Panel C: MAF vs per-position DP — key CNV diagnostic
+# Panel D: depth distribution violin per MAF class
+```
+
+![Patient 1179 depth-normalized coverage and minor allele frequency. **Panel A**: 1 kb windowed depth normalized to chromosome median; red shading marks regions >2× median. **Panel B**: MAF at each variant position along the chromosome, coloured by class (grey: error floor; blue: primary 2–10%; red: secondary ≥10%). **Panel C**: MAF vs read depth per position — the CNV diagnostic. **Panel D**: depth distribution (violin + boxplot) per MAF class. If the secondary cluster (red) were a third strain, panels C and D would show red points at the same depth as blue; instead they are shifted to markedly higher depth, identifying them as read-pile artefacts.](../../document/plots/efaecium_1179_coverage.png)
+
+**Results — 1179I (bottom row):** The secondary cluster (red) has a median depth of **13,212×**, compared to **5,517×** for the primary cluster — a **2.4-fold excess** with many individual positions reaching 25,000–100,000×. In Panel B, the red points are concentrated at the start of the chromosome (Panel A shows a corresponding ~15× depth spike there) and at a few additional narrow spikes, consistent with hyper-covered repetitive elements. A third strain at 12–15% cellular abundance would produce a median depth indistinguishable from the rest of the chromosome; the 2.4-fold depth excess conclusively rules this out.
+
+The mechanism is read-pile collapse at multi-copy loci: when the minority assembly carries a different sequence at an rRNA operon or transposon copy, reads from all genomic copies of that element in the minority strain pile onto the single reference locus and are called as alt alleles. Because excess dominant-strain reads dilute the pile, the apparent MAF stabilizes at an intermediate value (12–25%) that mimics a second strain but tracks depth rather than position along the chromosome.
+
+**Results — 1179C (top row):** The secondary cluster median depth (5,132×) is only ~5% above the primary (4,870×), not a meaningful elevation. Secondary cluster points are sparse and scattered, consistent with occasional noise bins passing the detection threshold rather than a structured third-strain signal.
+
+**Conclusion:** There is no evidence of a third *E. faecium* strain in either sample from patient 1179. The two-strain system identified in Phase V (ST18 + ST736) fully accounts for the observed MAF distributions once read-pile artefacts at repetitive loci are accounted for.
+
 

@@ -1100,7 +1100,7 @@ Every 1 kb window with mean depth >2× the chromosome median was intersected wit
 | 2,754,001–2,756,000 | 15,303× | 3.2× | IS116/IS110/IS902 transposase | ~3 |
 | 2,767,001–2,768,000 | 10,436× | 2.2× | IS116/IS110/IS902 transposase | ~2 |
 
-The most extreme locus is **IS1216** in ST736: ~16 genomic copies collapsed to a single 680 bp reference locus (EFM006\_1 position 135,179–135,859), generating a depth ratio of 16.2×. IS1216 is entirely absent from EFM005\_1 (ST18, 0 copies). IS1216 is a canonical marker of hospital-adapted clade A *E. faecium*; its extreme copy number expansion in ST736 and absence in ST18 reflects the contrasting evolutionary histories of these two STs.
+The most extreme locus is **IS1216** (IS6 family) in ST736: ~16 genomic copies collapsed to a single 811 bp reference locus (EFM006\_1 position 135,104–135,914), generating a depth ratio of 16.2×. IS1216 is entirely absent from EFM005\_1 (ST18, 0 IS6-family elements). IS1216 is a canonical marker of hospital-adapted clade A *E. faecium*; its presence in ST736 and complete absence from ST18 reflects the contrasting evolutionary histories of these two STs.
 
 ### Genomic context of IS elements: flanking gene identity
 
@@ -1118,13 +1118,7 @@ The ±5 kb window around each amplified IS locus was extracted from the EFM006\_
 
 The IS elements are thus enriched in pre-existing mobile element clusters (especially around 1,255–1,618 kb) and do not disrupt essential metabolic or virulence genes. The single exception of biological interest is the IS4 element at 1,935 kb flanked by two copies of acetate-CoA ligase (`acs`), suggesting this IS element was inserted into the region following or preceding a gene duplication event.
 
-The gene-arrow diagrams below visualise the neighbourhood of each amplified IS locus (focal element in red; other transposases/integrases in orange; annotated functional genes in green; hypothetical proteins in light blue):
 
-```r
-# code/scripts/enterococcus_diversity_III/plot_is_context.R
-```
-
-![Gene arrow diagrams of the seven amplified IS loci in EFM006\_1 (ST736). Each panel spans the focal IS element (red) and its ±3 kb flanking genes. Arrows indicate coding strand. IS elements are consistently flanked by other mobile elements or hypothetical proteins; no essential metabolic or virulence genes are disrupted. The IS4 locus at 1,935 kb is notable for two adjacent acetate-CoA ligase copies, consistent with IS-mediated gene duplication.](../../document/plots/efaecium_is_context.png)
 
 ### IS element complement: genome-wide distribution, conservation, and flanking context
 
@@ -1137,7 +1131,7 @@ The depth-amplification analysis identifies 7 loci where identical IS sequences 
 
 ![Comprehensive view of all 145 IS element copies in EFM006\_1 (ST736). **Top left**: Genome-wide linear map of all 145 IS element positions on the chromosome, coloured by IS family; ticks above the line mark each locus. **Bottom left**: Positional conservation track — each dot shows the percentage of 51 public ST736 genomes in which an IS element is present at the orthologous position (assessed by 1 kb flank BLAST + ISEScan annotation within 2 kb on the same contig). **Right**: Flanking gene context strip — each row is one IS element sorted by chromosomal position; tiles show the gene category immediately upstream and downstream (red: IS/mobile element; green: functional gene; blue: hypothetical protein); the thin coloured strip on the left edge indicates IS family.](../../document/plots/efaecium_is_all_copies.png)
 
-**Family composition.** ISL3 is the dominant IS family with 60 annotated positions, followed by IS30 (24), IS256 (17), and IS3 (16). Together these four families account for 117 of 145 positions (81%). IS1216, which ISEScan classifies as IS6 family, is the element at the major 135 kb depth spike (~16 collapsed copies); it represents a single annotated locus distinct from the 60 ISL3-family positions.
+**Family composition.** ISL3 is the most frequently annotated IS family with 60 positions, followed by IS30 (24), IS256 (17), and IS3 (16). Note that ISL3 is **not IS1216**: ISEScan correctly classifies IS1216 in the IS6 family (the single 811 bp locus at 135 kb, ~16 collapsed copies); the 60 ISL3 elements are a distinct family with element lengths of 862–1,504 bp. Importantly, ISEScan also annotates 60 ISL3 elements in EFM005\_1 (ST18), confirming that ISL3 is not a ST736-specific marker — the IS6/IS1216 copy number expansion (16 copies in ST736, 0 in ST18) is the distinguishing feature of this strain.
 
 **Conservation by family.** Conservation varies widely both within and between families:
 
@@ -1157,7 +1151,7 @@ The depth-amplification analysis identifies 7 loci where identical IS sequences 
 | IS4 | 1 | 100% | 1 | 0 |
 | IS6 | 1 | 62.0% | 1 | 0 |
 
-IS21, IS200/IS605, and IS4 each have 100% conservation across all 51 ST736 genomes, identifying them as fixed, lineage-defining insertions. IS66 (96%) and IS982 (80%) are similarly well-conserved. By contrast, IS1380 loci are almost entirely strain-specific: 3 of 4 IS1380 positions are present in ≤10% of public ST736 genomes, consistent with recent or ongoing mobilisation of this family. ISL3, the dominant family, shows the widest within-family conservation spread — 37 loci are shared by more than half of ST736 genomes while 11 are unique to EFM006\_1 — reflecting a history of both ancestral insertions shared across the lineage and continuing transposition accumulating new copies in individual strains.
+IS21, IS200/IS605, and IS4 each have 100% conservation across all 51 ST736 genomes, identifying them as fixed, lineage-defining insertions. IS66 (96%) and IS982 (80%) are similarly well-conserved. By contrast, IS1380 loci are almost entirely strain-specific: 3 of 4 IS1380 positions are present in ≤10% of public ST736 genomes, consistent with recent or ongoing mobilisation of this family. ISL3, the most abundant family, shows the widest within-family conservation spread — 37 loci are shared by more than half of ST736 genomes while 11 are unique to EFM006\_1 — reflecting a history of both ancestral insertions shared across the lineage and continuing transposition. The IS6 locus (IS1216), while represented by only one assembled position, is present in 62% of public ST736 genomes, consistent with IS1216 being a defining feature of the clade A hospital-adapted lineage rather than an EFM006\_1-specific insertion.
 
 **Flanking gene context.** Most IS elements are inserted between annotated coding sequences: 55 elements are flanked by two functional (non-mobile, non-hypothetical) genes, 18 by a hypothetical protein upstream and a functional gene downstream, 17 by an IS/mobile element upstream and a functional gene downstream, and 11 by a functional gene upstream and a hypothetical downstream. Only 6 elements are flanked by two IS/mobile elements on both sides. This distribution indicates that IS insertions do not preferentially accumulate in gene-poor or otherwise degenerate regions; instead the majority interrupt or border annotated functional genes, consistent with insertions that are tolerated because they do not disrupt essential gene products or because they insert in orientations or intergenic positions compatible with continued gene expression.
 

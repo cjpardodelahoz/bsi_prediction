@@ -1041,7 +1041,7 @@ The secondary MAF cluster (≥ 10% MAF) detected in 1179I prompted a deeper inve
 
 ## Phase VII — IS element content in ST736 and context of the secondary MAF cluster
 
-The Tier 1 null model (Phase VI) detected a secondary MAF cluster at 12–25% MAF in sample 1179I that was not explained by the expected ST18 minority abundance (~3%). Phase VII characterises the genomic origin of this cluster, annotates the underlying IS elements and their flanking context, confirms their presence at the first timepoint, and benchmarks the IS element burden of the ST736 lineage against 51 public ST736 reference genomes and 655 genomes from other *E. faecium* sequence types.
+The Tier 1 null model (Phase VI) detected a secondary MAF cluster at 12–25% MAF in sample 1179I that was not explained by the expected ST18 minority abundance (~3%). Phase VII characterises the genomic origin of this cluster, annotates the underlying IS elements and their flanking context, confirms their presence at the first timepoint, and investigates whether these specific IS element insertions are positionally conserved in 51 public ST736 reference genomes.
 
 ### Depth-normalized coverage and read-pile identification
 
@@ -1069,6 +1069,9 @@ A genuine third strain at fixed cellular abundance $f$ would produce secondary-c
 
 **Conclusion:** There is no evidence of a third *E. faecium* strain in either patient 1179 sample. The two-strain system (ST18 + ST736) identified in Phase V fully accounts for the MAF distributions once read-pile artefacts at multi-copy IS elements are accounted for.
 
+### Cross-timepoint confirmation
+
+**Both EFM006\_1 (ST736) and EFM005\_1 (ST18) were assembled from the same sample (patient 1179C, first timepoint)**, in which ST18 was dominant and ST736 was a ~10% minority strain. The assemblies `1179C__hifiasm_meta__s1_ctg000002c` (→ EFM006\_1) and `1179C__hifiasm_meta__s0_ctg000001c` (→ EFM005\_1) are both derived from the 1179C metagenome. The ~16 IS1216 copies and all other IS element profiles in EFM006\_1 are therefore present at the first timepoint; these are intrinsic properties of this ST736 lineage and not acquisitions that arose between the two sampling occasions.
 ### Identification of amplified regions: every depth spike is an IS element
 
 Every 1 kb window with mean depth >2× the chromosome median was intersected with the Prokka GFF annotations of EFM006\_1 (ST736, used as dominant reference for 1179I) and EFM005\_1 (ST18, used for 1179C). Without exception, **every amplified window overlaps an IS element or integrase**. Estimated copy numbers were derived from the depth ratio (observed depth ÷ chromosome median); long-read assemblers typically collapse repeated copies to a single locus, so depth ratios >1 indicate the number of true genomic copies.
@@ -1115,35 +1118,37 @@ The ±5 kb window around each amplified IS locus was extracted from the EFM006\_
 
 The IS elements are thus enriched in pre-existing mobile element clusters (especially around 1,255–1,618 kb) and do not disrupt essential metabolic or virulence genes. The single exception of biological interest is the IS4 element at 1,935 kb flanked by two copies of acetate-CoA ligase (`acs`), suggesting this IS element was inserted into the region following or preceding a gene duplication event.
 
-### Cross-timepoint confirmation
-
-**Both EFM006\_1 (ST736) and EFM005\_1 (ST18) were assembled from the same first-timepoint sample (patient 1179C, pre-BSI stool)**, in which ST18 was dominant and ST736 was a ~10% minority strain. The assemblies `1179C__hifiasm_meta__s1_ctg000002c` (→ EFM006\_1) and `1179C__hifiasm_meta__s0_ctg000001c` (→ EFM005\_1) are both derived from the 1179C metagenome. Because EFM006\_1 is a first-timepoint assembly, the ~16 IS1216 copies and all other IS element profiles are present **before** the BSI episode and do not represent acquisitions between colonization and infection. The IS element content of ST736 is therefore an intrinsic property of this lineage, not a response to selection during bacteraemia.
-
-### IS element burden of ST736 in the context of public *E. faecium* genomes
-
-To determine whether the high IS element content observed in EFM006\_1 is typical of ST736 more broadly, ISEScan annotations were collected from 51 publicly available ST736 genomes (NCBI RefSeq, all passing QC) and compared against 655 genomes from seven other *E. faecium* sequence types (ST17, ST18, ST78, ST80, ST117, ST203, ST412) using the same ISEScan output already available for the `efaecium_public` collection. IS element copy numbers were tallied per genome per ISEScan family.
+The gene-arrow diagrams below visualise the neighbourhood of each amplified IS locus (focal element in red; other transposases/integrases in orange; annotated functional genes in green; hypothetical proteins in light blue):
 
 ```r
-# code/scripts/enterococcus_diversity_III/collect_isescan_st736.sh  — collect IS counts
-# code/scripts/enterococcus_diversity_III/plot_is_elements.R         — plot and test
+# code/scripts/enterococcus_diversity_III/plot_is_context.R
 ```
 
-![IS element copy number distributions across *E. faecium* sequence types. **Top panels**: boxplots of IS family copy numbers per genome for ST736 (red) and seven comparison STs; ISL3 family includes IS1216 and IS204/IS1001 variants. **Bottom left**: IS30 and ISL3 copy numbers in ST736 vs all other STs combined, with Wilcoxon *p*-values. **Bottom right**: total IS insertion site burden per genome.](../../document/plots/efaecium_is_elements.png)
+![Gene arrow diagrams of the seven amplified IS loci in EFM006\_1 (ST736). Each panel spans the focal IS element (red) and its ±3 kb flanking genes. Arrows indicate coding strand. IS elements are consistently flanked by other mobile elements or hypothetical proteins; no essential metabolic or virulence genes are disrupted. The IS4 locus at 1,935 kb is notable for two adjacent acetate-CoA ligase copies, consistent with IS-mediated gene duplication.](../../document/plots/efaecium_is_context.png)
 
-**Results.** ST736 shows significantly elevated copy numbers across every IS family tested (Wilcoxon test, all *p* < 0.01; Table below). The most extreme differences are:
+### IS element positional conservation in public ST736 genomes
 
-| IS family | ST736 median | All others median | Wilcoxon *p* |
-|:---|---:|---:|---:|
-| ISL3 (IS1216/IS204 group) | 30 | 10 | 1.7 × 10⁻⁵ |
-| IS66 | 5 | 2 | 2.5 × 10⁻¹⁵ |
-| IS110/IS116/IS902 | 6 | 1 | 6.8 × 10⁻¹⁰ |
-| IS1380 | 1 | 0 | 2.2 × 10⁻⁵ |
-| IS256 | 15 | 10 | 2.0 × 10⁻⁴ |
-| IS30 | 23 | 11 | 7.2 × 10⁻³ |
-| IS3/IS911 | 17 | 12 | 8.3 × 10⁻³ |
+A key question is whether the seven amplified IS loci in EFM006\_1 represent insertions that are characteristic of the ST736 lineage or idiosyncratic to this patient's strain. To address this, 1 kb flanking sequences on each side of every IS element were extracted from EFM006\_1 and BLASTed (≥ 90% identity, ≥ 50% query coverage) against all 51 publicly available ST736 genomes (NCBI RefSeq). At each genomic position with a BLAST hit, the ISEScan annotation for that genome was queried for an IS element within 2 kb on the same contig.
 
-The total IS burden (all families) has a median of ~175 insertion sites per ST736 genome, compared to 65–110 for the other STs examined. This is consistent with the known biology of clade A hospital-adapted *E. faecium*: IS element proliferation — particularly IS1216 expansion — is a hallmark of the clade A lineage that correlates with genomic plasticity, adaptation to hospital environments, and acquisition of antibiotic resistance determinants via mobile elements.
+```r
+# HPC: code/scripts/enterococcus_diversity_III/is_positional_conservation.sh
+# Local: code/scripts/enterococcus_diversity_III/plot_is_conservation.R
+```
 
-Our EFM006\_1 assembly (ISL3 = 60, IS30 = 24, IS3 = 16, IS256 = 17, IS110 = 8) falls well within the range of the 51 public ST736 genomes, confirming that its IS element content is representative of the lineage rather than idiosyncratic to this patient's strain.
+![Per-locus IS element positional conservation across 51 public ST736 *E. faecium* genomes. Each row shows one of the seven amplified loci from EFM006\_1; each column a public ST736 genome. A filled tile indicates that a BLAST hit was found at the orthologous position in that genome AND an IS element is annotated within 2 kb on the same contig.](../../document/plots/efaecium_is_conservation.png)
+
+**Results.** Six of the seven amplified IS loci are positionally conserved in a majority of public ST736 genomes, confirming that these insertions are lineage-wide characteristics rather than idiosyncratic features of the patient 1179 strain:
+
+| IS locus | IS family | Genomes with IS at locus | Conservation |
+|:---|:---|---:|---:|
+| IS66 (1,255 kb) | IS66 | 50 / 51 | 98% |
+| IS30 island (1,600 kb) | IS30 | 46 / 51 | 90% |
+| Transposase (89 kb) | IS256 | 33 / 50 | 66% |
+| IS116/IS110 (1,483 kb) | IS110 | 32 / 51 | 63% |
+| IS1216 (135 kb) | ISL3 | 31 / 50 | 62% |
+| IS4 (1,935 kb) | IS4 | 30 / 51 | 59% |
+| Transposase (1,787 kb) | IS256 | 1 / 51 | 2% |
+
+The IS66 locus (1,255 kb) is the most conserved, present in 98% of ST736 genomes; the IS30 island (1,600 kb) is also nearly universal (90%). The IS1216 (ISL3) and IS256 loci are conserved in roughly two thirds of genomes, consistent with ongoing IS element mobilisation within the lineage. Strikingly, the IS256 element at 1,787 kb is present in only 1 of 51 public ST736 genomes, indicating that this particular insertion is specific to the EFM006\_1 strain (or a very small sub-clade) rather than a lineage-defining feature. These results support the interpretation that EFM006\_1 carries the canonical ST736 IS element repertoire at the genomic positions typical for this sequence type, with one strain-specific insertion.
 
 

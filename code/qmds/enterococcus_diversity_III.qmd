@@ -1084,7 +1084,7 @@ The depth ratio at the IS1216 locus (16.2×) therefore reflects reads from an IS
 
 **ST736 (EFM006\_1) amplified regions:**
 
-| Position (bp) | Peak depth | Depth ratio | IS family | Assembled copies (1179C / 1179I) | Depth est. |
+| Position (bp) | Peak depth | Depth ratio | IS family | Genome-wide assembled copies (1179C / 1179I) | Depth-based est. at locus |
 |:---|---:|---:|:---|:---:|---:|
 | 135,001–136,000 | 110,685× | 16.2× | IS6 (IS1216) | 1 / 1 | plasmid† |
 | 89,001–91,000 | 19,039× | 2.8× | IS256 | 17 / 17 | ~3 |

@@ -916,3 +916,125 @@ The ST18 median mapq of 0 at timepoint I confirms that the ~3% attributed to ST1
 
 ![Mapping quality (mapq) distribution per ST per timepoint. Each patient is shown separately. The bimodal pattern (mapq = 0 and mapq = 60 peaks, negligible intermediate) reflects the binary nature of sequence identity between co-colonising STs at each locus.](../../document/plots/efaecium_mapq_distribution.png)
 
+## Phase VI — Minority strain detection via minor allele frequency analysis
+
+Phase V established the relative abundance of co-colonising strains by mapping reads to a concatenated two-strain reference. However, it relies on complete knowledge of which strains are present. Phase VI complements this with a reference-agnostic approach: variant positions where a small fraction of reads disagrees with the dominant assembly are identified and their minor allele frequencies (MAF) are analysed for non-random clustering, which would signal a co-colonising strain.
+
+### Rationale
+
+When HiFi reads from a mixed sample are mapped to a single dominant-strain reference, positions where the minority strain differs from the dominant appear as variant sites with a low but consistent alt allele frequency. These positions should cluster at the minority strain's abundance (e.g., 3–16%), while sequencing errors produce a diffuse background at very low MAF (≤ 2%).
+
+An iterative exponential null model is fitted to the error floor and minority strain clusters are detected as bins with count significantly above the null. The approach is purely data-driven — no prior knowledge of the minority strain's identity or abundance is required.
+
+### Read mapping to single dominant reference
+
+HiFi reads from each sample were mapped to the dominant strain's chromosome-level assembly (from Phase II) using minimap2 (PacBio HiFi mode):
+
+```bash
+# SLURM array job: code/scripts/enterococcus_diversity_III/map_minority_strains.sh
+minimap2 -ax map-hifi -t 8 "$REF" "$READS" | samtools sort -o "$BAM"
+samtools index "$BAM"
+```
+
+Mean depths after mapping to the single dominant reference (computed from `samtools depth`):
+
+| Sample | Dominant ref | Mean depth |
+|--------|-------------|:----------:|
+| 1044E  | EFM001\_1 (novel) | ~986× |
+| 1044N  | EFM003\_1 (ST789) | ~5,326× |
+| 1179C  | EFM005\_1 (ST18)  | ~4,903× |
+| 1179I  | EFM006\_1 (ST736) | ~7,043× |
+
+### Variant calling with AD/DP filter
+
+Positions were called using `bcftools mpileup` with allele depth annotation, then filtered to retain sites with ≥ 500× depth and ≥ 5 alt reads:
+
+```bash
+# code/scripts/enterococcus_diversity_III/call_minority_variants.sh
+bcftools mpileup --fasta-ref "$REF" --max-depth 100000 --min-BQ 20 \
+  --annotate FORMAT/AD,FORMAT/DP -O u "$BAM" \
+| bcftools view -i 'FORMAT/DP[0]>=500 && FORMAT/AD[0:1]>=5' -O z -o "$VCF"
+```
+
+::: {.callout-note}
+`bcftools call -mv --ploidy 1` was deliberately *not* used. The haploid genotype model reports GT=REF at any position where the reference allele predominates (> 50%), then `-v` discards all non-variant calls — eliminating every minority-strain SNP. The direct `AD/DP` filter bypasses the genotype model entirely.
+:::
+
+MAF was computed as ALT / (REF + ALT) and positions with MAF ≥ 0.5% and ≤ 50% were retained (positions with MAF > 50% reflect dominant-assembly polymorphisms, not minority strain signal).
+
+Variant site counts per sample:
+
+| Sample | Sites passing DP≥500, AD≥5 | Retained at MAF 0.5–50% |
+|--------|:--------------------------:|:------------------------:|
+| 1044E  | 47,964 | 42,236 |
+| 1044N  | 13,888 | 10,100 |
+| 1179C  | 21,593 | 14,788 |
+| 1179I  | 10,594 |  2,848 |
+
+### Inter-strain SNP catalog
+
+To enable post-hoc annotation (Tier 2), an inter-strain SNP catalog was built for each patient by aligning the minority assembly to the dominant assembly with `minimap2 -ax asm5`:
+
+```bash
+# code/scripts/enterococcus_diversity_III/build_snp_catalog.sh
+minimap2 -ax asm5 -t 8 "$DOM_FNA" "$MIN_FNA" | samtools sort -o "$TMP_BAM"
+bcftools mpileup --fasta-ref "$DOM_FNA" ... | bcftools call -mv --ploidy 1 \
+  -O z -o "$CATALOG_VCF"
+```
+
+Crucially, **each sample uses its own coordinate-matched catalog**: since reads for 1044N are mapped to EFM003\_1 (ST789) and reads for 1179I are mapped to EFM006\_1 (ST736), the catalogs were built in the appropriate reference coordinate spaces:
+
+| Sample | BAM reference | Catalog reference space | Catalog file |
+|--------|--------------|------------------------|-------------|
+| 1044E  | EFM001\_1 (novel) | EFM001\_1 | `1044_inter_strain.vcf.gz` |
+| 1044N  | EFM003\_1 (ST789) | EFM003\_1 | `1044N_inter_strain.vcf.gz` |
+| 1179C  | EFM005\_1 (ST18)  | EFM005\_1 | `1179_inter_strain.vcf.gz` |
+| 1179I  | EFM006\_1 (ST736) | EFM006\_1 | `1179I_inter_strain.vcf.gz` |
+
+Inter-strain SNP counts (assembly-to-assembly, asm5 alignment):
+
+| Patient | Forward catalog | Reverse catalog |
+|---------|:---------------:|:---------------:|
+| 1044    | 4,744 (EFM001\_1 space) | 4,745 (EFM003\_1 space) |
+| 1179    | 3,214 (EFM005\_1 space) | 3,214 (EFM006\_1 space) |
+
+### Tier 1 — Iterative null model and cluster detection
+
+MAF values were binned at 0.5% resolution. An exponential null model was fitted to all bins with count > 0 (in log-linear space), then clusters were detected as bins satisfying:
+
+$$\text{count}_b > \hat{\mu}_b + 3\sqrt{\max(\hat{\mu}_b, 1)} \quad \text{and} \quad \text{count}_b \geq 5 \quad \text{and} \quad \text{MAF}_b \geq 2\%$$
+
+where $\hat{\mu}_b$ is the null model prediction at bin $b$. The Poisson-based threshold $3\sqrt{\hat{\mu}}$ was chosen because count data at each bin follows approximately Poisson statistics. The MAF ≥ 2% cut-off excludes the sequencing error floor (typically concentrated at 1–1.5% MAF for HiFi reads at these depths), which is the null itself rather than signal.
+
+Sigma was estimated robustly using the median absolute deviation (MAD) of log-scale residuals, resistant to inflation by the very cluster bins we seek to detect. Flagged bins are removed from subsequent null fits; the algorithm iterates until the detected set is unchanged (convergence typically in 1–8 iterations).
+
+Each detected cluster is annotated with the iteration at which it first appeared: iteration-0 clusters are the most robust; later-iteration clusters are marginal and depend on prior removal of larger clusters from the null fit.
+
+![Minor allele frequency distribution — iterative null model. Grey bars: all variant positions (MAF 0.5–50%). Coloured bars: candidate minority strain clusters, annotated by first-detection iteration. Dashed line: 3 SD Poisson threshold from the final null fit. Pink dotted line: expected minority strain abundance from Phase V.](../../document/plots/efaecium_maf_distribution.png)
+
+**Key observations:**
+
+- **1179C** (dominant ST18, minority ST736 at ~10%): A large cluster is clearly visible at 5–10% MAF, aligned with the Phase V estimate. Multiple iterations reveal layered cluster structure, consistent with the broad distribution expected when reads from a divergent second strain map across many shared loci.
+- **1179I** (dominant ST736, minority ST18 at ~3%): Clusters detected at 2–5% MAF (consistent with expected 3% abundance) and a secondary cluster at 12–25%. The secondary cluster may reflect cross-mapping from mobile genetic elements or ST18-specific regions that are partially conserved with ST736.
+- **1044E** (dominant novel, minority ST789 at ~6%): Clusters detected at 2–5% range. The expected 6% signal is partially obscured because 1044E has the lowest depth (~986×) and the novel and ST789 assemblies are genetically distant, leading to fewer uniquely mappable minority reads.
+- **1044N** (dominant ST789, minority novel at ~16%): Clusters at 5.5–6.5% and 11–13% MAF. The signal appears at lower MAF than the Phase V estimate (~16%), consistent with the high sequence divergence between ST789 and the novel strain: only reads from conserved (alignable) loci contribute alt alleles, diluting the apparent minority abundance relative to the true cellular fraction.
+
+### Tier 2 — Post-hoc inter-strain SNP catalog annotation
+
+Cluster positions were cross-referenced against the coordinate-matched inter-strain SNP catalog to estimate the fraction of known inter-strain SNPs recovered within each cluster. For 1179C and 1044N, a substantial fraction of inter-strain SNPs (~62% and ~85% respectively) were recovered across all detected clusters combined.
+
+For 1179I, only 7 of 3,214 catalog positions were found in the maf_table despite the sample having 7,043× depth. Direct mpileup inspection confirmed that at catalog positions (e.g., position 6053), **zero alt reads** are observed despite 7,271× coverage. This indicates that the minority EFM005_1 (ST18) reads from sample 1179I do not produce alt alleles at the assembly-to-assembly SNP positions, likely due to large-scale structural differences (inversions, translocations) between EFM006\_1 and EFM005\_1 that prevent minority reads from aligning as single-nucleotide mismatches at those loci. The 2,848 maf_table positions that do exist for 1179I likely represent the alignable subset of inter-strain differences.
+
+### Tier 3 — Sensitivity curve
+
+For each sample, the expected fraction of inter-strain SNP catalog positions recoverable at different minority strain abundances was modelled using a Binomial power calculation:
+
+$$P(\text{detected} \mid f, d) = P(X \geq 5 \mid X \sim \text{Binomial}(d, f))$$
+
+where $d$ is the observed depth at each catalog position and $f$ is the minority strain abundance. The recovery curve is the mean of $P(\text{detected})$ over all catalog positions with depth ≥ 500.
+
+![Sensitivity curve — minority strain detection power. Blue line: expected inter-strain SNP recovery under the Binomial model as a function of minority strain abundance. Red dashed line: observed catalog recovery from Tier 2. Pink dotted: Phase V abundance estimate. Black vertical: empirical detection limit (lowest $f$ where expected recovery matches observed).](../../document/plots/efaecium_maf_sensitivity.png)
+
+The theoretical detection limits are 0.2–0.4% MAF across all four samples, reflecting the high read depth. The observed recovery for 1044E (~19%) is consistent with the reduced catalog coverage at ~986× depth (only 923/4,744 catalog positions reach the DP ≥ 500 threshold, so 19% of total catalog SNPs ≈ 87% of callable positions). For 1044N and 1179C, the theoretical curves predict near-complete recovery at the Phase V abundance estimates, consistent with the observed values.
+
+

@@ -58,27 +58,30 @@ if [[ ! -f "$BAM" ]]; then
 fi
 
 # ── Variant calling ───────────────────────────────────────────────────────────
-echo "[$(date)] Running bcftools mpileup | call..."
+# NOTE: bcftools call -mv is NOT used here because it applies a haploid
+# genotype likelihood model: any position where REF reads > ALT reads is called
+# as REF and excluded by -v (variant-only). At 10-16% minority strain abundance,
+# ~84-90% of reads are REF — so all minority-strain SNPs are discarded.
+# Instead, we filter the mpileup pileup directly on the AD and DP FORMAT fields,
+# which captures any position with sufficient depth and at least 5 ALT reads
+# regardless of the REF/ALT balance.
+echo "[$(date)] Running bcftools mpileup | view (AD/DP filter)..."
 bcftools mpileup \
   --fasta-ref "$REF" \
   --max-depth 100000 \
   --min-BQ 20 \
-  --annotate FORMAT/AD \
+  --annotate FORMAT/AD,FORMAT/DP \
   -O u \
   "$BAM" \
-| bcftools call \
-  -mv \
-  --ploidy 1 \
-  -O u \
-| bcftools filter \
-  -i 'DP>=500 && AC>=5' \
+| bcftools view \
+  -i 'FORMAT/DP[0]>=500 && FORMAT/AD[0:1]>=5' \
   -O z \
   -o "$VCF"
 
 bcftools index -t "$VCF"
 
 local_nvars=$(bcftools stats "$VCF" | grep '^SN' | grep 'number of records' | awk '{print $NF}')
-echo "[$(date)] $SAMPLE: $local_nvars variant sites after DP>=500, AC>=5"
+echo "[$(date)] $SAMPLE: $local_nvars variant sites after DP>=500, AD[alt]>=5"
 
 # ── Extract MAF table ─────────────────────────────────────────────────────────
 # FORMAT/AD = allelic depths (ref,alt). Compute MAF = alt / (ref+alt).

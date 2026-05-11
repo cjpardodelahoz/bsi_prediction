@@ -1080,7 +1080,7 @@ Every 1 kb window with mean depth >2× the chromosome median was intersected wit
 
 | Position (bp) | Peak depth | Depth ratio | Annotation | Est. copies |
 |:---|---:|---:|:---|---:|
-| 135,001–136,000 | 110,685× | 16.2× | IS1216 transposase (ISL3 family) | ~16 |
+| 135,001–136,000 | 110,685× | 16.2× | IS1216 transposase (IS6 family) | ~16 |
 | 89,001–91,000 | 19,039× | 2.8× | transposase | ~3 |
 | 1,787,001–1,789,000 | 26,358× | 3.8× | transposase | ~4 |
 | 1,935,001–1,936,000 | 20,850× | 3.0× | IS4 transposase | ~3 |
@@ -1137,7 +1137,7 @@ The depth-amplification analysis identifies 7 loci where identical IS sequences 
 
 ![Comprehensive view of all 145 IS element copies in EFM006\_1 (ST736). **Top left**: Genome-wide linear map of all 145 IS element positions on the chromosome, coloured by IS family; ticks above the line mark each locus. **Bottom left**: Positional conservation track — each dot shows the percentage of 51 public ST736 genomes in which an IS element is present at the orthologous position (assessed by 1 kb flank BLAST + ISEScan annotation within 2 kb on the same contig). **Right**: Flanking gene context strip — each row is one IS element sorted by chromosomal position; tiles show the gene category immediately upstream and downstream (red: IS/mobile element; green: functional gene; blue: hypothetical protein); the thin coloured strip on the left edge indicates IS family.](../../document/plots/efaecium_is_all_copies.png)
 
-**Family composition.** ISL3 (IS1216) is the dominant IS family with 60 annotated positions, followed by IS30 (24), IS256 (17), and IS3 (16). Together these four families account for 117 of 145 positions (81%).
+**Family composition.** ISL3 is the dominant IS family with 60 annotated positions, followed by IS30 (24), IS256 (17), and IS3 (16). Together these four families account for 117 of 145 positions (81%). IS1216, which ISEScan classifies as IS6 family, is the element at the major 135 kb depth spike (~16 collapsed copies); it represents a single annotated locus distinct from the 60 ISL3-family positions.
 
 **Conservation by family.** Conservation varies widely both within and between families:
 
@@ -1157,7 +1157,7 @@ The depth-amplification analysis identifies 7 loci where identical IS sequences 
 | IS4 | 1 | 100% | 1 | 0 |
 | IS6 | 1 | 62.0% | 1 | 0 |
 
-IS21, IS200/IS605, and IS4 each have 100% conservation across all 51 ST736 genomes, identifying them as fixed, lineage-defining insertions. IS66 (96%) and IS982 (80%) are similarly well-conserved. By contrast, IS1380 loci are almost entirely strain-specific: 3 of 4 IS1380 positions are present in ≤10% of public ST736 genomes, consistent with recent or ongoing mobilisation of this family. ISL3 (IS1216), the dominant family, shows the widest within-family conservation spread — 37 loci are shared by more than half of ST736 genomes while 11 are unique to EFM006\_1 — reflecting a history of both ancestral insertions shared across the lineage and continuing transposition accumulating new copies in individual strains.
+IS21, IS200/IS605, and IS4 each have 100% conservation across all 51 ST736 genomes, identifying them as fixed, lineage-defining insertions. IS66 (96%) and IS982 (80%) are similarly well-conserved. By contrast, IS1380 loci are almost entirely strain-specific: 3 of 4 IS1380 positions are present in ≤10% of public ST736 genomes, consistent with recent or ongoing mobilisation of this family. ISL3, the dominant family, shows the widest within-family conservation spread — 37 loci are shared by more than half of ST736 genomes while 11 are unique to EFM006\_1 — reflecting a history of both ancestral insertions shared across the lineage and continuing transposition accumulating new copies in individual strains.
 
 **Flanking gene context.** Most IS elements are inserted between annotated coding sequences: 55 elements are flanked by two functional (non-mobile, non-hypothetical) genes, 18 by a hypothetical protein upstream and a functional gene downstream, 17 by an IS/mobile element upstream and a functional gene downstream, and 11 by a functional gene upstream and a hypothetical downstream. Only 6 elements are flanked by two IS/mobile elements on both sides. This distribution indicates that IS insertions do not preferentially accumulate in gene-poor or otherwise degenerate regions; instead the majority interrupt or border annotated functional genes, consistent with insertions that are tolerated because they do not disrupt essential gene products or because they insert in orientations or intergenic positions compatible with continued gene expression.
 

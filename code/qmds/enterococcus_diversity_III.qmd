@@ -1037,57 +1037,57 @@ where $d$ is the observed depth at each catalog position and $f$ is the minority
 
 The theoretical detection limits are 0.2–0.4% MAF across all four samples, reflecting the high read depth. The observed recovery for 1044E (~19%) is consistent with the reduced catalog coverage at ~986× depth (only 923/4,744 catalog positions reach the DP ≥ 500 threshold, so 19% of total catalog SNPs ≈ 87% of callable positions). For 1044N and 1179C, the theoretical curves predict near-complete recovery at the Phase V abundance estimates, consistent with the observed values.
 
-### Are there additional strains beyond the two identified in Phase V?
+The secondary MAF cluster (≥ 10% MAF) detected in 1179I prompted a deeper investigation into its genomic origin, which is described in Phase VII.
 
-The Tier 1 null model detected a secondary MAF cluster (MAF ≥ 10%) in **1179I** that was not explained by the expected ST18 minority (~3%) alone, raising the question of whether a third *E. faecium* strain was present. This was investigated using depth-normalized coverage plots.
+## Phase VII — IS element content in ST736 and context of the secondary MAF cluster
 
-**Approach:** 1 kb sliding-window mean depths were computed from the single-dominant-reference BAMs (`samtools depth`) and normalized to the chromosome median. Variant positions from the maf_table were classified into three groups:
+The Tier 1 null model (Phase VI) detected a secondary MAF cluster at 12–25% MAF in sample 1179I that was not explained by the expected ST18 minority abundance (~3%). Phase VII characterises the genomic origin of this cluster, annotates the underlying IS elements and their flanking context, confirms their presence at the first timepoint, and benchmarks the IS element burden of the ST736 lineage against 51 public ST736 reference genomes and 655 genomes from other *E. faecium* sequence types.
+
+### Depth-normalized coverage and read-pile identification
+
+The secondary cluster was investigated by comparing per-position depth to genome-wide depth distributions. 1 kb sliding-window mean depths were computed from the single-dominant-reference BAMs (`samtools depth`) and normalized to the chromosome median. Variant positions from the maf\_table were classified into three groups:
 
 - *Error floor* (MAF < 2%): sequencing errors and cross-mapping noise
 - *Primary cluster* (2–10%): the expected minority strain signal
 - *Secondary cluster* (≥ 10%): the anomalous cluster of interest in 1179I
 
-A third strain at fixed abundance $f$ should appear as secondary-cluster points scattered uniformly along the chromosome at normal read depth (~7,000× for 1179I). In contrast, local copy number variation (amplification, rRNA operons, transposon multi-copy collapse) should produce secondary-cluster points co-located with **elevated depth** spikes, because reads from all genomic copies collapse onto a single reference locus.
+A genuine third strain at fixed cellular abundance $f$ would produce secondary-cluster positions scattered uniformly along the chromosome at depth ~7,000× (the 1179I chromosome median). In contrast, read-pile collapse at multi-copy genomic loci produces secondary-cluster positions co-located with **elevated depth** spikes: reads from all copies of a repeated element align to the single copy resolved by the assembler, and any sequence difference between the two strains at that element type is called as an alt allele.
 
 ```r
 # code/scripts/enterococcus_diversity_III/plot_1179_coverage.R
 # Panel A: 1 kb windowed depth / chromosome median
 # Panel B: genomic MAF scatter coloured by class
-# Panel C: MAF vs per-position DP — key CNV diagnostic
+# Panel C: MAF vs per-position DP — the CNV diagnostic
 # Panel D: depth distribution violin per MAF class
 ```
 
-![Patient 1179 depth-normalized coverage and minor allele frequency. **Panel A**: 1 kb windowed depth normalized to chromosome median; red shading marks regions >2× median. **Panel B**: MAF at each variant position along the chromosome, coloured by class (grey: error floor; blue: primary 2–10%; red: secondary ≥10%). **Panel C**: MAF vs read depth per position — the CNV diagnostic. **Panel D**: depth distribution (violin + boxplot) per MAF class. If the secondary cluster (red) were a third strain, panels C and D would show red points at the same depth as blue; instead they are shifted to markedly higher depth, identifying them as read-pile artefacts.](../../document/plots/efaecium_1179_coverage.png)
+![Patient 1179 depth-normalized coverage and minor allele frequency. **Panel A**: 1 kb windowed depth normalized to chromosome median; red shading marks regions >2× median. **Panel B**: MAF at each variant position along the chromosome, coloured by class (grey: error floor; blue: primary 2–10%; red: secondary ≥10%). **Panel C**: MAF vs read depth per position — the CNV diagnostic. **Panel D**: depth distribution (violin + boxplot) per MAF class. If the secondary cluster were a third strain, panels C and D would show red points at the same depth as blue; instead they show a 2.4-fold depth excess, identifying them as read-pile artefacts.](../../document/plots/efaecium_1179_coverage.png)
 
-**Results — 1179I (bottom row):** The secondary cluster (red) has a median depth of **13,212×**, compared to **5,517×** for the primary cluster — a **2.4-fold excess** with many individual positions reaching 25,000–100,000×. In Panel B, the red points are concentrated at the start of the chromosome (Panel A shows a corresponding ~15× depth spike there) and at a few additional narrow spikes, consistent with hyper-covered repetitive elements. A third strain at 12–15% cellular abundance would produce a median depth indistinguishable from the rest of the chromosome; the 2.4-fold depth excess conclusively rules this out.
+**Results — 1179I (bottom row):** The secondary cluster (red) has a median depth of **13,212×**, compared to **5,517×** for the primary cluster — a **2.4-fold excess** with many positions reaching 25,000–100,000×. The red points in Panel B are concentrated at the very start of the chromosome and at a few other narrow spikes (Panel A). A third strain at 12–15% would be depth-indistinguishable from the rest of the chromosome; the 2.4-fold depth excess rules this out conclusively.
 
-The mechanism is read-pile collapse at multi-copy loci: when the minority assembly carries a different sequence at an rRNA operon or transposon copy, reads from all genomic copies of that element in the minority strain pile onto the single reference locus and are called as alt alleles. Because excess dominant-strain reads dilute the pile, the apparent MAF stabilizes at an intermediate value (12–25%) that mimics a second strain but tracks depth rather than position along the chromosome.
+**Results — 1179C (top row):** The secondary cluster median depth (5,132×) is only ~5% above the primary (4,870×) — not a meaningful elevation. Secondary positions are sparse and scattered, consistent with noise rather than a structured third-strain signal.
 
-**Results — 1179C (top row):** The secondary cluster median depth (5,132×) is only ~5% above the primary (4,870×), not a meaningful elevation. Secondary cluster points are sparse and scattered, consistent with occasional noise bins passing the detection threshold rather than a structured third-strain signal.
+**Conclusion:** There is no evidence of a third *E. faecium* strain in either patient 1179 sample. The two-strain system (ST18 + ST736) identified in Phase V fully accounts for the MAF distributions once read-pile artefacts at multi-copy IS elements are accounted for.
 
-**Conclusion:** There is no evidence of a third *E. faecium* strain in either sample from patient 1179. The two-strain system identified in Phase V (ST18 + ST736) fully accounts for the observed MAF distributions once read-pile artefacts at repetitive loci are accounted for.
+### Identification of amplified regions: every depth spike is an IS element
 
-### Annotation of amplified regions: insertion sequences as the source of CNV
-
-To identify the specific genomic elements responsible for the elevated-depth spikes, every 1 kb window with mean depth >2× the chromosome median was intersected with the Prokka annotations of EFM006\_1 (ST736 reference, used for 1179I) and EFM005\_1 (ST18 reference, used for 1179C). Without exception, **every amplified window in both strains overlaps an insertion sequence (IS element) or integrase**.
-
-The tables below summarise the amplified regions and their annotations. Estimated copy numbers were derived from the depth ratio at each locus (observed mean depth ÷ chromosome median); because long-read assemblers typically resolve a single canonical copy of highly repetitive elements, depth ratios >1 directly indicate the number of genomic copies collapsed onto that reference locus.
+Every 1 kb window with mean depth >2× the chromosome median was intersected with the Prokka GFF annotations of EFM006\_1 (ST736, used as dominant reference for 1179I) and EFM005\_1 (ST18, used for 1179C). Without exception, **every amplified window overlaps an IS element or integrase**. Estimated copy numbers were derived from the depth ratio (observed depth ÷ chromosome median); long-read assemblers typically collapse repeated copies to a single locus, so depth ratios >1 indicate the number of true genomic copies.
 
 **ST736 (EFM006\_1) amplified regions:**
 
-| Position (bp) | Peak depth | Ratio to median | Annotation | Est. copies |
+| Position (bp) | Peak depth | Depth ratio | Annotation | Est. copies |
 |:---|---:|---:|:---|---:|
-| 135,001–136,000 | 110,685× | 16.2× | IS1216 transposase | ~16 |
+| 135,001–136,000 | 110,685× | 16.2× | IS1216 transposase (ISL3 family) | ~16 |
 | 89,001–91,000 | 19,039× | 2.8× | transposase | ~3 |
 | 1,787,001–1,789,000 | 26,358× | 3.8× | transposase | ~4 |
 | 1,935,001–1,936,000 | 20,850× | 3.0× | IS4 transposase | ~3 |
 | 1,483,001–1,484,000 | 21,563× | 3.2× | IS116/IS110/IS902 transposase | ~3 |
 | 1,255,001–1,256,000 | 14,530× | 2.1× | IS66 transposase | ~2 |
-| 1,600,001–1,618,000 | ~14,200× | ~2.1× | IS30 family integrase (18 kb region) | ~2 |
+| 1,600,001–1,618,000 | ~14,200× | ~2.1× | IS30 family integrase (18 kb island) | ~2 |
 
 **ST18 (EFM005\_1) amplified regions:**
 
-| Position (bp) | Peak depth | Ratio to median | Annotation | Est. copies |
+| Position (bp) | Peak depth | Depth ratio | Annotation | Est. copies |
 |:---|---:|---:|:---|---:|
 | 104,001–106,000 | 10,838× | 2.2× | IS4 transposase | ~2 |
 | 1,030,001–1,032,000 | 13,195× | 2.7× | transposase | ~3 |
@@ -1097,12 +1097,53 @@ The tables below summarise the amplified regions and their annotations. Estimate
 | 2,754,001–2,756,000 | 15,303× | 3.2× | IS116/IS110/IS902 transposase | ~3 |
 | 2,767,001–2,768,000 | 10,436× | 2.2× | IS116/IS110/IS902 transposase | ~2 |
 
-The most striking difference between the two strains is **IS1216**, a well-characterised element associated with hospital-adapted *E. faecium* (clade A). ST736 carries ~16 genomic copies of IS1216 collapsed onto a single 680 bp reference locus (position 135,179–135,859 bp in EFM006\_1), generating the extreme 16× depth spike seen in Panel A of the coverage plot. IS1216 is entirely absent from EFM005\_1 (ST18). This IS1216 amplification is a known hallmark of clade A *E. faecium* lineages and its presence exclusively in ST736 (and not ST18) is consistent with the distinct evolutionary trajectories of these two STs.
+The most extreme locus is **IS1216** in ST736: ~16 genomic copies collapsed to a single 680 bp reference locus (EFM006\_1 position 135,179–135,859), generating a depth ratio of 16.2×. IS1216 is entirely absent from EFM005\_1 (ST18, 0 copies). IS1216 is a canonical marker of hospital-adapted clade A *E. faecium*; its extreme copy number expansion in ST736 and absence in ST18 reflects the contrasting evolutionary histories of these two STs.
 
-Both strains also carry multiple copies of IS204/IS1001/IS1096/IS1165 (43 CDS each), IS30 (11 vs 6 copies), and IS4 (4 vs 8 copies), accounting for the broader constellation of IS-element-enriched genomic regions in both chromosomes.
+### Genomic context of IS elements: flanking gene identity
+
+The ±5 kb window around each amplified IS locus was extracted from the EFM006\_1 GFF to determine whether the elements disrupt annotated genes or occupy intergenic positions. **All seven amplified IS loci are inserted in intergenic space** — none truncate or interrupt a surrounding CDS. The immediate flanking genes at each IS locus are:
+
+| IS locus | Upstream gene | Downstream gene | Notes |
+|:---|:---|:---|:---|
+| IS1216 (135 kb) | EFM006\_00127 (hypothetical protein) | EFM006\_00129 (hypothetical protein) | Inserted between two hypothetical proteins; MFS drug-resistance transporter at 138 kb |
+| Transposase (89 kb) | EFM006\_00083 (integral membrane protein) | EFM006\_00085 (integral membrane protein) | Mobile element cluster; two additional transposases in flanking 5 kb |
+| IS66 (1,255 kb) | EFM006\_01237 (hypothetical protein) | EFM006\_01239 (transposase) | Nested in a mobile element island |
+| IS116/IS110/IS902 (1,483 kb) | EFM006\_01463 (hypothetical protein) | EFM006\_01465 (choloylglycine hydrolase) | Surrounded by IS3/IS911, IS4, and IS30 elements within 5 kb |
+| IS30 island (1,600 kb) | EFM006\_01580 (IS4 transposase) | EFM006\_01582 (hypothetical protein) | Located in a dense 18 kb IS cluster; IS204, IS4, and IS30 elements adjacent |
+| Transposase (1,787 kb) | EFM006\_01753 (lipoprotein) | EFM006\_01755 (SAM-methyltransferase) | Inserted between housekeeping genes; minimal flanking IS density |
+| IS4 (1,935 kb) | EFM006\_01905 (acetate--CoA ligase) | EFM006\_01907 (acetate--CoA ligase) | Two copies of acetate-CoA ligase flank the IS4; consistent with IS-mediated gene duplication |
+
+The IS elements are thus enriched in pre-existing mobile element clusters (especially around 1,255–1,618 kb) and do not disrupt essential metabolic or virulence genes. The single exception of biological interest is the IS4 element at 1,935 kb flanked by two copies of acetate-CoA ligase (`acs`), suggesting this IS element was inserted into the region following or preceding a gene duplication event.
 
 ### Cross-timepoint confirmation
 
-A critical observation is that **both EFM006\_1 (ST736) and EFM005\_1 (ST18) were assembled from the same first-timepoint sample (patient 1179C, pre-BSI stool)**, in which ST18 was the dominant strain and ST736 was a minority (~10%). The Prokka assemblies were derived from metagenome-assembled genomes recovered from the 1179C metagenome (`1179C__hifiasm_meta__s0_ctg000001c` → EFM005\_1; `1179C__hifiasm_meta__s1_ctg000002c` → EFM006\_1). Because EFM006\_1 is a first-timepoint assembly, the ~16 IS1216 copies and all other IS element profiles in ST736 were present **before the BSI episode** and do not represent new acquisitions between the colonization and infection timepoints. The IS element content that drives the secondary MAF cluster in sample 1179I is therefore an intrinsic feature of this ST736 lineage, not a response to selective pressure during the bloodstream infection.
+**Both EFM006\_1 (ST736) and EFM005\_1 (ST18) were assembled from the same first-timepoint sample (patient 1179C, pre-BSI stool)**, in which ST18 was dominant and ST736 was a ~10% minority strain. The assemblies `1179C__hifiasm_meta__s1_ctg000002c` (→ EFM006\_1) and `1179C__hifiasm_meta__s0_ctg000001c` (→ EFM005\_1) are both derived from the 1179C metagenome. Because EFM006\_1 is a first-timepoint assembly, the ~16 IS1216 copies and all other IS element profiles are present **before** the BSI episode and do not represent acquisitions between colonization and infection. The IS element content of ST736 is therefore an intrinsic property of this lineage, not a response to selection during bacteraemia.
+
+### IS element burden of ST736 in the context of public *E. faecium* genomes
+
+To determine whether the high IS element content observed in EFM006\_1 is typical of ST736 more broadly, ISEScan annotations were collected from 51 publicly available ST736 genomes (NCBI RefSeq, all passing QC) and compared against 655 genomes from seven other *E. faecium* sequence types (ST17, ST18, ST78, ST80, ST117, ST203, ST412) using the same ISEScan output already available for the `efaecium_public` collection. IS element copy numbers were tallied per genome per ISEScan family.
+
+```r
+# code/scripts/enterococcus_diversity_III/collect_isescan_st736.sh  — collect IS counts
+# code/scripts/enterococcus_diversity_III/plot_is_elements.R         — plot and test
+```
+
+![IS element copy number distributions across *E. faecium* sequence types. **Top panels**: boxplots of IS family copy numbers per genome for ST736 (red) and seven comparison STs; ISL3 family includes IS1216 and IS204/IS1001 variants. **Bottom left**: IS30 and ISL3 copy numbers in ST736 vs all other STs combined, with Wilcoxon *p*-values. **Bottom right**: total IS insertion site burden per genome.](../../document/plots/efaecium_is_elements.png)
+
+**Results.** ST736 shows significantly elevated copy numbers across every IS family tested (Wilcoxon test, all *p* < 0.01; Table below). The most extreme differences are:
+
+| IS family | ST736 median | All others median | Wilcoxon *p* |
+|:---|---:|---:|---:|
+| ISL3 (IS1216/IS204 group) | 30 | 10 | 1.7 × 10⁻⁵ |
+| IS66 | 5 | 2 | 2.5 × 10⁻¹⁵ |
+| IS110/IS116/IS902 | 6 | 1 | 6.8 × 10⁻¹⁰ |
+| IS1380 | 1 | 0 | 2.2 × 10⁻⁵ |
+| IS256 | 15 | 10 | 2.0 × 10⁻⁴ |
+| IS30 | 23 | 11 | 7.2 × 10⁻³ |
+| IS3/IS911 | 17 | 12 | 8.3 × 10⁻³ |
+
+The total IS burden (all families) has a median of ~175 insertion sites per ST736 genome, compared to 65–110 for the other STs examined. This is consistent with the known biology of clade A hospital-adapted *E. faecium*: IS element proliferation — particularly IS1216 expansion — is a hallmark of the clade A lineage that correlates with genomic plasticity, adaptation to hospital environments, and acquisition of antibiotic resistance determinants via mobile elements.
+
+Our EFM006\_1 assembly (ISL3 = 60, IS30 = 24, IS3 = 16, IS256 = 17, IS110 = 8) falls well within the range of the 51 public ST736 genomes, confirming that its IS element content is representative of the lineage rather than idiosyncratic to this patient's strain.
 
 

@@ -1082,8 +1082,8 @@ Every 1 kb window with mean depth >2× the chromosome median was intersected wit
 |:---|---:|---:|:---|---:|
 | 135,001–136,000 | 110,685× | 16.2× | IS1216 transposase (IS6 family) | ~16 |
 | 89,001–91,000 | 19,039× | 2.8× | transposase | ~3 |
-| 1,787,001–1,789,000 | 26,358× | 3.8× | transposase | ~4 |
-| 1,935,001–1,936,000 | 20,850× | 3.0× | IS4 transposase | ~3 |
+| 1,787,001–1,789,000 | 26,358× | 3.8× | ISL3 transposase | ~4 |
+| 1,935,001–1,936,000 | 20,850× | 3.0× | IS982 transposase | ~3 |
 | 1,483,001–1,484,000 | 21,563× | 3.2× | IS116/IS110/IS902 transposase | ~3 |
 | 1,255,001–1,256,000 | 14,530× | 2.1× | IS66 transposase | ~2 |
 | 1,600,001–1,618,000 | ~14,200× | ~2.1× | IS30 family integrase (18 kb island) | ~2 |
@@ -1114,9 +1114,19 @@ The ±5 kb window around each amplified IS locus was extracted from the EFM006\_
 | IS116/IS110/IS902 (1,483 kb) | EFM006\_01463 (hypothetical protein) | EFM006\_01465 (choloylglycine hydrolase) | Surrounded by IS3/IS911, IS4, and IS30 elements within 5 kb |
 | IS30 island (1,600 kb) | EFM006\_01580 (IS4 transposase) | EFM006\_01582 (hypothetical protein) | Located in a dense 18 kb IS cluster; IS204, IS4, and IS30 elements adjacent |
 | Transposase (1,787 kb) | EFM006\_01753 (lipoprotein) | EFM006\_01755 (SAM-methyltransferase) | Inserted between housekeeping genes; minimal flanking IS density |
-| IS4 (1,935 kb) | EFM006\_01905 (acetate--CoA ligase) | EFM006\_01907 (acetate--CoA ligase) | Two copies of acetate-CoA ligase flank the IS4; consistent with IS-mediated gene duplication |
+| IS982 (1,935 kb) | EFM006\_01905 (acetate--CoA ligase) | EFM006\_01907 (acetate--CoA ligase) | Two copies of acetate-CoA ligase flank the IS982; consistent with IS-mediated gene duplication |
 
-The IS elements are thus enriched in pre-existing mobile element clusters (especially around 1,255–1,618 kb) and do not disrupt essential metabolic or virulence genes. The single exception of biological interest is the IS4 element at 1,935 kb flanked by two copies of acetate-CoA ligase (`acs`), suggesting this IS element was inserted into the region following or preceding a gene duplication event.
+The IS elements are thus enriched in pre-existing mobile element clusters (especially around 1,255–1,618 kb) and do not disrupt essential metabolic or virulence genes. The single exception of biological interest is the IS982 element at 1,935 kb flanked by two copies of acetate-CoA ligase (`acs`), suggesting this IS element was inserted into the region following or preceding a gene duplication event.
+
+The figure below shows the chromosomal positions of all seven loci, their flanking annotated genes (by locus tag and product name), and their positional conservation across the 51 public ST736 genomes. Conservation was assessed by BLASTing the 1 kb sequences immediately flanking each IS element (outside the `isBegin`–`isEnd` boundaries, which include the terminal inverted repeats) against all 51 genomes; at each BLAST hit, ISEScan annotations within 2 kb were queried for an IS element on the same contig.
+
+```r
+# code/scripts/enterococcus_diversity_III/plot_is_amplified.R
+```
+
+![Seven depth-amplified IS loci in EFM006\_1. **Top**: Chromosome linear map with each locus shown as a coloured lollipop; position labels indicate IS family and genomic coordinate. **Bottom**: Per-locus context strip — upstream gene (left tile), IS element (centre, with family, estimated copy number from depth ratio, and full IS element length), and downstream gene (right tile); tile colour indicates gene category (red: IS/mobile element; green: functional gene; blue: hypothetical protein). The conservation bar shows the percentage of 51 public ST736 genomes in which an IS element is detected at the orthologous position by the flank-BLAST approach.](../../document/plots/efaecium_is_amplified.png)
+
+**Positional conservation.** Five of the seven depth-amplified loci are positionally conserved in more than half of public ST736 genomes, identifying them as lineage-wide features rather than idiosyncratic insertions: IS256 at 89 kb (92%, 47/51), IS110 at 1,482 kb (63%, 32/51), IS30 at 1,604 kb (63%, 32/51), IS6/IS1216 at 135 kb (62%, 31/50), and IS982 at 1,935 kb (59%, 30/51). Two amplified loci are effectively strain-specific: **IS66 at 1,254 kb (0%, 0/51)** and **ISL3 at 1,787 kb (2%, 1/51)**. Note that the flanking sequence BLAST approach is conservative — it confirms shared insertion site, not merely shared IS family. IS66 and ISL3 elements are present in other ST736 genomes (as shown in the all-element analysis below), but not at positions syntenic with these specific EFM006\_1 loci.
 
 
 

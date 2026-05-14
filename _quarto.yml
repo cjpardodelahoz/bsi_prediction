@@ -23,6 +23,7 @@ website:
           - code/qmds/bacteroides_proteo.qmd
           - code/qmds/bacteroides_variation.qmd
           - code/qmds/bacteroides_pul.qmd
+          - code/qmds/ncbi_sra_submission.qmd
       - section: "Gut depletion precedes BSIs?"
         contents:
           - code/qmds/depletion_bsi_risk.qmd

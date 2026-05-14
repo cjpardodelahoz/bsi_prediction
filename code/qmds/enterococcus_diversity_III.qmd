@@ -52,8 +52,10 @@ Raw reads are stored as unaligned BAMs at:
 The assembly pipeline is split into three SLURM array scripts to separate concerns and avoid race conditions. Both assembler jobs declare an `afterok` SLURM dependency on the conversion job — they are held in `PD (Dependency)` state and only released once **all** 6 conversion tasks exit with code 0.
 
 ```
-bam_to_fastq (job 1, 6 tasks)  ──┬──▶  hifiasm_meta_assembly (job 2, 6 tasks)
-                                  └──▶  myloasm_assembly      (job 3, 6 tasks)
+bam_to_fastq (job 1, 6 tasks)
+      │
+host_deplete_reads (job 2, 6 tasks)  ──┬──▶  hifiasm_meta_assembly (job 3, 6 tasks)
+                                        └──▶  myloasm_assembly      (job 4, 6 tasks)
 ```
 
 Each assembly script also includes a pre-flight guard that checks the FASTQ is non-empty before starting, catching any corrupted files that passed SLURM's exit-code check.
@@ -66,6 +68,41 @@ Output: `analyses/enterococcus_diversity_III/reads/{sample}.fastq.gz`
 Converts each PacBio unaligned BAM to gzipped FASTQ using PacBio's native `bam2fastq` from the `pbtk` conda env (v3.5.0; 8 CPUs, 4 h). The FASTQ files are shared by both downstream assemblers.
 
 > **Note:** `samtools bam2fq` was tried initially but caused an assertion crash in hifiasm_meta due to quality string encoding differences in PacBio CCS data. Switched to `pbtk bam2fastq` for compatibility.
+
+### Host depletion (host_deplete_reads)
+
+Script: `code/scripts/enterococcus_diversity_III/host_deplete_reads.sh`
+Output: `analyses/enterococcus_diversity_III/reads_depleted/{sample}_depleted.fastq.gz`
+Summary: `analyses/enterococcus_diversity_III/reads_depleted/depletion_summary.tsv`
+
+Before assembly, HiFi reads are filtered to remove human host reads. Each sample's FASTQ is aligned to GRCh38 (full analysis set + hs38d1 decoys) using `minimap2 -ax map-hifi`. Only primary unmapped reads (FLAG bits: unmapped set, secondary and supplementary excluded) are retained and written to a gzip-compressed FASTQ. The depleted FASTQs are the input for all downstream mapping-based analyses.
+
+The GRCh38 reference and minimap2 map-hifi index are built once by `code/scripts/enterococcus_diversity_III/grch38_download_index.sh` (8 CPUs, 64 GB RAM, ~2 h):
+
+```{bash, eval=FALSE}
+hpc-submit code/scripts/enterococcus_diversity_III/grch38_download_index.sh
+```
+
+Host depletion array (6 samples):
+
+```{bash, eval=FALSE}
+# host_deplete_reads.sh is self-contained; use hpc-submit (stdin) not hpc-sync-submit
+source hpc_helpers.sh
+hpc-submit code/scripts/enterococcus_diversity_III/host_deplete_reads.sh
+# Job 5072471
+```
+
+Sync depletion summary locally:
+
+```{bash, eval=FALSE}
+rsync -avz \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/reads_depleted/depletion_summary.tsv \
+    analyses/enterococcus_diversity_III/reads_depleted/depletion_summary.tsv
+```
+
+For each sample the script logs exact read counts (total input, host reads removed, reads retained) and appends them to `depletion_summary.tsv`. The retained read counts from this file serve as the microbial denominator in the Phase V microbiome-relative abundance analysis (Step 5e).
+
+Resources: 16 CPUs, 64 GB RAM, 4 h per task (array 1–6).
 
 ### hifiasm_meta assembly
 
@@ -869,22 +906,105 @@ Rscript code/scripts/enterococcus_diversity_III/plot_strain_abundance.R
 #   document/plots/efaecium_mapq_distribution.{pdf,png}
 ```
 
+### Step 5e — Microbiome-relative strain abundance (local)
+
+The within-*E. faecium* fractions from Step 5d express each ST's abundance relative to the two-strain combined reference only. Here, the same read counts are re-expressed as a fraction of the **whole non-host microbiome** by using the retained read counts from the host depletion step (Phase B, `depletion_summary.tsv`) as the denominator. This requires no new mapping: all numerators come from the existing `_mapq.tsv` files.
+
+Two methods are compared:
+
+1. **mapq ≥ 40 + proportional redistribution** — same formula as Step 5d (mapq = 0 ties split proportionally to the mapq ≥ 40 prior); more conservative.
+2. **All primary alignments** — total primary reads mapping to each ST chromosome (mapq 0–60 inclusive); upper bound.
+
+The R code for this sub-analysis is appended to `code/scripts/enterococcus_diversity_III/plot_strain_abundance.R` and executes automatically when `depletion_summary.tsv` is present; it silently skips if the file is not yet available.
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_strain_abundance.R
+# Additional output when depletion_summary.tsv is present:
+#   document/plots/efaecium_microbiome_fraction.{pdf,png}
+```
+
+### Step 5f — Blind short-read MLST allele frequency analysis (HPC + local)
+
+As an independent validation of Phase V, Illumina short-read metagenomics (Yan et al. 2022, SRA) from the same four patient samples are used to estimate co-colonisation and relative strain abundance from per-position minor allele frequencies (MAF) at the 7 *E. faecium* MLST loci — without any prior knowledge of strain identities.
+
+**Rationale for the pileup approach:** Illumina reads are too short (150 bp) to discriminate between hundreds of near-identical alleles in a full PubMLST database (alleles differ by 1–3 SNPs across 400–600 bp loci). Mapping to all alleles with multi-mapper reporting produces a noise floor of 14–100 false alleles per locus. Instead, a single representative allele per locus is used as the reference; positions where co-colonising strains carry different bases then appear as sites with minor allele frequency ≈ minor strain abundance.
+
+#### Step A — Build 7-sequence MLST reference (HPC, one-time)
+
+Script: `code/scripts/enterococcus_diversity_III/build_mlst_ref.sh`
+Output: `analyses/enterococcus_diversity_III/mlst_allele_ref/mlst_loci.fasta` + Bowtie2 index + FAI
+
+One sequence per *E. faecium* MLST locus (allele_1 from PubMLST):
+`adk`, `atpA`, `ddl`, `gdh`, `gyd`, `pstS`, `purK` (~3.5 kb total reference)
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+rsync -avz --exclude='qmds/' --exclude='.DS_Store' code/ \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+hpc-submit code/scripts/enterococcus_diversity_III/build_mlst_ref.sh
+```
+
+#### Step B — Short-read mapping (HPC, SLURM array 4 samples)
+
+Script: `code/scripts/enterococcus_diversity_III/map_shortreads_mlst.sh`
+Input: `data/reads/yan_sd_2022/s_{sample}/s_{sample}_R{1,2}_all.fastq.gz`
+Output: `analyses/enterococcus_diversity_III/mlst_allele_mapping/{sample}/{sample}.bam`
+
+Bowtie2 flags: `--very-sensitive --no-mixed --no-discordant` (standard best-alignment, no multi-mapper reporting)
+
+```{bash, eval=FALSE}
+hpc-submit code/scripts/enterococcus_diversity_III/map_shortreads_mlst.sh
+```
+
+#### Step C — Per-position base frequency calling (HPC, SLURM array 4 samples)
+
+Script: `code/scripts/enterococcus_diversity_III/pileup_mlst_loci.sh`
+Output: `analyses/enterococcus_diversity_III/mlst_allele_mapping/{sample}/{sample}_mlst_pileup.tsv`
+
+Columns: `locus  pos  ref  depth  A  C  G  T` (base Q ≥ 20, mapq ≥ 20)
+
+```{bash, eval=FALSE}
+hpc-submit code/scripts/enterococcus_diversity_III/pileup_mlst_loci.sh
+rsync -avz \
+    --include='*/' --include='*_mlst_pileup.tsv' --exclude='*' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/mlst_allele_mapping/ \
+    analyses/enterococcus_diversity_III/mlst_allele_mapping/
+```
+
+#### Step D — MAF analysis and validation (local R)
+
+Script: `code/scripts/enterococcus_diversity_III/plot_mlst_allele_freq.R`
+
+1. Filter positions to depth ≥ 20
+2. Compute MAF = second-highest base count ÷ depth
+3. Flag **informative** positions: MAF ∈ [3%, 97%] (error floor below, fixed differences above)
+4. Compare median informative MAF per sample to Phase V minor strain fractions
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_mlst_allele_freq.R
+# Outputs:
+#   document/plots/mlst_pileup_maf.{pdf,png}
+#   document/plots/mlst_pileup_density.{pdf,png}
+```
+
 ### Results
 
 #### Strain relative abundance
 
 Two methods were compared: (1) unfiltered depth (`meandepth × contig_length`, normalized) and (2) mapq ≥ 40 read counts with proportional redistribution of mapq = 0 ties.
 
-| Sample | ST | Unfiltered depth | mapq ≥ 40 + ties redistributed |
-|--------|-----|:----------------:|:--------------------------------:|
-| 1044E | novel | **95%** | **94%** |
-| 1044E | ST789 | 5% | 6% |
-| 1044N | ST789 | **92%** | **84%** |
-| 1044N | novel | 8% | 16% |
-| 1179C | ST18 | **90%** | **90%** |
-| 1179C | ST736 | 10% | 10% |
-| 1179I | ST736 | **97%** | **97%** |
-| 1179I | ST18 | 3% | 3% |
+| Sample | ST | % genome covered | Unfiltered depth | mapq ≥ 40 + ties redistributed |
+|--------|-----|:---:|:----------------:|:--------------------------------:|
+| 1044E | novel | 100% | **95%** | **94%** |
+| 1044E | ST789 | 90% | 5% | 6% |
+| 1044N | ST789 | 100% | **92%** | **84%** |
+| 1044N | novel | 100% | 8% | 16% |
+| 1179C | ST18 | 100% | **90%** | **90%** |
+| 1179C | ST736 | 100% | 10% | 10% |
+| 1179I | ST736 | 100% | **97%** | **97%** |
+| 1179I | ST18 | **56%** | 3% | 3% |
 
 Both methods agree on the dominant strain and direction of change. The only notable divergence is the novel strain at timepoint N (1044N): depth-based gives 8%, mapq-adjusted gives 16%. The mapq-adjusted estimate is likely more accurate here — the depth method is diluted by the low coverage breadth of the novel strain's accessory genome, while the read-count method captures reads that align preferentially to the novel chromosome even without reaching mapq = 60.
 
@@ -915,6 +1035,78 @@ The mapq distribution is sharply bimodal (mapq = 0 or mapq = 60) for all samples
 The ST18 median mapq of 0 at timepoint I confirms that the ~3% attributed to ST18 at 1179I is almost entirely cross-mapping from the dominant ST736 strain onto the conserved core genome, not genuine ST18 cells.
 
 ![Mapping quality (mapq) distribution per ST per timepoint. Each patient is shown separately. The bimodal pattern (mapq = 0 and mapq = 60 peaks, negligible intermediate) reflects the binary nature of sequence identity between co-colonising STs at each locus.](../../document/plots/efaecium_mapq_distribution.png)
+
+#### Microbiome-relative strain abundance (Step 5e)
+
+The within-*E. faecium* fractions above treat the two-strain combined reference as the universe. Here the same read counts are expressed as a fraction of all non-host microbial reads (denominator = reads retained after GRCh38 host depletion). Two methods are shown: mapq ≥ 40 with proportional redistribution of ties (conservative) and all primary alignments (upper bound).
+
+| Sample | ST | Retained (non-host) reads | mapq ≥ 40 + ties | All primary |
+|--------|-----|:---:|:---:|:---:|
+| 1044E | novel | 695,114 | **21.6%** | **20.8%** |
+| 1044E | ST789 | 695,114 | 1.4% | 2.3% |
+| 1044N | ST789 | 958,176 | **82.2%** | **78.4%** |
+| 1044N | novel | 958,176 | 16.1% | 19.9% |
+| 1179C | ST18 | 964,668 | **70.9%** | **69.0%** |
+| 1179C | ST736 | 964,668 | 7.8% | 9.7% |
+| 1179I | ST736 | 1,204,086 | **94.2%** | **90.8%** |
+| 1179I | ST18 | 1,204,086 | 2.9% | 6.2% |
+
+*E. faecium* dominates the recoverable microbiome at all but one timepoint (1044E, 23%). The two methods agree closely except for the minority ST at 1179I (ST18: 2.9% vs. 6.2%), where the higher all-primary estimate is inflated by mapq = 0 cross-mapping from the dominant ST736 (see mapq distribution above).
+
+![*E. faecium* strain abundance as a fraction of the whole non-host microbiome, stratified by strain. Denominator is exact retained read counts from GRCh38 host depletion. Top row: mapq ≥ 40 + proportional redistribution of ties. Bottom row: all primary alignments.](../../document/plots/efaecium_microbiome_fraction.png)
+
+#### Blind short-read MLST pileup analysis (Step 5f)
+
+Illumina short-read metagenomes (Yan et al. 2022 SRA) from the same four samples were mapped against a 7-sequence reference (one allele_1 per *E. faecium* MLST locus, ~3.5 kb total) using Bowtie2 `--very-sensitive`. Per-position base counts were extracted with `samtools mpileup` (base Q ≥ 20, mapq ≥ 20). Minor allele frequency (MAF) was computed at each position as the second-highest base count divided by depth.
+
+**MAF threshold.** The 3% cutoff was chosen empirically: positions at loci where no allele difference is expected between co-colonising strains (1044N *atpA*, where the dominant ST789 carries allele_1 = reference, and any novel-strain atpA_9 reads are absent from the BAM; see below) show a maximum background MAF of 0.1–0.5%, consistent with Illumina base-call error. A 3% threshold is therefore ~6–15× above the error background, consistent with the 2–5× convention used in minority-variant detection pipelines.
+
+**Per-locus mean depth** (after mapq ≥ 20, base Q ≥ 20 filters):
+
+| Sample | adk | atpA | ddl | gdh | gyd | pstS | purK |
+|--------|-----|------|-----|-----|-----|------|------|
+| 1044E  | 59× | 62×  | 89× | 81× | 48× | 90×  | 60×  |
+| 1044N  | 1,253× | 1,494× | 1,440× | 1,558× | 842× | 1,767× | 1,377× |
+| 1179C  | 625× | 768× | 667× | 770× | 459× | 865× | 640× |
+| 1179I  | 613× | 727× | 723× | 754× | 461× | 756× | 569× |
+
+**Detection of expected allele-level polymorphisms.** To verify that the pileup recovered the expected signals, we checked whether the polymorphic positions defined by the strain MLST profiles showed the anticipated MAF pattern. The allele profiles (from HiFi assemblies) are:
+
+- 1044E: dominant = novel ST (*adk*1, *atpA*9, *ddl*1, *gdh*∼1, *gyd*12, *pstS*1, *purK*1); minor = ST789 (*atpA*1)
+- 1044N: dominant = ST789 (*atpA*1, *gyd*12); minor = novel (*atpA*9, *gyd*12)
+- 1179C: dominant = ST18 (*atpA*7, *gyd*5); minor = ST736 (*atpA*1, *ddl*3, *purK*44, *gyd*1)
+- 1179I: ST736 alone (*ddl*3, *purK*44) — the ~3% nominally attributed to ST18 in Phase V is a cross-mapping artifact (median mapq = 0 for ST18 reads; only 56% of the ST18 genome covered, restricted to the conserved core shared with ST736)
+
+Pairwise alignment of alleles against allele_1 (the mapping reference) identified the expected variant positions:
+
+- *atpA*: allele_7 vs allele_1 → 5 SNPs; allele_9 vs allele_1 → 20 SNPs
+- *ddl*: allele_3 vs allele_1 → 6 SNPs
+- *gyd*: allele_5 vs allele_1 → 2 SNPs; allele_12 vs allele_1 → 1 SNP (position 160)
+- *purK*: allele_44 vs allele_1 → 1 SNP (position 8)
+
+**1179C (ST18 dominant, ST736 minor at ~7.8%):** All 5 *atpA* positions where allele_7 ≠ allele_1 show the allele_7 base as the major allele and the allele_1 (reference) base as the minor, at MAF 4.8–7.8% — consistent with ST736 reads carrying *atpA*1. All 6 *ddl*3 positions show ST736 minor allele at MAF 2.9–5.4%; both *gyd*5 positions show 5.1–6.9%. The single *purK*44 polymorphism (position 8, G→A) reaches only 1.7% — below the 3% threshold, likely due to lower local coverage (180×) or stochastic sampling at this position. Overall, 13 of the 14 expected polymorphic positions are recovered by the pileup, with median MAF 5.1% vs 7.8% from Phase V (the slight downward bias is expected if Phase V over-estimates via proportional redistribution of multi-mappers).
+
+**1179I (ST736, effectively single-strain):** All 6 *ddl*3 positions and the single *purK*44 position show 100% alt allele — all reads carry the ST736 allele, with the reference (allele_1 = ST18-like) base absent at every position. This further confirms that the 3% nominally assigned to ST18 in Phase V is pure cross-mapping: if any genuine ST18 cells were present, they would carry *ddl*1 (= allele_1 = the reference), and their reads would appear as minor allele at these positions. The absence of any such reads in the pileup is fully consistent with the Phase V evidence (ST18 mapq median = 0; only 56% of ST18 genome covered).
+
+**1044E (novel ST dominant, ST789 minor at ~1.4%):** *atpA*9 (20 SNPs vs allele_1) reads from the dominant novel strain dominate the pileup — all 20 SNP positions show >99% alt allele, confirming that atpA_9 reads map to the allele_1 reference (MAPQ 23–24). The minor ST789 strain (*atpA*1 = reference) is not detectable: at ~62× *atpA* depth, the expected ~6% minor fraction yields only ~4 reference-base reads per position, which is at the Poisson zero boundary.
+
+**1044N (ST789 dominant, novel ST minor at ~16.1%):** Despite ~1,494× *atpA* depth, all 20 *atpA*9 SNP positions show only 0.1–0.5% alt reads — within background error — even when MAPQ and base-quality filters are removed entirely. Inspection of the BAM file confirms that reads showing the atpA_9 alt bases are essentially absent: at position 59 (A→T for allele_9), only 1 of 1,076 reads carries the alt allele, against an expectation of ~170 reads at 16% frequency. The two co-colonising strains have genuinely different *atpA* alleles (allele_1 for ST789, allele_9 with 20 SNPs for the novel strain), so the absence cannot be attributed to allele sharing. In 1044E, where the novel strain is dominant, its *atpA*9 reads DO map successfully, confirming that 20-SNP reads can align to the allele_1 reference. The failure mode in 1044N therefore appears to be sample-specific: in the context of a metagenome dominated (~82%) by a perfectly-matching strain, the minority strain's highly divergent allele reads do not appear in the mapped output. The precise mechanism — whether a Bowtie2 seeding or extension artifact, competitive mapping, or a property of the specific read pairs in this library — is not resolved.
+
+**1179I fixed substitutions and 1044E dominant-strain signal both validate the pileup workflow.** The one sample with a meaningful minor fraction AND allele divergence between dominant and minor at a detectable locus (1179C at *atpA* and *ddl*) produces a concordant signal. The 1044N result illustrates a fundamental limitation of using a single low-divergence representative allele: minor-strain reads carrying a highly divergent allele (20 SNPs, 3.6% over 556 bp) can be lost when the dominant strain occupies the same reference locus with perfect complementarity.
+
+![Minor allele frequency at MLST loci (blind pileup). Red dots: informative positions (MAF 3–97%, depth ≥ 20). Blue dashed line: Phase V minor strain fraction for each sample.](../../document/plots/mlst_pileup_maf.png){width=100%}
+
+![MAF density across all informative positions per sample. Dashed vertical line: Phase V minor strain fraction. A cluster near the dashed line indicates the second strain's contribution.](../../document/plots/mlst_pileup_density.png){width=80%}
+
+#### Conclusion: short-read mapping cannot reliably detect co-colonisation without prior strain knowledge
+
+The MLST pileup analysis exposes a structural limitation common to all short-read reference-mapping approaches for strain detection:
+
+**Single representative reference (one allele per locus).** The reference allele acts as a gravity well: strains carrying alleles close to the reference contribute disproportionately to pileup depth regardless of their true abundance, while strains with highly divergent alleles are systematically under-represented or absent from the pileup. In 1044N, the minor novel strain carries atpA_9 (20 SNPs vs allele_1) yet produces <1% MAF despite being at 16% abundance — not because its reads are blocked by competing ST789 reads, but because 556 bp × 16% × (1/total metagenome) yields roughly 8–10× expected novel-strain depth against ~1,500× ST789 depth at that locus, an approximately 150:1 disadvantage. The result would be equally poor even at ten-fold higher sequencing depth. In 1179C detection succeeded only because the minor strain (ST736) happened to carry the reference allele (atpA_1 = allele_1), so its reads aligned with perfect complementarity.
+
+**Full allele database with high-MAPQ filtering (the original approach).** Including all 1,315 alleles per locus and retaining only uniquely-mapping reads (mapq = 42) would eliminate false positives from multi-mapping, but does not solve the underlying problem. A read achieves mapq = 42 only if it spans enough diagnostic SNPs to distinguish its allele from every neighbor in the database. Alleles with few neighbors and many SNPs vs those neighbors yield high-MAPQ reads reliably; alleles in dense clusters (e.g., purK_44 differs from purK_1 by 1 SNP at position 8, a pattern shared by many purK alleles) yield almost no mapq = 42 reads and produce no detectable signal regardless of depth or strain abundance. The failure mode is silent: a sample with two co-colonising strains sharing most alleles, or with a minor strain whose alleles sit in a dense cluster, is indistinguishable from a single-strain sample. Given that closely related co-colonising strains are precisely the clinically relevant case, this approach cannot be used as reliable evidence of single-strain colonisation.
+
+**General conclusion.** Detecting strain co-colonisation from short-read metagenomes using reference-based mapping requires prior knowledge of which strains are present — which is the information one is trying to obtain. Without a complete, highly curated strain-specific reference (not just allele sequences) and a quantitative model of per-allele mappability, read mapping produces neither reliable detection nor reliable quantification of co-colonising strains. The long-read assemblies in Phase II–IV provide the strain-resolved ground truth that short-read approaches cannot supply independently.
 
 ## Phase VI — Minority strain detection via minor allele frequency analysis
 

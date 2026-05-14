@@ -261,4 +261,115 @@ if (nrow(mapq_data) == 0) {
   ggsave(file.path(out_dir, 'efaecium_mapq_distribution.png'), p_mapq,
          width = 20, height = 14, units = 'cm', limitsize = FALSE, dpi = 150)
   message('Saved: efaecium_mapq_distribution.{pdf,png}')
+
+  # ── Step 5e: Microbiome-relative strain abundance ─────────────────────────
+  # Denominator = non-host reads retained after GRCh38 host depletion (exact).
+  # Numerator   = per-ST read counts from Phase V competitive mapping.
+  #
+  # Two methods compared:
+  #   1. mapq >= 40 + proportional redistribution of ties (same as Step 5d)
+  #   2. All primary aligned reads per ST (mapq 0-60 inclusive)
+  depletion_file <- file.path(
+    root_dir,
+    'analyses/enterococcus_diversity_III/reads_depleted/depletion_summary.tsv'
+  )
+
+  if (!file.exists(depletion_file)) {
+    message('\ndepletion_summary.tsv not found — skipping Step 5e microbiome-relative analysis.')
+    message('Run host_deplete_reads.sh on HPC and rsync the summary file first.')
+  } else {
+    depletion <- read_tsv(depletion_file, show_col_types = FALSE)
+
+    # Sanity check: retained + host == total (exact integer equality)
+    if (!all(depletion$host_reads + depletion$retained_reads == depletion$total_reads)) {
+      stop('depletion_summary.tsv: retained_reads + host_reads != total_reads for some samples')
+    }
+
+    patient_samples <- c('1044E', '1044N', '1179C', '1179I')
+
+    dep_patient <- depletion |>
+      filter(sample %in% patient_samples) |>
+      select(sample, retained_reads)
+
+    # Method 1 numerator: mapq >= 40 + proportional redistribution (from mapq_abund)
+    # Method 2 numerator: all primary reads per ST (n_reads from mapq_summary)
+    micro_abund <- mapq_abund |>
+      filter(sample %in% patient_samples) |>
+      select(sample, patient_label, patient, st, adjusted) |>
+      left_join(
+        mapq_summary |> select(sample, st, n_reads),
+        by = c('sample', 'st')
+      ) |>
+      left_join(dep_patient, by = 'sample') |>
+      mutate(
+        frac_mapq_adj    = adjusted / retained_reads,
+        frac_all_primary = n_reads  / retained_reads,
+        timepoint = case_when(
+          sample == '1044E' ~ 'Timepoint E',
+          sample == '1044N' ~ 'Timepoint N',
+          sample == '1179C' ~ 'Timepoint C',
+          sample == '1179I' ~ 'Timepoint I'
+        )
+      )
+
+    cat('\nStep 5e — Microbiome-relative E. faecium strain abundance:\n')
+    micro_abund |>
+      select(sample, st, retained_reads, adjusted, n_reads,
+             frac_mapq_adj, frac_all_primary) |>
+      arrange(sample, st) |>
+      print()
+
+    # E. faecium totals per sample per method
+    efm_totals <- micro_abund |>
+      group_by(sample, timepoint, patient_label) |>
+      summarise(
+        efm_mapq_adj    = sum(frac_mapq_adj),
+        efm_all_primary = sum(frac_all_primary),
+        .groups = 'drop'
+      )
+    cat('\nE. faecium total fraction of microbiome per sample:\n')
+    print(efm_totals)
+
+    # Reshape for plot: two methods as facet rows
+    micro_long <- micro_abund |>
+      pivot_longer(c(frac_mapq_adj, frac_all_primary),
+                   names_to = 'method', values_to = 'microbiome_frac') |>
+      mutate(method = recode(method,
+        frac_mapq_adj    = 'mapq \u226540 + ties redistributed',
+        frac_all_primary = 'All primary alignments'
+      ))
+
+    p_micro <- ggplot(micro_long,
+                      aes(x = timepoint, y = microbiome_frac, fill = st)) +
+      geom_col(width = 0.65, color = 'white', linewidth = 0.3) +
+      geom_text(
+        aes(label = sprintf('%.3f%%', microbiome_frac * 100)),
+        position = position_stack(vjust = 0.5),
+        size = 2.4, color = 'white', fontface = 'bold'
+      ) +
+      facet_grid(method ~ patient_label, scales = 'free_x') +
+      scale_fill_manual(values = st_colors, name = 'ST') +
+      scale_y_continuous(
+        labels = scales::percent_format(accuracy = 0.001),
+        expand = c(0, 0)
+      ) +
+      labs(
+        title    = expression(italic('E. faecium') ~ 'strain abundance relative to whole microbiome'),
+        subtitle = 'Denominator = non-host reads retained after GRCh38 host depletion (exact counts)',
+        x = NULL, y = 'Fraction of non-host microbiome reads'
+      ) +
+      theme_bw(base_size = 10) +
+      theme(
+        strip.text         = element_text(face = 'bold', size = 8),
+        legend.position    = 'right',
+        panel.grid.major.x = element_blank(),
+        axis.text.x        = element_text(angle = 20, hjust = 1)
+      )
+
+    ggsave(file.path(out_dir, 'efaecium_microbiome_fraction.pdf'), p_micro,
+           width = 18, height = 12, units = 'cm', limitsize = FALSE)
+    ggsave(file.path(out_dir, 'efaecium_microbiome_fraction.png'), p_micro,
+           width = 18, height = 12, units = 'cm', limitsize = FALSE, dpi = 150)
+    message('Saved: efaecium_microbiome_fraction.{pdf,png}')
+  }
 }

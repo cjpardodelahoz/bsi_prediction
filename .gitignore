@@ -3,3 +3,5 @@ document
 .DS_Store
 /.quarto/
 analyses
+.github/
+misc_files/bacteroides_variation/ncbi_ftp_creds.sh

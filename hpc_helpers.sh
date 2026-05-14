@@ -66,6 +66,7 @@ hpc-sync-submit() {
     echo "Syncing misc_files/ -> ${HPC_PROJECT}/misc_files/"
     rsync -avz --delete \
         --exclude='.DS_Store' \
+        --exclude='ncbi_ftp_creds.sh' \
         "${LOCAL_PROJECT}/misc_files/" \
         "${HPC_USER}@${HPC_HOST}:${HPC_PROJECT}/misc_files/"
 

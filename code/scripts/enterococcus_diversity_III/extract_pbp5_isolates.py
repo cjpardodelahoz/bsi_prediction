@@ -90,14 +90,19 @@ def load_isescan(isescan_dir: Path, label: str) -> list:
     return rows
 
 
-def is_element_overlapping(feat, is_rows, seqid: str):
+def is_element_overlapping(feat, is_rows, isescan_seqid: str):
     """
     Return (family, type, cluster) of the first ISEScan element overlapping
-    the feature on the same contig (seqid match required for multi-contig assemblies).
+    the feature on the same contig.
+
+    NOTE: Prokka with --compliant renames contigs (e.g. contig_1 → EFMCP18_1),
+    so the seqid in the Prokka GBK does NOT match the seqid in the ISEScan TSV.
+    Callers must pass the ISESCAN seqID (derived from the sanitized FASTA header),
+    not the Prokka record.id.  Use build_seqid_map() to obtain this mapping.
     """
     for row in is_rows:
-        # ISEScan TSV has 'seqid' column matching the sanitized FASTA header
-        if row.get('seqid', row.get('seqID', '')) != seqid:
+        row_seqid = row.get('seqID', row.get('seqid', ''))
+        if row_seqid != isescan_seqid:
             continue
         try:
             is_start = int(row['isBegin']) - 1  # 1-based → 0-based
@@ -109,6 +114,37 @@ def is_element_overlapping(feat, is_rows, seqid: str):
         if feat_start < is_end and feat_end > is_start:
             return row.get('family', ''), row.get('type', ''), row.get('cluster', '')
     return '', '', ''
+
+
+def build_seqid_map(records, is_rows: list) -> dict:
+    """
+    Map Prokka record.id → ISEScan seqID by positional correspondence.
+
+    Prokka --compliant renames input contigs (contig_1 → EFMCP18_1), but
+    ISEScan uses the original sanitized header (contig_1).  Both tools
+    process contigs in the same input order, so positional matching is safe.
+
+    Returns {prokka_record_id: isescan_seqid}.  If is_rows is empty (no IS
+    elements detected) returns an identity map so callers don't need to
+    special-case.
+    """
+    prokka_ids = [r.id for r in records]
+    # Preserve first-seen order of ISEScan seqIDs
+    seen = {}
+    for row in is_rows:
+        sid = row.get('seqID', row.get('seqid', ''))
+        if sid and sid not in seen:
+            seen[sid] = None
+    isescan_ids = list(seen.keys())
+
+    if not isescan_ids:
+        # No IS elements — return identity map; IS checks will return empty
+        return {pid: pid for pid in prokka_ids}
+
+    mapping = {}
+    for i, pid in enumerate(prokka_ids):
+        mapping[pid] = isescan_ids[i] if i < len(isescan_ids) else pid
+    return mapping
 
 
 # -----------------------------------------------------------------------
@@ -184,6 +220,9 @@ def main():
         # Load all records from the multi-contig GBK; search for pbp5
         records = list(SeqIO.parse(gbk_path, 'genbank'))
 
+        # Map Prokka record IDs → ISEScan seqIDs (positional; see build_seqid_map)
+        seqid_map = build_seqid_map(records, is_rows)
+
         pbp5_record = None
         pbp5_cds_idx = None
         cds_list_for_record = None
@@ -204,8 +243,9 @@ def main():
             print(f'[WARN] pbp5 not found in {label}.gbk — skipping')
             continue
 
-        # The seqid used in ISEScan is the sanitized record.id (from FASTA header)
-        seqid = pbp5_record.id
+        # The seqid used by ISEScan (original sanitized header, e.g. contig_1)
+        # is different from the Prokka record.id (EFMCP18_1 after --compliant rename)
+        isescan_seqid = seqid_map.get(pbp5_record.id, pbp5_record.id)
 
         pbp5_feat = cds_list_for_record[pbp5_cds_idx]
         window_start = max(0, pbp5_cds_idx - WINDOW)
@@ -215,7 +255,7 @@ def main():
         for feat in window_feats:
             gene_index = (cds_list_for_record.index(feat) - pbp5_cds_idx)
             plot_start, plot_end, plot_dir = normalize_coords(feat, pbp5_feat)
-            is_fam, is_type, is_clust = is_element_overlapping(feat, is_rows, seqid)
+            is_fam, is_type, is_clust = is_element_overlapping(feat, is_rows, isescan_seqid)
 
             out_rows.append({
                 'genome_id':  f'{label}__plasmidsaurus__assembly',

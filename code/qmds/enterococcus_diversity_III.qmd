@@ -1413,13 +1413,12 @@ Output: `analyses/enterococcus_diversity_III/isolate_genomes/isolate_mlst.tsv`
 
 #### ANI comparison to MAG chromosomes (Step 8b)
 
-Each isolate assembly was aligned to the ST18 and ST736 MAG chromosomes from patient 1179 (hifiasm-meta circular assemblies: EFM005_1 = ST18, EFM006_1 = ST736) using minimap2 in asm5 mode (same approach as `build_snp_catalog.sh`). Because Plasmidsaurus assemblies contain both chromosomal and plasmid contigs, only the largest contig (chromosome) was extracted from each assembly before alignment to avoid plasmid sequences contaminating the ANI calculation:
+Each isolate chromosome was compared to the ST18 and ST736 MAG chromosomes from patient 1179 (hifiasm-meta circular assemblies: EFM005_1 = ST18, EFM006_1 = ST736) using **FastANI** (Jain et al. 2018), the standard method for bacterial whole-genome ANI. Because Plasmidsaurus assemblies contain both chromosomal and plasmid contigs, the largest contig (chromosome) was extracted from each assembly before comparison to avoid plasmid sequences contaminating the ANI calculation:
 
 ```bash
-# SLURM array job: code/scripts/enterococcus_diversity_III/ani_isolates_vs_mags.sh
-minimap2 -x asm5 -c --paf-no-hit -t 4 <MAG_ref.fna> <isolate.fasta> > isolate_vs_ref.paf
-# ANI = sum(matching_bases) / sum(alignment_block_len) × 100  (primary alignments only)
-# Coverage = sum(aligned_query_bases) / query_length × 100
+# code/scripts/enterococcus_diversity_III/ani_isolates_vs_mags.sh
+# (single SLURM job — FastANI runs in seconds per comparison)
+fastANI -q <isolate_chrom.fna> -r <MAG_ref.fna> -o /dev/stdout
 ```
 
 Output: `analyses/enterococcus_diversity_III/isolate_genomes/isolate_ani.tsv`
@@ -1450,7 +1449,7 @@ python3 code/scripts/enterococcus_diversity_III/extract_pbp5_isolates.py
 
 ### Results
 
-MLST and ANI results are concordant. **Five isolates (cp18–cp23) type as ST18** by all seven loci, and **four isolates (cp30–cp33) type as ST736**, directly replicating the two co-colonising strains identified in Phase II metagenomes. Three assemblies are either too small or fragmented for complete MLST: cp24 (84 kb, all loci missing) failed Plasmidsaurus assembly; cp25 and cp26 have partial assemblies (1.8 and 1.6 Mb) with five of seven loci recovered but are assigned to ST18 and ST736 respectively by whole-chromosome ANI (see below).
+MLST and FastANI results are concordant. **Five isolates (cp18–cp23) type as ST18** by all seven loci, and **four isolates (cp30–cp33) type as ST736**, directly replicating the two co-colonising strains identified in Phase II metagenomes. Three assemblies are either too small or fragmented for complete MLST: cp24 (84 kb, all loci missing) failed Plasmidsaurus assembly; cp25 and cp26 have partial assemblies (1.8 and 1.6 Mb) with five of seven loci recovered but are assigned to ST18 and ST736 respectively by whole-chromosome FastANI (see below).
 
 #### MLST assignments (Step 8a)
 
@@ -1471,26 +1470,28 @@ MLST and ANI results are concordant. **Five isolates (cp18–cp23) type as ST18*
 
 #### ANI vs. patient 1179 MAG chromosomes (Step 8b)
 
-ST18 isolates align to the ST18 MAG chromosome at 98.5–100% identity with ~100% query coverage, while their identity to the ST736 MAG is uniformly 87–88%. ST736 isolates show the reverse: 98.6–100% ANI to the ST736 MAG and ~87–88% to ST18. The two partial assemblies (cp25, cp26) show >99.99% ANI to their respective matched reference and confirm their ST assignment despite incomplete MLST. Comparisons were performed chromosome-only (largest contig extracted from each assembly) to avoid plasmid sequence contaminating the ANI calculation; query coverage for all complete assemblies is exactly 100%.
+FastANI chromosome comparisons confirm and sharpen the MLST assignments. The two co-colonising strains are **near-identical at the whole-chromosome level (99.3–99.4% ANI between ST18 and ST736)**, matching the MAG-vs-MAG FastANI value of 99.40%/99.32%, which indicates recent common ancestry within this patient's gut colonisation history. Despite this proximity, every isolate shows an unambiguous bimodal signal: **matched comparisons range 99.98–100.00%**, while **mismatched comparisons are uniformly 99.29–99.37%** — a consistent gap of ~0.65 pp that cleanly separates the two strains. MLST provides the definitive classification: the two profiles differ at 4 of 7 loci (atpA 7 vs 1, ddl 1 vs 3, gyd 5 vs 1, purK 1 vs 44).
 
-The cross-ST values (~87–88%) are lower than the typical E. faecium within-species ANI (~95–97%) because `asm5` mode in minimap2 is calibrated for <5% divergence and only recovers the most conserved core-genome segments when applied to divergent STs; the values are not comparable to FastANI. For strain assignment the bimodal distribution (≥98.5% matched vs ≤88% mismatched) is unambiguous.
+The two partial assemblies cp25 (1.8 Mb, ST18) and cp26 (1.6 Mb, ST736) are large enough to give reliable FastANI values and show the same bimodal pattern (cp25: 99.999% vs ST18, 99.31% vs ST736; cp26: 99.998% vs ST736, 98.92% vs ST18), confirming their strain assignments despite incomplete MLST. cp24 (84 kb, single failed contig) cannot be reliably typed by FastANI: only 7 of 16 query fragments matched the ST736 reference and no ST18 match was returned above the detection threshold.
 
-The slightly lower matched ANI for cp21 (98.48%) and cp30 (98.64%) reflects natural within-patient genomic micro-variation or Nanopore assembly error rather than a different strain — both are well above the 88% mismatched ceiling.
+FastANI fragment mapping further quantifies lineage specificity: for complete ST18 isolates, 937–942 of ~939 query fragments (≥99.8%) map to the ST18 MAG, compared to 851–857 of ~939 (90.6–91.2%) to the ST736 MAG. The ~9% unmapped fragments represent ST18-specific genomic content absent or divergent in the ST736 lineage. The pattern is symmetric for ST736 isolates.
 
-| Isolate | MLST ST | % ANI vs ST18 EFM005 | % qcov (ST18) | % ANI vs ST736 EFM006 | % qcov (ST736) |
-|---------|:-------:|:--------------------:|:-------------:|:---------------------:|:--------------:|
-| cp18 | ST18 | **99.19** | 100.0 | 87.84 | 92.7 |
-| cp19 | ST18 | **99.13** | 100.0 | 87.79 | 92.7 |
-| cp20 | ST18 | **99.25** | 100.0 | 87.84 | 92.8 |
-| cp21 | ST18 | **98.48** | 100.1 | 87.74 | 93.3 |
-| cp23 | ST18 | **100.00** | 100.0 | 87.83 | 92.9 |
-| cp24 | — (84 kb) | 99.95 | 8.7 | 99.93 | 17.1 |
-| cp25 | — (partial, ST18) | **99.999** | 100.0 | 92.40 | 95.9 |
-| cp26 | — (partial, ST736) | 83.37 | 94.8 | **99.998** | 100.0 |
-| cp30 | ST736 | 86.63 | 92.0 | **98.64** | 100.0 |
-| cp31 | ST736 | 87.88 | 91.9 | **100.00** | 100.0 |
-| cp32 | ST736 | 87.17 | 91.8 | **99.11** | 100.0 |
-| cp33 | ST736 | 87.88 | 91.9 | **100.00** | 100.0 |
+| Isolate | MLST ST | ANI vs ST18 | frags (ST18) | ANI vs ST736 | frags (ST736) |
+|---------|:-------:|:------------------:|:----------------:|:-------------------:|:-----------------:|
+| cp18 | ST18 | **99.9945** | 937 / 939 | 99.3440 | 854 / 939 |
+| cp19 | ST18 | **99.9835** | 937 / 939 | 99.2982 | 857 / 939 |
+| cp20 | ST18 | **99.9958** | 936 / 938 | 99.3313 | 851 / 938 |
+| cp21 | ST18 | **99.9984** | 920 / 924 | 99.3681 | 840 / 924 |
+| cp23 | ST18 | **99.9997** | 942 / 944 | 99.2995 | 857 / 944 |
+| cp24 | — (84 kb) | NA | — | 91.94^a^ | 7 / 16 |
+| cp25 | — (partial, ~ST18) | **99.9990** | 195 / 195 | 99.3122 | 188 / 195 |
+| cp26 | — (partial, ~ST736) | 98.9169 | 108 / 114 | **99.9984** | 114 / 114 |
+| cp30 | ST736 | 99.2993 | 862 / 1002 | **99.9996** | 986 / 1002 |
+| cp31 | ST736 | 99.3038 | 861 / 988 | **99.9995** | 985 / 988 |
+| cp32 | ST736 | 99.3049 | 856 / 981 | **99.9920** | 979 / 981 |
+| cp33 | ST736 | 99.3032 | 861 / 988 | **99.9994** | 985 / 988 |
+
+^a^ cp24 (84 kb contig) has insufficient sequence for reliable FastANI: only 16 query fragments total, 7 mapping to ST736 and none detected above threshold for ST18. Bold = matched strain assignment. FastANI frags = 3000 bp fragments; frag_mapped / frag_total from FastANI output.
 
 #### pbp5 neighbourhood (Step 8e)
 

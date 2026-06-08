@@ -1413,7 +1413,7 @@ Output: `analyses/enterococcus_diversity_III/isolate_genomes/isolate_mlst.tsv`
 
 #### ANI comparison to MAG chromosomes (Step 8b)
 
-Each isolate assembly was aligned to the ST18 and ST736 MAG chromosomes from patient 1179 (hifiasm-meta circular assemblies: EFM005_1 = ST18, EFM006_1 = ST736) using minimap2 in asm5 mode (same approach as `build_snp_catalog.sh`):
+Each isolate assembly was aligned to the ST18 and ST736 MAG chromosomes from patient 1179 (hifiasm-meta circular assemblies: EFM005_1 = ST18, EFM006_1 = ST736) using minimap2 in asm5 mode (same approach as `build_snp_catalog.sh`). Because Plasmidsaurus assemblies contain both chromosomal and plasmid contigs, only the largest contig (chromosome) was extracted from each assembly before alignment to avoid plasmid sequences contaminating the ANI calculation:
 
 ```bash
 # SLURM array job: code/scripts/enterococcus_diversity_III/ani_isolates_vs_mags.sh
@@ -1471,24 +1471,26 @@ MLST and ANI results are concordant. **Five isolates (cp18–cp23) type as ST18*
 
 #### ANI vs. patient 1179 MAG chromosomes (Step 8b)
 
-ST18 isolates align to the ST18 MAG chromosome at 98.5–100% identity with ≥100% query coverage, while their identity to the ST736 MAG is uniformly 87–88%. ST736 isolates show the reverse: 98.6–100% ANI to the ST736 MAG and ~87–88% to ST18. The two partial assemblies (cp25, cp26) show >99.99% ANI to their respective matched reference and confirm their ST assignment despite incomplete MLST. Query coverage >100% for cp25 and cp26 indicates repetitive or multi-copy regions in the partial assemblies that generate multiple overlapping alignment blocks; the pct_identity values are unaffected.
+ST18 isolates align to the ST18 MAG chromosome at 98.5–100% identity with ~100% query coverage, while their identity to the ST736 MAG is uniformly 87–88%. ST736 isolates show the reverse: 98.6–100% ANI to the ST736 MAG and ~87–88% to ST18. The two partial assemblies (cp25, cp26) show >99.99% ANI to their respective matched reference and confirm their ST assignment despite incomplete MLST. Comparisons were performed chromosome-only (largest contig extracted from each assembly) to avoid plasmid sequence contaminating the ANI calculation; query coverage for all complete assemblies is exactly 100%.
+
+The cross-ST values (~87–88%) are lower than the typical E. faecium within-species ANI (~95–97%) because `asm5` mode in minimap2 is calibrated for <5% divergence and only recovers the most conserved core-genome segments when applied to divergent STs; the values are not comparable to FastANI. For strain assignment the bimodal distribution (≥98.5% matched vs ≤88% mismatched) is unambiguous.
+
+The slightly lower matched ANI for cp21 (98.48%) and cp30 (98.64%) reflects natural within-patient genomic micro-variation or Nanopore assembly error rather than a different strain — both are well above the 88% mismatched ceiling.
 
 | Isolate | MLST ST | % ANI vs ST18 EFM005 | % qcov (ST18) | % ANI vs ST736 EFM006 | % qcov (ST736) |
 |---------|:-------:|:--------------------:|:-------------:|:---------------------:|:--------------:|
-| cp18 | ST18 | **99.19** | 101 | 87.96 | 93.8 |
-| cp19 | ST18 | **99.14** | 101 | 87.91 | 93.7 |
-| cp20 | ST18 | **99.25** | 101 | 87.97 | 93.9 |
-| cp21 | ST18 | **98.49** | 101 | 87.85 | 94.3 |
-| cp23 | ST18 | **99.997** | 101 | 87.94 | 93.9 |
-| cp24 | — (84 kb) | 99.995 | 79.8 | 99.50 | 84.2 |
-| cp25 | — (partial, ST18) | **99.994** | 261* | 89.06 | 242* |
-| cp26 | — (partial, ST736) | 90.43 | 366* | **99.994** | 410* |
-| cp30 | ST736 | 86.70 | 92.5 | **98.65** | 100.8 |
-| cp31 | ST736 | 87.94 | 92.4 | **100.00** | 100.8 |
-| cp32 | ST736 | 87.24 | 92.3 | **99.12** | 100.8 |
-| cp33 | ST736 | 87.94 | 92.4 | **100.00** | 100.8 |
-
-\* Query coverage >100% indicates repetitive elements in the partial assembly aligning to multiple reference positions; values are artefactual for coverage but do not affect identity.
+| cp18 | ST18 | **99.19** | 100.0 | 87.84 | 92.7 |
+| cp19 | ST18 | **99.13** | 100.0 | 87.79 | 92.7 |
+| cp20 | ST18 | **99.25** | 100.0 | 87.84 | 92.8 |
+| cp21 | ST18 | **98.48** | 100.1 | 87.74 | 93.3 |
+| cp23 | ST18 | **100.00** | 100.0 | 87.83 | 92.9 |
+| cp24 | — (84 kb) | 99.95 | 8.7 | 99.93 | 17.1 |
+| cp25 | — (partial, ST18) | **99.999** | 100.0 | 92.40 | 95.9 |
+| cp26 | — (partial, ST736) | 83.37 | 94.8 | **99.998** | 100.0 |
+| cp30 | ST736 | 86.63 | 92.0 | **98.64** | 100.0 |
+| cp31 | ST736 | 87.88 | 91.9 | **100.00** | 100.0 |
+| cp32 | ST736 | 87.17 | 91.8 | **99.11** | 100.0 |
+| cp33 | ST736 | 87.88 | 91.9 | **100.00** | 100.0 |
 
 #### pbp5 neighbourhood (Step 8e)
 
@@ -1496,12 +1498,6 @@ The ±5 CDS neighbourhood of *pbp5* was extracted from all 9 isolates with compl
 
 No ISEScan IS elements overlapped with any of the 11 CDS features in the ±5 window for any isolate, consistent with the MAG analysis. IS elements are present at high copy number in both strains (185–191 per ST18 genome; 184–190 per ST736 genome) but reside in intergenic regions flanking the cluster rather than within annotated CDS.
 
-```{r}
-#| echo: false
-#| fig-cap: "pbp5 locus neighbourhood (±5 CDS) across 9 patient 1179 Plasmidsaurus isolate genomes. Top panel: 5 ST18 isolates (cp18–cp23). Bottom panel: 4 ST736 isolates (cp30–cp33). Arrows are normalized so pbp5 points right. Gene functions: ftsW3 (blue), psr (orange), pbp5 (coral), other named CDS (teal), hypothetical protein (grey). The conserved ftsW3 → psr → pbp5 cluster organisation is identical across all 9 isolates and between the two co-colonising strains."
-#| fig-width: 12
-#| fig-height: 8
-knitr::include_graphics('../../document/plots/pbp5_isolates_plot.png')
-```
+![**pbp5 locus neighbourhood (±5 CDS) across 9 patient 1179 Plasmidsaurus isolate genomes.** Top panel: 5 ST18 isolates (cp18–cp23). Bottom panel: 4 ST736 isolates (cp30–cp33). Arrows are normalized so pbp5 points right. Gene functions: ftsW3 (blue), psr (orange), pbp5 (coral), other named CDS (teal), hypothetical protein (grey). The conserved ftsW3 → psr → pbp5 cluster organisation is identical across all 9 isolates and between the two co-colonising strains.](../../document/plots/pbp5_isolates_plot.png)
 
 

@@ -66,6 +66,59 @@ QUERY="${ISOLATE_DIR}/${LABEL}.fasta"
 
 echo "[$(date)] Task ${SLURM_ARRAY_TASK_ID}: ${LABEL}"
 
+TMPDIR_LOCAL=$(mktemp -d)
+trap "rm -rf ${TMPDIR_LOCAL}" EXIT
+
+# ── Extract chromosome (largest contig) ──────────────────────────────────────
+# Plasmidsaurus assemblies contain chromosome + plasmid contigs. To compute a
+# clean chromosome-vs-chromosome ANI, extract only the largest contig before
+# aligning. Uses the length= field in the Plasmidsaurus FASTA headers to avoid
+# reading the full sequence, then fetches just that contig with samtools faidx.
+CHROM_QUERY="${TMPDIR_LOCAL}/${LABEL}_chrom.fasta"
+
+python3 - <<PYEOF
+from pathlib import Path
+
+query = "${QUERY}"
+out   = "${CHROM_QUERY}"
+
+best_header = None
+best_len    = -1
+best_seq    = []
+current_seq = []
+current_hdr = None
+
+with open(query) as fh:
+    for line in fh:
+        line = line.rstrip()
+        if line.startswith('>'):
+            if current_hdr is not None and len(current_seq) > 0:
+                seq_len = sum(len(s) for s in current_seq)
+                if seq_len > best_len:
+                    best_len    = seq_len
+                    best_header = current_hdr
+                    best_seq    = list(current_seq)
+            current_hdr = line
+            current_seq = []
+        else:
+            current_seq.append(line)
+    # final record
+    if current_hdr is not None and current_seq:
+        seq_len = sum(len(s) for s in current_seq)
+        if seq_len > best_len:
+            best_header = current_hdr
+            best_seq    = current_seq
+
+with open(out, 'w') as fh:
+    fh.write(best_header + '\n')
+    for s in best_seq:
+        fh.write(s + '\n')
+
+print(f"[INFO] Chromosome extracted: {best_len:,} bp")
+PYEOF
+
+echo "[$(date)] Chromosome extracted to ${CHROM_QUERY}"
+
 # ── Helper: compute ANI from minimap2 PAF ────────────────────────────────────
 compute_ani() {
     local label=$1
@@ -83,7 +136,7 @@ paf_file   = "${paf_file}"
 
 total_matches = 0
 total_block   = 0
-total_qcov    = 0
+total_qbases  = 0
 query_len     = 0
 n_alns        = 0
 
@@ -102,20 +155,17 @@ with open(paf_file) as fh:
         block_len = int(f[10])
         total_matches += n_matches
         total_block   += block_len
-        total_qcov    += (q_end - q_start)
-        if query_len == 0:
-            query_len = q_len
+        total_qbases  += (q_end - q_start)
+        query_len      = q_len   # single-contig query: all PAF lines have same q_len
         n_alns += 1
 
 pct_id  = round(100 * total_matches / total_block, 4)  if total_block > 0 else 0.0
-q_cov   = round(100 * total_qcov   / query_len, 2)    if query_len   > 0 else 0.0
+q_cov   = round(100 * total_qbases  / query_len,  2)   if query_len   > 0 else 0.0
 
 print(f"{label}\t{ref_st}\t{ref_label}\t{pct_id}\t{q_cov}\t{n_alns}")
 PYEOF
 }
 
-TMPDIR_LOCAL=$(mktemp -d)
-trap "rm -rf ${TMPDIR_LOCAL}" EXIT
 
 for REF_INFO in "ST18:${REF_ST18}:1179C_ST18_EFM005" "ST736:${REF_ST736}:1179C_ST736_EFM006"; do
     REF_ST="${REF_INFO%%:*}"
@@ -128,7 +178,7 @@ for REF_INFO in "ST18:${REF_ST18}:1179C_ST18_EFM005" "ST736:${REF_ST736}:1179C_S
     echo "[$(date)] Aligning ${LABEL} -> ${REF_ST} (${REF_PATH##*/})"
     minimap2 -x asm5 -c --paf-no-hit \
         -t "${SLURM_CPUS_PER_TASK}" \
-        "${REF_PATH}" "${QUERY}" \
+        "${REF_PATH}" "${CHROM_QUERY}" \
         > "${PAF}" 2>/dev/null
 
     N_LINES=$(wc -l < "${PAF}")

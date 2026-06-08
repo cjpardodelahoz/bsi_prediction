@@ -1492,6 +1492,16 @@ ST18 isolates align to the ST18 MAG chromosome at 98.5–100% identity with ≥1
 
 #### pbp5 neighbourhood (Step 8e)
 
-*Figure to be generated after extract_pbp5_isolates.py completes.*
+The ±5 CDS neighbourhood of *pbp5* was extracted from all 9 isolates with complete assemblies (cp24/25/26 skipped: no *pbp5* identified in partial assemblies). All 9 genomes share an identical gene organisation: **ftsW3 → psr → pbp5** pointing right, flanked by conserved hypothetical proteins and other named CDS on both sides. The cluster structure is indistinguishable between ST18 and ST736 isolates at the coding-sequence level, confirming that the *pbp5* locus context inferred from the metagenome-assembled genomes (Phase VI) is faithfully reproduced in the cultured isolates.
+
+No ISEScan IS elements overlapped with any of the 11 CDS features in the ±5 window for any isolate, consistent with the MAG analysis. IS elements are present at high copy number in both strains (185–191 per ST18 genome; 184–190 per ST736 genome) but reside in intergenic regions flanking the cluster rather than within annotated CDS.
+
+```{r}
+#| echo: false
+#| fig-cap: "pbp5 locus neighbourhood (±5 CDS) across 9 patient 1179 Plasmidsaurus isolate genomes. Top panel: 5 ST18 isolates (cp18–cp23). Bottom panel: 4 ST736 isolates (cp30–cp33). Arrows are normalized so pbp5 points right. Gene functions: ftsW3 (blue), psr (orange), pbp5 (coral), other named CDS (teal), hypothetical protein (grey). The conserved ftsW3 → psr → pbp5 cluster organisation is identical across all 9 isolates and between the two co-colonising strains."
+#| fig-width: 12
+#| fig-height: 8
+knitr::include_graphics('../../document/plots/pbp5_isolates_plot.png')
+```
 
 

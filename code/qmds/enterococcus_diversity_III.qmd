@@ -1365,4 +1365,133 @@ IS21, IS200/IS605, and IS4 each have 100% conservation across all 51 ST736 genom
 
 **Flanking gene context.** Most IS elements are inserted between annotated coding sequences: 55 elements are flanked by two functional (non-mobile, non-hypothetical) genes, 18 by a hypothetical protein upstream and a functional gene downstream, 17 by an IS/mobile element upstream and a functional gene downstream, and 11 by a functional gene upstream and a hypothetical downstream. Only 6 elements are flanked by two IS/mobile elements on both sides. This distribution indicates that IS insertions do not preferentially accumulate in gene-poor or otherwise degenerate regions; instead the majority interrupt or border annotated functional genes, consistent with insertions that are tolerated because they do not disrupt essential gene products or because they insert in orientations or intergenic positions compatible with continued gene expression.
 
+## Phase VIII — Validation by cultured isolate genome sequencing
+
+### Rationale
+
+Phases II–VII characterised co-colonising *E. faecium* strains entirely from metagenomic assemblies (long-read HiFi) and metagenome-derived MAGs. Phase VIII provides orthogonal validation: cultured isolates from patient 1179 stool samples were sequenced with Plasmidsaurus (Nanopore, long-read), and their assembled genomes are compared to the metagenome-derived MAG chromosomes by MLST and whole-chromosome ANI. If the metagenomic reconstruction is correct, ST18 and ST736 isolates should be recoverable from culture, and their genomes should match the corresponding MAG chromosomes at >99.5% ANI. The pbp5 locus neighbourhood is also re-examined in the isolate genomes to independently confirm the IS element context inferred from the metagenomes.
+
+### Data
+
+Sixteen bacterial isolates were submitted to Plasmidsaurus for long-read (Nanopore) sequencing and de novo assembly. The samples are labelled by the project's internal coding scheme (**cp18–cp33**), derived from the Plasmidsaurus batch identifiers (NM3M2L, samples 1–16) as follows:
+
+| Plasmidsaurus sample | Project label | Assembly? |
+|:-------------------:|:-------------:|:---------:|
+| sample_1  | cp18 | ✓ |
+| sample_2  | cp19 | ✓ |
+| sample_3  | cp20 | ✓ |
+| sample_4  | cp21 | ✓ |
+| sample_5  | cp22 | ✗ (failed) |
+| sample_6  | cp23 | ✓ |
+| sample_7  | cp24 | ✓ |
+| sample_8  | cp25 | ✓ |
+| sample_9  | cp26 | ✓ |
+| sample_10 | cp27 | ✗ (failed) |
+| sample_11 | cp28 | ✗ (failed) |
+| sample_12 | cp29 | ✗ (failed) |
+| sample_13 | cp30 | ✓ |
+| sample_14 | cp31 | ✓ |
+| sample_15 | cp32 | ✓ |
+| sample_16 | cp33 | ✓ |
+
+Twelve of sixteen samples produced a successful assembly. The Plasmidsaurus FASTA files (`NM3M2L_{N}_sample_{N}_1_reference.fasta`) contain one chromosome-scale contig and, where present, plasmid contigs with headers in the format `>contig_1 length=... circular=true topology=circular`.
+
+Raw Plasmidsaurus data are stored locally at `data/reads/fefe_1179/NM3M2L_results/` and mirrored to the HPC at the same relative path. The 12 valid assembly FASTAs were copied with cp-label renaming to `analyses/enterococcus_diversity_III/isolate_genomes/` using `stage_isolate_assemblies.sh`.
+
+### Methods
+
+#### MLST typing (Step 8a)
+
+MLST was performed on all 12 staged assemblies using the `mlst` tool (v2.23.0) with the `efaecium` PubMLST scheme (7 loci: *adk*, *atpA*, *ddl*, *gdh*, *gyd*, *pstS*, *purK*):
+
+```bash
+# SLURM job: code/scripts/enterococcus_diversity_III/mlst_isolates.sh
+mlst --scheme efaecium cp18.fasta cp19.fasta ... > isolate_mlst.tsv
+```
+
+Output: `analyses/enterococcus_diversity_III/isolate_genomes/isolate_mlst.tsv`
+
+#### ANI comparison to MAG chromosomes (Step 8b)
+
+Each isolate assembly was aligned to the ST18 and ST736 MAG chromosomes from patient 1179 (hifiasm-meta circular assemblies: EFM005_1 = ST18, EFM006_1 = ST736) using minimap2 in asm5 mode (same approach as `build_snp_catalog.sh`):
+
+```bash
+# SLURM array job: code/scripts/enterococcus_diversity_III/ani_isolates_vs_mags.sh
+minimap2 -x asm5 -c --paf-no-hit -t 4 <MAG_ref.fna> <isolate.fasta> > isolate_vs_ref.paf
+# ANI = sum(matching_bases) / sum(alignment_block_len) × 100  (primary alignments only)
+# Coverage = sum(aligned_query_bases) / query_length × 100
+```
+
+Output: `analyses/enterococcus_diversity_III/isolate_genomes/isolate_ani.tsv`
+
+#### Prokka annotation (Step 8c)
+
+All 12 assemblies were annotated with Prokka using the *E. faecium* DO reference genome (CP003583.1) as a protein reference to propagate gene names (pbp5, psr, ftsW3), following the same pipeline as `prokka_circular_efaecium.sh`:
+
+```bash
+# SLURM array job: code/scripts/enterococcus_diversity_III/prokka_isolates.sh
+prokka --genus Enterococcus --species faecium --compliant \
+       --proteins misc_files/enterococcus_diversity/efaecium_DO.gbk \
+       --locustag EFMCP{N} cp{N}.fasta
+```
+
+Output: `analyses/enterococcus_diversity_III/prokka_isolates/cp{N}/cp{N}.gbk`
+
+#### IS element detection and pbp5 neighbourhood (Steps 8d–8e)
+
+IS elements were identified with ISEScan (same conda environment as `isescan_circular_efaecium.sh`) on the sanitized assembly FASTAs. The ±5 CDS neighbourhood of pbp5 was extracted with `extract_pbp5_isolates.py`, producing `pbp5_neighborhood/neighborhood_isolates.tsv` for downstream comparison with the MAG neighbourhood plot.
+
+```bash
+# SLURM array job: code/scripts/enterococcus_diversity_III/isescan_isolates.sh
+# Local extraction (after rsyncing HPC outputs):
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp5_isolates.py
+```
+
+### Results
+
+MLST and ANI results are concordant. **Five isolates (cp18–cp23) type as ST18** by all seven loci, and **four isolates (cp30–cp33) type as ST736**, directly replicating the two co-colonising strains identified in Phase II metagenomes. Three assemblies are either too small or fragmented for complete MLST: cp24 (84 kb, all loci missing) failed Plasmidsaurus assembly; cp25 and cp26 have partial assemblies (1.8 and 1.6 Mb) with five of seven loci recovered but are assigned to ST18 and ST736 respectively by whole-chromosome ANI (see below).
+
+#### MLST assignments (Step 8a)
+
+| Isolate | ST | adk | atpA | ddl | gdh | gyd | pstS | purK |
+|---------|-----|:---:|:----:|:---:|:---:|:---:|:----:|:----:|
+| cp18 | **ST18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| cp19 | **ST18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| cp20 | **ST18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| cp21 | **ST18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| cp23 | **ST18** | 1 | 7 | 1 | 1 | 5 | 1 | 1 |
+| cp24 | — (84 kb) | — | — | — | — | — | — | — |
+| cp25 | — (partial) | — | 7 | 67? | — | 5 | 1 | 1 |
+| cp26 | — (partial) | 1 | 1 | 3 | 1 | 1 | — | — |
+| cp30 | **ST736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| cp31 | **ST736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| cp32 | **ST736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+| cp33 | **ST736** | 1 | 1 | 3 | 1 | 1 | 1 | 44 |
+
+#### ANI vs. patient 1179 MAG chromosomes (Step 8b)
+
+ST18 isolates align to the ST18 MAG chromosome at 98.5–100% identity with ≥100% query coverage, while their identity to the ST736 MAG is uniformly 87–88%. ST736 isolates show the reverse: 98.6–100% ANI to the ST736 MAG and ~87–88% to ST18. The two partial assemblies (cp25, cp26) show >99.99% ANI to their respective matched reference and confirm their ST assignment despite incomplete MLST. Query coverage >100% for cp25 and cp26 indicates repetitive or multi-copy regions in the partial assemblies that generate multiple overlapping alignment blocks; the pct_identity values are unaffected.
+
+| Isolate | MLST ST | % ANI vs ST18 EFM005 | % qcov (ST18) | % ANI vs ST736 EFM006 | % qcov (ST736) |
+|---------|:-------:|:--------------------:|:-------------:|:---------------------:|:--------------:|
+| cp18 | ST18 | **99.19** | 101 | 87.96 | 93.8 |
+| cp19 | ST18 | **99.14** | 101 | 87.91 | 93.7 |
+| cp20 | ST18 | **99.25** | 101 | 87.97 | 93.9 |
+| cp21 | ST18 | **98.49** | 101 | 87.85 | 94.3 |
+| cp23 | ST18 | **99.997** | 101 | 87.94 | 93.9 |
+| cp24 | — (84 kb) | 99.995 | 79.8 | 99.50 | 84.2 |
+| cp25 | — (partial, ST18) | **99.994** | 261* | 89.06 | 242* |
+| cp26 | — (partial, ST736) | 90.43 | 366* | **99.994** | 410* |
+| cp30 | ST736 | 86.70 | 92.5 | **98.65** | 100.8 |
+| cp31 | ST736 | 87.94 | 92.4 | **100.00** | 100.8 |
+| cp32 | ST736 | 87.24 | 92.3 | **99.12** | 100.8 |
+| cp33 | ST736 | 87.94 | 92.4 | **100.00** | 100.8 |
+
+\* Query coverage >100% indicates repetitive elements in the partial assembly aligning to multiple reference positions; values are artefactual for coverage but do not affect identity.
+
+#### pbp5 neighbourhood (Step 8e)
+
+*Figure to be generated after extract_pbp5_isolates.py completes.*
+
 

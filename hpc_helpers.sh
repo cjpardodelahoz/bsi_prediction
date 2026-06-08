@@ -23,6 +23,11 @@ HPC_HOST="islogin01.mskcc.org"
 HPC_PROJECT="/data1/xavierj/carlos/bsi_prediction"
 LOCAL_PROJECT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
+# Prefer GNU rsync from conda (protocol 31) over macOS openrsync (protocol 29)
+# to avoid protocol mismatch with HPC's rsync.
+RSYNC_CMD="${HOME}/miniconda3/bin/rsync"
+[[ -x "$RSYNC_CMD" ]] || RSYNC_CMD="$(command -v rsync)"
+
 hpc-submit() {
     local script="$1"
     if [[ -z "$script" || ! -f "$script" ]]; then
@@ -57,14 +62,14 @@ hpc-sync-submit() {
 
     # Always sync code/ (excluding qmds/) and misc_files/
     echo "Syncing code/ (excluding qmds/) -> ${HPC_PROJECT}/code/"
-    rsync -avz --delete \
+    "$RSYNC_CMD" -avz --delete \
         --exclude='qmds/' \
         --exclude='.DS_Store' \
         "${LOCAL_PROJECT}/code/" \
         "${HPC_USER}@${HPC_HOST}:${HPC_PROJECT}/code/"
 
     echo "Syncing misc_files/ -> ${HPC_PROJECT}/misc_files/"
-    rsync -avz --delete \
+    "$RSYNC_CMD" -avz --delete \
         --exclude='.DS_Store' \
         --exclude='ncbi_ftp_creds.sh' \
         "${LOCAL_PROJECT}/misc_files/" \
@@ -77,7 +82,7 @@ hpc-sync-submit() {
         if [[ -d "$abs_dir" ]]; then
             local rel_dir="${abs_dir#${LOCAL_PROJECT}/}"
             echo "Syncing ${rel_dir}/ -> ${HPC_PROJECT}/${rel_dir}/"
-            rsync -avz --delete \
+            "$RSYNC_CMD" -avz --delete \
                 --exclude='.DS_Store' \
                 "${abs_dir}/" \
                 "${HPC_USER}@${HPC_HOST}:${HPC_PROJECT}/${rel_dir}/"

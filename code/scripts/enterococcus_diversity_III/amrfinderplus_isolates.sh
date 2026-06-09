@@ -41,18 +41,15 @@ LABELS=( cp18 cp19 cp20 cp21 cp23 cp30 cp31 cp32 cp33 )
 
 for LABEL in "${LABELS[@]}"; do
     FNA="${PROKKA}/${LABEL}/${LABEL}.fna"
-    GFF="${PROKKA}/${LABEL}/${LABEL}.gff"
     [[ -s "${FNA}" ]] || { echo "[ERROR] FNA not found: ${FNA}" >&2; exit 1; }
-    [[ -s "${GFF}" ]] || { echo "[ERROR] GFF not found: ${GFF}" >&2; exit 1; }
 
     OUT="${OUTDIR}/${LABEL}_amrfinder.tsv"
     echo "[INFO] Processing ${LABEL}..."
 
-    # Run with nucleotide + GFF for locus-tag-aware output.
+    # Nucleotide-only mode (--gff is redundant with --nucleotide in v4+).
     # --organism sets species-specific point-mutation thresholds.
     amrfinder \
         --nucleotide "${FNA}" \
-        --gff        "${GFF}" \
         --organism   Enterococcus_faecium \
         --output     "${OUT}" \
         --threads    "${SLURM_CPUS_PER_TASK:-4}" \

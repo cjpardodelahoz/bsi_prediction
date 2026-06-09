@@ -1530,47 +1530,57 @@ ST736 chromosomes are consistently ~150 kb larger than ST18 chromosomes, consist
 **Script:** `code/scripts/enterococcus_diversity_III/blastn_plasmids.sh` (SLURM, job 14428051)
 **Post-processing:** `code/scripts/enterococcus_diversity_III/cluster_plasmids.py` (local)
 
-The largest contig per isolate (determined from Prokka FNA) is the chromosome; all others are treated as plasmid contigs. All 40 non-chromosomal contigs were pooled into a single FASTA (`all_plasmid_contigs.fna`, 2.6 MB) and aligned all-vs-all with BLASTn (word_size 11, task megablast, 8 threads). Contig-level clusters were assembled using Union-Find: two contigs enter the same group if they share an alignment with ≥ 90% identity and coverage of the shorter contig ≥ 70%. Fragments were identified as contigs where a parent (≥ 3× larger) covers ≥ 85% of the child's length.
+The largest contig per isolate (determined from Prokka FNA) is the chromosome; all others are treated as plasmid contigs. All 40 non-chromosomal contigs were pooled into a single FASTA (`all_plasmid_contigs.fna`, 2.6 MB) and aligned all-vs-all with BLASTn (word_size 11, task megablast, 8 threads). Contig-level clusters were assembled using Union-Find: two contigs enter the same group if they share an alignment with ≥ 90% identity and coverage of the shorter contig ≥ 70%.
+
+**Fragment detection (topology-aware):** Assembly fragment status is determined from two sources simultaneously. (1) BLASTn coverage criterion: a contig is a candidate fragment if a single larger contig (≥ 3× the contig's size) covers ≥ 85% of its length. (2) Assembler topology from Plasmidsaurus `prepolished-assembly-info.yaml` files: contigs that assembled as circular (closed molecule, terminal overlap confirmed) are **never** treated as assembly fragments, regardless of BLASTn coverage. This is the correct behaviour because a contig the assembler closed into a complete circle is an autonomous replicon, not a broken piece of another plasmid.
 
 ```{bash, eval=FALSE}
 # On HPC (job 14428051):
 source hpc_helpers.sh
 hpc-submit code/scripts/enterococcus_diversity_III/blastn_plasmids.sh
 
-# Locally:
+# Locally (requires pyyaml):
 rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/plasmid_clustering/ \
     analyses/enterococcus_diversity_III/plasmid_clustering/
-conda run -n biopython python3 code/scripts/enterococcus_diversity_III/cluster_plasmids.py
+python3 code/scripts/enterococcus_diversity_III/cluster_plasmids.py
 ```
 
 **Outputs:**
 
-- `analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_groups.tsv` — 40 contigs × group/is_fragment/fragment_of
+- `analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_groups.tsv` — 40 contigs × group/topology/is_fragment/fragment_of
 - `analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_presence_absence.tsv` — 5 groups × 9 isolates
 
 #### Plasmid grouping results
 
-Five plasmid groups were identified from the 40 non-chromosomal contigs (15 classified as fragments of larger replicons):
+Five plasmid groups were identified from the 40 non-chromosomal contigs. Of the 24 G01 contigs, **8 are genuine assembly fragments** (linear-open-open or part of a fragmented cluster) and **16 are circular autonomous replicons**. The remaining 16 contigs (G02–G05) are all circular.
 
-| Group | Max size (bp) | Non-frag contigs | Present in | Interpretation |
-|-------|:---:|:---:|:---:|:---|
-| G01 | 268,711 | 9 | All 9 | Large backbone / megaplasmid — cross-ST |
-| G02 | 48,218 | 9 | All 9 | Medium plasmid — cross-ST (Tn1546-bearing) |
-| G03 | 6,866 | 2 | cp31, cp32 | Small ST736 accessory element |
-| G04 | 1,956 | 3 | cp19, cp20, cp23 | Small ST18 accessory element |
-| G05 | 2,189 | 2 | cp31, cp32 | Small ST736 accessory element |
+| Group | Max size (bp) | Circular replicons | Asm fragments | Present in | Interpretation |
+|-------|:---:|:---:|:---:|:---:|:---|
+| G01 | 268,711 | 16 | 8 | All 9 | Megaplasmid family — two sub-elements (see below) |
+| G02 | 48,218 | 9 | 0 | All 9 | Tn1546-bearing plasmid — cross-ST |
+| G03 | 6,866 | 2 | 0 | cp31, cp32 | Small ST736 accessory element |
+| G04 | 1,956 | 3 | 0 | cp19, cp20, cp23 | Small ST18 accessory element |
+| G05 | 2,189 | 2 | 0 | cp31, cp32 | Small ST736 accessory element |
 
-**G01 — large cross-ST megaplasmid backbone.** The G01 megaplasmid is present as a single large contig in isolates with complete assembly (cp18 = 254 kb, cp20 = 268 kb, cp30-cp33 = 170 kb), and as multiple fragment contigs in isolates with fragmented assembly (cp19: 152 kb + 62 kb + 8 smaller fragments; cp21: 192 kb + 62 kb; cp23: 155 kb + 62 kb). ST18 and ST736 G01 members share >90% BLASTn identity: the 54 kb ST736 contig is entirely contained within the 268 kb ST18 backbone (fragment_of EFMCP20_2), and the 62 kb ST18 contigs are also fragments of the same backbone. This cross-ST backbone sharing is consistent with inter-lineage plasmid transfer prior to the ST18/ST736 divergence, or with horizontal acquisition of a related pRUM-family megaplasmid.
+**G01 — the megaplasmid family.** All G01 members share > 90% BLASTn identity and ≥ 70% shorter-contig coverage, grouping them into a single cluster. Within G01, two structurally distinct sub-elements co-exist:
+
+*G01-large backbone* (150–269 kb): The primary megaplasmid, present as a single large circular contig in most isolates. Sizes: cp18 = 254 kb, cp20 = 268 kb, cp21 = 193 kb, cp30–cp33 = 170 kb, cp23 = 155 kb (linear-open-open, assembly incomplete). The assembler produced a fragmented cluster for cp19's G01 backbone (152 kb + 7 smaller fragments totalling ~220 kb, 155 unitigs); these fragments are correctly classified as assembly artifacts, not autonomous replicons.
+
+*G01-secondary circular element* (~54–65 kb): A smaller autonomous circular replicon related to the large backbone. **All contigs in this class assembled as topologically closed circles.** Sizes: ST18 = 62.7 kb (cp19/cp21/cp23); ST736 = 54.8 kb (cp30/cp31/cp32/cp33). The ~8 kb size difference between STs reflects insertion/deletion events. This element is **absent from cp18 and cp20** (two of five ST18 isolates) but present in all four ST736 isolates — it may be more stably maintained in ST736.
+
+The secondary circular element likely originated as a deletion derivative of the large backbone, retaining the origin of replication and ~38+ kb of shared sequence but losing the remainder. Alternatively, it could represent an ancestral smaller plasmid that the large backbone was built upon. Both sub-elements share the same rep_cluster_889 replicon type (mob_suite cluster AC731) — the identical replication machinery explains the high sequence similarity and co-clustering.
+
+Previously, the secondary circular elements were misclassified as assembly fragments (because BLASTn coverage alone does not distinguish circular mini-plasmids from linear pieces). Incorporating the Plasmidsaurus assembly topology data corrects this: 15 → 8 genuine assembly fragments, and 7 circular elements are reclassified as autonomous replicons.
 
 ABRicate PlasmidFinder identified **repUS15_1 / repA(DO3)** on the G01 large contig (EFMCP18_2) — a replicon type characteristic of large conjugative *E. faecium* plasmids.
 
 **G02 — Tn1546-bearing medium plasmid.** G02 is the Tn1546/VanA-carrying plasmid in all 9 isolates: ST18 at ~48 kb, ST736 at ~35 kb (cp32: 31 kb due to a deletion, see Phase IX-E). ABRicate PlasmidFinder identifies **rep17_1 (pRUM)** on the ST18 G02 contig — pRUM is the canonical *E. faecium* vancomycin resistance plasmid. A second replicon **rep14a** was also detected on the same contig, consistent with the mosaic replicon architecture typical of evolved VanA plasmids.
 
-**G03/G05 — small ST736 accessory elements (cp31, cp32 only).** These 6–7 kb and ~2 kb elements are present only in the two ST736 isolates with the highest plasmid count. Their function is unknown.
+**G03/G05 — small ST736 accessory elements (cp31, cp32 only).** These 6–7 kb and ~2 kb elements are present only in the two ST736 isolates with the highest plasmid count. Both assembled as circular. Their function is unknown.
 
-**G04 — small ST18 accessory element.** A ~2 kb element in cp19, cp20, cp23 (three of five ST18 isolates). Absent from cp18 and cp21.
+**G04 — small ST18 accessory element.** A ~2 kb circular element in cp19, cp20, cp23 (three of five ST18 isolates). Absent from cp18 and cp21.
 
-![**Plasmid landscape: non-chromosomal contig sizes by isolate and group.** Filled circles = intact replicons; open circles = assembly fragments. Dashed vertical line separates ST18 (left) from ST736 (right). G01 large backbone (blue) spans 150–270 kb across STs; G02 Tn1546 plasmid (orange) spans 31–48 kb; G03/G04/G05 are small accessory elements.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_landscape.png){width=80%}
+![**Plasmid landscape: non-chromosomal contig sizes by isolate and group.** Filled circles = circular autonomous replicons; open circles = linear assembly fragments. Dashed vertical line separates ST18 (left) from ST736 (right). G01 contains two sub-elements: the main megaplasmid backbone (150–270 kb, blue) and a secondary circular mini-plasmid (54–65 kb, also blue). G02 Tn1546 plasmid (orange) spans 31–48 kb; G03/G04/G05 are small accessory elements.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_landscape.png){width=80%}
 
 ![**Plasmid group presence/absence across all 9 isolates.** G01 and G02 are universally present; G03 and G05 are restricted to cp31 and cp32; G04 to three ST18 isolates.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_PA.png){width=70%}
 

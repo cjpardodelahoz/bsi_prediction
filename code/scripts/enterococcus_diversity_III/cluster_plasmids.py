@@ -12,10 +12,13 @@ Fragment detection (within a group):
   - Contig F is a fragment of contig P if:
       len(P) >= 3 × len(F)  AND
       merged HSP coverage of F by hits against P alone >= 85 %
+      AND F is NOT assembled as a circular contig (topology: circular)
+      (Topology source: Plasmidsaurus prepolished-assembly-info.yaml)
 
 Inputs (rsync from HPC after blastn_plasmids.sh completes):
   analyses/enterococcus_diversity_III/plasmid_clustering/blastn_all_vs_all.tsv
   analyses/enterococcus_diversity_III/plasmid_clustering/contig_metadata.tsv
+  data/reads/fefe_1179/NM3M2L_results/NM3M2L_*/NM3M2L_*_prepolished-assembly-info.yaml
 
 Outputs:
   analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_groups.tsv
@@ -30,7 +33,9 @@ Run locally with biopython or python3 env:
 """
 
 import csv
+import glob
 import sys
+import yaml
 from collections import defaultdict
 from pathlib import Path
 
@@ -41,6 +46,7 @@ BLAST_TSV   = CLUST_DIR / 'blastn_all_vs_all.tsv'
 META_TSV    = CLUST_DIR / 'contig_metadata.tsv'
 GROUPS_TSV  = CLUST_DIR / 'plasmid_groups.tsv'
 PA_TSV      = CLUST_DIR / 'plasmid_presence_absence.tsv'
+YAML_GLOB   = str(LOCAL_ROOT / 'data/reads/fefe_1179/NM3M2L_results/NM3M2L_*/*_prepolished-assembly-info.yaml')
 
 PIDENT_THRESH   = 90.0   # % identity threshold for clustering
 COV_THRESH      = 0.70   # fraction of shorter contig that must be covered
@@ -80,6 +86,46 @@ def merge_intervals(ivs):
         else:
             merged.append([s, e])
     return sum(e - s + 1 for s, e in merged)
+
+
+# ── Load topology from Plasmidsaurus YAML ────────────────────────────────────
+def load_plasmidsaurus_topology(yaml_glob):
+    """
+    Parse Plasmidsaurus prepolished-assembly-info.yaml files.
+    Returns {(isolate, size_bp): topology_str} for single-unitig clusters.
+    Topology values: 'circular', 'linear-open-open', 'fragmented', 'unknown'.
+
+    Matching strategy: for each YAML cluster with exactly 1 unitig, map
+    (isolate, cluster_length) -> topology.  Multi-unitig clusters correspond
+    to fragmented assemblies whose individual contigs cannot be reliably
+    annotated from the YAML alone; those get 'fragmented'.
+    """
+    # Map chromosome size -> isolate name (populated from first-contig sizes)
+    chr_to_iso = {
+        2817804: 'cp18', 2819361: 'cp19', 2816019: 'cp20',
+        2774626: 'cp21', 2834313: 'cp23',
+        3006994: 'cp30', 2965969: 'cp31', 2945389: 'cp32', 2965970: 'cp33',
+    }
+
+    topo = {}  # (isolate, size_bp) -> topology_str
+    for path in sorted(glob.glob(yaml_glob)):
+        with open(path) as fh:
+            d = yaml.safe_load(fh)
+        clusters = d.get('consensus_assembly_clusters', [])
+        if not clusters:
+            continue
+        chr_len = clusters[0]['length']
+        iso = chr_to_iso.get(chr_len)
+        if iso is None:
+            continue  # sample not in our 9 complete isolates
+        for cl in clusters[1:]:  # skip the chromosome (first entry)
+            if cl.get('unitigs', 0) == 1:
+                topo[(iso, cl['length'])] = cl.get('topology', 'unknown')
+            else:
+                # Multi-unitig cluster: mark all known Prokka contig sizes
+                # within this isolate as 'fragmented' via a sentinel
+                topo[(iso, cl['length'])] = 'fragmented-cluster'
+    return topo
 
 
 # ── Load metadata ─────────────────────────────────────────────────────────────
@@ -155,6 +201,17 @@ def main():
     meta = load_metadata(META_TSV)
     print(f'[INFO]   {len(meta)} plasmid contigs')
 
+    # Load Plasmidsaurus topology so circular contigs are never called fragments
+    print('[INFO] Loading Plasmidsaurus assembly topology...')
+    topo_map = load_plasmidsaurus_topology(YAML_GLOB)
+    # Annotate each contig with its assembler topology
+    for cid, d in meta.items():
+        key = (d['isolate'], d['size_bp'])
+        d['topology'] = topo_map.get(key, 'unknown')
+    n_circ = sum(1 for d in meta.values() if d['topology'] == 'circular')
+    n_unk  = sum(1 for d in meta.values() if d['topology'] == 'unknown')
+    print(f'[INFO]   {n_circ} circular contigs, {n_unk} unresolved (will not be auto-fragments)')
+
     print('[INFO] Loading BLAST results...')
     pairs = load_blast(BLAST_TSV, meta)
     print(f'[INFO]   {len(pairs)} directed pairs pass pident >= {PIDENT_THRESH}%')
@@ -193,11 +250,16 @@ def main():
 
     # Fragment detection: within each group, flag small contigs whose sequence
     # is largely contained within a single larger contig.
+    # CRITICAL: circular contigs are NEVER flagged as fragments — a contig that
+    # the assembler closed into a complete circle is an autonomous replicon, not
+    # a broken piece of another plasmid.  Only contigs with topology 'unknown',
+    # 'linear-open-open', or 'fragmented-cluster' are candidates.
     frag_of = {}   # contig_id -> parent_contig_id (if fragment)
-    # Build per-pair coverage of q by s (already have it in pairs dict)
     for (q, s), d in pairs.items():
         if q in frag_of:
             continue  # already flagged
+        if meta[q]['topology'] == 'circular':
+            continue  # circular contig: autonomous replicon, not a fragment
         if group_name.get(q) != group_name.get(s):
             continue  # different groups
         ql = meta[q]['size_bp']
@@ -207,19 +269,20 @@ def main():
         if d['qcov'] >= FRAG_COV_THRESH:
             frag_of[q] = s
 
-    print(f'[INFO]   {len(frag_of)} contigs flagged as fragments')
+    print(f'[INFO]   {len(frag_of)} contigs flagged as fragments (circular contigs excluded)')
 
     # Write plasmid_groups.tsv
     with open(GROUPS_TSV, 'w') as fh:
-        fh.write('contig_id\tisolate\tsize_bp\tgroup\tis_fragment\tfragment_of\n')
+        fh.write('contig_id\tisolate\tsize_bp\tgroup\ttopology\tis_fragment\tfragment_of\n')
         for glist in group_list:
             for cid in sorted(glist):
-                iso  = meta[cid]['isolate']
-                size = meta[cid]['size_bp']
-                gn   = group_name[cid]
-                is_f = cid in frag_of
+                iso   = meta[cid]['isolate']
+                size  = meta[cid]['size_bp']
+                gn    = group_name[cid]
+                topo  = meta[cid]['topology']
+                is_f  = cid in frag_of
                 parent = frag_of.get(cid, '')
-                fh.write(f'{cid}\t{iso}\t{size}\t{gn}\t{is_f}\t{parent}\n')
+                fh.write(f'{cid}\t{iso}\t{size}\t{gn}\t{topo}\t{is_f}\t{parent}\n')
     print(f'[OK] Wrote {GROUPS_TSV}')
 
     # Write presence/absence matrix

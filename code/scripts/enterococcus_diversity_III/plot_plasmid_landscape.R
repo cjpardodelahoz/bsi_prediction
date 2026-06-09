@@ -59,18 +59,29 @@ pg <- read.delim(PLASMID_GROUPS, sep = "\t", stringsAsFactors = FALSE)
 pg$isolate   <- factor(pg$isolate, levels = ISOLATE_ORDER)
 pg$ST        <- ST_MAP[pg$isolate]
 pg$group     <- factor(pg$group, levels = names(GROUP_COLORS))
-pg$shape     <- ifelse(pg$is_fragment == "True", "Fragment", "Replicon")
+pg$shape     <- case_when(
+  pg$topology == "circular"          ~ "Circular",
+  pg$topology == "linear-open-open"  ~ "Linear (incomplete)",
+  TRUE                               ~ "Fragment (unknown)"
+)
 
 group_labels <- c(
-  G01 = "G01: large\nbackbone",
+  G01 = "G01: megaplasmid\nfamily (G01-L & G01-S)",
   G02 = "G02: Tn1546\nplasmid",
   G03 = "G03: small\n(ST736)",
   G04 = "G04: small\n(ST18)",
   G05 = "G05: small\n(ST736)"
 )
 
+# Sub-element label for G01-L vs G01-S
+pg$g01_sublabel <- case_when(
+  pg$group == "G01" & pg$size_bp > 100000 ~ "G01-L (backbone)",
+  pg$group == "G01" & pg$size_bp <= 100000 ~ "G01-S (mini)",
+  TRUE ~ as.character(pg$group)
+)
+
 # Representative (non-fragment) contigs for size reference lines
-rep_contigs <- pg %>% filter(is_fragment == "False") %>%
+rep_contigs <- pg %>% filter(topology == "circular" | topology == "linear-open-open") %>%
   group_by(group) %>% slice_max(size_bp, n = 1)
 
 p_landscape <- ggplot(pg, aes(x = isolate, y = size_bp, colour = group,
@@ -87,8 +98,8 @@ p_landscape <- ggplot(pg, aes(x = isolate, y = size_bp, colour = group,
     name   = "Plasmid group"
   ) +
   scale_shape_manual(
-    values = c("Replicon" = 16, "Fragment" = 1),
-    name   = "Contig type"
+    values = c("Circular" = 16, "Linear (incomplete)" = 1, "Fragment (unknown)" = 2),
+    name   = "Contig topology"
   ) +
   geom_vline(xintercept = 5.5, linetype = "dashed", colour = "grey50", linewidth = 0.4) +
   annotate("text", x = 3, y = 4e5, label = "ST18",  size = 3.5, colour = "grey40") +

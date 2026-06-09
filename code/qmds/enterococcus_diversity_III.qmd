@@ -1562,17 +1562,41 @@ Five plasmid groups were identified from the 40 non-chromosomal contigs. Of the 
 | G04 | 1,956 | 3 | 0 | cp19, cp20, cp23 | Small ST18 accessory element |
 | G05 | 2,189 | 2 | 0 | cp31, cp32 | Small ST736 accessory element |
 
-**G01 — the megaplasmid family.** All G01 members share > 90% BLASTn identity and ≥ 70% shorter-contig coverage, grouping them into a single cluster. Within G01, two structurally distinct sub-elements co-exist:
+**G01 — the megaplasmid family.** All G01 members share > 90% BLASTn identity and ≥ 70% shorter-contig coverage, grouping them into a single cluster. Within G01, two distinct autonomous circular plasmids co-exist that share a common backbone — they are better described as two related plasmids of different sizes than as a "primary" and "secondary" element:
 
-*G01-large backbone* (150–269 kb): The primary megaplasmid, present as a single large circular contig in most isolates. Sizes: cp18 = 254 kb, cp20 = 268 kb, cp21 = 193 kb, cp30–cp33 = 170 kb, cp23 = 155 kb (linear-open-open, assembly incomplete). The assembler produced a fragmented cluster for cp19's G01 backbone (152 kb + 7 smaller fragments totalling ~220 kb, 155 unitigs); these fragments are correctly classified as assembly artifacts, not autonomous replicons.
+*G01-L (large, 150–269 kb):* Present in all 9 isolates. Sizes: cp18 = 254 kb, cp20 = 268 kb, cp21 = 193 kb, cp30–cp33 = 170 kb (identical across all ST736). The cp23 backbone assembled as linear-open-open (155 kb, assembly incomplete). The cp19 backbone assembled as a fragmented cluster (~220 kb, 155 unitigs); its 8 linear pieces are genuine assembly artifacts. **Note:** the G01-L group names (G01, G02, etc.) are assigned purely by total group size descending — they carry no biological meaning.
 
-*G01-secondary circular element* (~54–65 kb): A smaller autonomous circular replicon related to the large backbone. **All contigs in this class assembled as topologically closed circles.** Sizes: ST18 = 62.7 kb (cp19/cp21/cp23); ST736 = 54.8 kb (cp30/cp31/cp32/cp33). The ~8 kb size difference between STs reflects insertion/deletion events. This element is **absent from cp18 and cp20** (two of five ST18 isolates) but present in all four ST736 isolates — it may be more stably maintained in ST736.
+*G01-S (small, ~55–65 kb):* **Absent from cp18 and cp20** (two of five ST18 isolates); present in cp19, cp21, cp23 (ST18 at 62.7 kb) and all four ST736 isolates (54.8 kb, identical across ST736). All G01-S contigs assembled as topologically closed circles. The ~8 kb size difference between ST18 and ST736 G01-S versions reflects insertion/deletion events that occurred after the two STs diverged.
 
-The secondary circular element likely originated as a deletion derivative of the large backbone, retaining the origin of replication and ~38+ kb of shared sequence but losing the remainder. Alternatively, it could represent an ancestral smaller plasmid that the large backbone was built upon. Both sub-elements share the same rep_cluster_889 replicon type (mob_suite cluster AC731) — the identical replication machinery explains the high sequence similarity and co-clustering.
+Total G01-family DNA per isolate (backbone + G01-S when present) ranges from 225 to 283 kb:
 
-Previously, the secondary circular elements were misclassified as assembly fragments (because BLASTn coverage alone does not distinguish circular mini-plasmids from linear pieces). Incorporating the Plasmidsaurus assembly topology data corrects this: 15 → 8 genuine assembly fragments, and 7 circular elements are reclassified as autonomous replicons.
+| Isolate | ST | G01-L (bp) | G01-S (bp) | Total G01 (bp) |
+|---------|:---:|:-----------:|:----------:|:--------------:|
+| cp18 | ST18 | 254,398 | absent | 254,398 |
+| cp19 | ST18 | ~219,991* | 62,715 | 282,706 |
+| cp20 | ST18 | 268,711 | absent | 268,711 |
+| cp21 | ST18 | 192,870 | 62,713 | 255,583 |
+| cp23 | ST18 | ~155,369† | 62,714 | ~218,083 |
+| cp30–cp33 | ST736 | 170,133 | 54,822 | 224,955 |
 
-ABRicate PlasmidFinder identified **repUS15_1 / repA(DO3)** on the G01 large contig (EFMCP18_2) — a replicon type characteristic of large conjugative *E. faecium* plasmids.
+*fragmented assembly (YAML: 219,991 bp, 155 unitigs)  
+†linear-open-open assembly, total backbone likely ~220 kb  
+
+Both G01-L and G01-S carry rep_cluster_889 (MOB-suite cluster AC731), confirming shared replication machinery. The two plasmids most likely originated from a common ancestor, with one retaining the full backbone while the other underwent large-scale deletion. The structural comparison below tests this hypothesis.
+
+**Structural variation within G01 (BLASTn alignment to largest reference).** To understand what drives G01-L size variation within ST18 and how G01-S relates to G01-L, all non-fragment G01 contigs were aligned to the largest reference (EFMCP20_2, 268,711 bp) using the all-vs-all BLASTn results (see `code/scripts/enterococcus_diversity_III/plot_g01_comparison.R`):
+
+![**G01 plasmid family structural comparison.** Each row = one G01 contig; coloured bars = BLASTn alignments (≥90% identity) against the 268,711 bp reference (EFMCP20_2, cp20). Opacity reflects % identity. Dashed line separates G01-L (top) from G01-S (bottom). G01-L ST18 dark blue; G01-L ST736 green; G01-S ST18 light blue; G01-S ST736 light green.](../../analyses/enterococcus_diversity_III/figures/fig_g01_comparison.png){width=100%}
+
+Key observations from the alignment:
+
+1. **ST18 G01-L variation is concentrated in one region.** cp18 (254 kb) covers 99.4% of the reference — nearly identical to cp20. The smaller cp21 backbone (193 kb) covers 94.1% of the reference; the ~76 kb reduction relative to the reference maps mostly to the 0–60 kb and 60–100 kb region (left portion), suggesting a deletion or rearrangement in this zone. cp23 and cp19's linear fragments (linear-open-open / fragmented) cover primarily the **right half** (100–268 kb) of the reference — the right half is the most consistently recovered portion in incomplete assemblies.
+
+2. **ST736 G01-L is uniformly ~170 kb (all 4 isolates identical) and covers ~67% of the reference** (180 kb of the 268 kb reference). The ~88 kb not present in ST736 relative to the ST18 reference is distributed across gaps in the left-to-mid region of the reference. This large reduction (from ~268 kb in ST18 to ~170 kb in ST736) occurred in the ST736 ancestor and has been maintained stably.
+
+3. **G01-S maps to the left portion of the reference.** All G01-S contigs (both ST18 ~62 kb and ST736 ~54 kb) align primarily to **positions 0–100 kb of the reference**, spanning ~110 kb of the reference for ST18 G01-S and ~85 kb for ST736 G01-S (multiple HSPs with gaps, consistent with a mosaic deletion derivative). The right portion (100–268 kb) of the reference is largely absent from G01-S. Since the left portion contains the replication and conjugation machinery (rep_cluster_889, MOBP relaxase), G01-S is consistent with a circularized deletion derivative that retained the origin of replication and MOBP while losing the accessory cargo of the backbone.
+
+ABRicate PlasmidFinder identified **repUS15_1 / repA(DO3)** on EFMCP18_2 (G01-L) — a replicon type characteristic of large conjugative *E. faecium* plasmids.
 
 **G02 — Tn1546-bearing medium plasmid.** G02 is the Tn1546/VanA-carrying plasmid in all 9 isolates: ST18 at ~48 kb, ST736 at ~35 kb (cp32: 31 kb due to a deletion, see Phase IX-E). ABRicate PlasmidFinder identifies **rep17_1 (pRUM)** on the ST18 G02 contig — pRUM is the canonical *E. faecium* vancomycin resistance plasmid. A second replicon **rep14a** was also detected on the same contig, consistent with the mosaic replicon architecture typical of evolved VanA plasmids.
 
@@ -1580,7 +1604,7 @@ ABRicate PlasmidFinder identified **repUS15_1 / repA(DO3)** on the G01 large con
 
 **G04 — small ST18 accessory element.** A ~2 kb circular element in cp19, cp20, cp23 (three of five ST18 isolates). Absent from cp18 and cp21.
 
-![**Plasmid landscape: non-chromosomal contig sizes by isolate and group.** Filled circles = circular autonomous replicons; open circles = linear assembly fragments. Dashed vertical line separates ST18 (left) from ST736 (right). G01 contains two sub-elements: the main megaplasmid backbone (150–270 kb, blue) and a secondary circular mini-plasmid (54–65 kb, also blue). G02 Tn1546 plasmid (orange) spans 31–48 kb; G03/G04/G05 are small accessory elements.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_landscape.png){width=80%}
+![**Plasmid landscape: non-chromosomal contig sizes by isolate and group.** Filled circles = circular autonomous replicons; triangles = assembly fragments (cp19 fragmented cluster); open circles = linear-open-open assembly contigs (cp23 backbone). Dashed vertical line separates ST18 (left) from ST736 (right). G01 contains two plasmids of different sizes: G01-L (150–270 kb, dark blue) and G01-S (~55–65 kb, same colour, visible as the lower blue dots). G02 Tn1546 plasmid (orange) spans 31–48 kb; G03/G04/G05 are small accessory elements.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_landscape.png){width=80%}
 
 ![**Plasmid group presence/absence across all 9 isolates.** G01 and G02 are universally present; G03 and G05 are restricted to cp31 and cp32; G04 to three ST18 isolates.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_PA.png){width=70%}
 
@@ -1707,11 +1731,13 @@ Results are summarised per MOB cluster (one row = one replicon cluster per isola
 
 **Key findings:**
 
-1. **G01 megaplasmid is conjugative (MPF_T, MOBP) in all 9 isolates.** The MOBP relaxase type and MPF_T mating-pair formation system indicate that this large plasmid is self-transmissible via type IV secretion — a critical finding for inter-patient and inter-species spread of this backbone. The rep_cluster_889 + rep_cluster_893 replicon pair is characteristic of large multi-drug-resistant *E. faecium* plasmids (e.g., pLG1, pHT-beta).
+1. **G01-L is conjugative (MPF_T, MOBP) in all 9 isolates.** The MOBP relaxase type and MPF_T mating-pair formation system indicate that G01-L is self-transmissible via type IV secretion. The rep_cluster_889 + rep_cluster_893 replicon pair is characteristic of large multi-drug-resistant *E. faecium* plasmids (e.g., pLG1, pHT-beta).
 
-2. **G02 Tn1546 plasmid has different mobility between STs.** The ST18 G02 plasmid carries a **MOBV relaxase** (relaxase class associated with small mobilizable elements) and no MPF system — consistent with a mobilizable plasmid that requires the conjugative G01 machinery for transfer. Strikingly, the ST736 G02 plasmid is classified as **non-mobilizable**: no MOB enzyme is detected, and no MPF system is present. The VanA plasmid in ST736 may have lost its mobilization module as part of the IS-elaborated structural rearrangements seen in Tn1546.
+2. **G01-S has MOBP relaxase but NO MPF system → non-mobilizable on its own.** The G01-S elements in cp19/cp21 (mob_suite cluster AD910/AC731) carry rep_cluster_889 and MOBP relaxase, but lack the MPF_T conjugative machinery. They are classified as non-mobilizable (no transfer on their own) and would require trans-complementation by G01-L's conjugation system for transfer. This is consistent with a deletion derivative that lost the MPF genes along with the rest of the backbone.
 
-3. **G03 (small ST736 element) is mobilizable via MOBP** — despite its small size (~6.9 kb), it could be transmitted when co-inhabiting a cell with a G01-class conjugative plasmid.
+3. **G02 Tn1546 plasmid has different mobility between STs.** The ST18 G02 plasmid carries a **MOBV relaxase** (mobilizable; requires G01-L for transfer). Strikingly, the ST736 G02 plasmid is classified as **non-mobilizable**: no MOB enzyme is detected, and no MPF system is present. The VanA plasmid in ST736 may have lost its mobilization module as part of the IS-elaborated structural rearrangements seen in Tn1546.
+
+4. **G03 (small ST736 element) is mobilizable via MOBP** — despite its small size (~6.9 kb), it could be transmitted when co-inhabiting a cell with a G01-L conjugative plasmid.
 
 ### Step IX-E — Tn1546/VanA operon completeness
 
@@ -1802,10 +1828,14 @@ A composite figure (panels A–E using patchwork) is saved as `fig_composite_IX.
 | Feature | ST18 (cp18–cp23) | ST736 (cp30–cp33) |
 |---------|:---|:---|
 | Chromosome size | 2.77–2.83 Mb | 2.95–3.01 Mb |
-| G01 large plasmid | 152–269 kb (variable assembly) | ~225 kb in 2 contigs (170 + 55 kb) |
+| G01-L (large plasmid) | 155–269 kb (variable by isolate) | 170 kb (identical across all 4) |
+| G01-S (small plasmid) | 62.7 kb (cp19/cp21/cp23); absent cp18/cp20 | 54.8 kb (all 4; identical) |
+| G01-L + G01-S total | 218–283 kb | 225 kb (all 4) |
+| G01-L structural difference | ~80 kb variable region (left/mid backbone) | ~88 kb deleted vs ST18 reference |
 | G02 Tn1546 plasmid | 48 kb (stable) | 31–35 kb (cp32 deleted) |
+| G01-L mobility | **Conjugative** (MOBP, MPF_T) | **Conjugative** (MOBP, MPF_T) |
+| G01-S mobility | **Non-mobilizable** (MOBP only, no MPF) | **Non-mobilizable** |
 | G02 mobility | **Mobilizable** (MOBV relaxase) | **Non-mobilizable** |
-| G01 mobility | **Conjugative** (MOBP, MPF_T) | **Conjugative** (MOBP, MPF_T) |
 | Chromosomal proviruses | 3 (93 kb total) | 4 (153 kb total) |
 | Tn1546 structure | Compact, 6.6 kb, no IS | IS-elaborated, 12.6 kb (ISL3 + IS6 × 2) |
 | vanZ | Present in all | Absent from cp32 only |

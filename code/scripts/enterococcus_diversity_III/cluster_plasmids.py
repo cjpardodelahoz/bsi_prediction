@@ -286,24 +286,60 @@ def main():
     print(f'[OK] Wrote {GROUPS_TSV}')
 
     # Write presence/absence matrix
-    # Values: present | fragment | absent
+    # G01 is split into G01-L (backbone, > 100 kb) and G01-S (mini-plasmid, <= 100 kb circular)
+    # Other groups are written as single rows.
+    # Values: present | absent   (fragments count toward the group they belong to)
+    G01_LARGE_THRESHOLD = 100_000   # bp — splits G01-L from G01-S
+
+    def pa_row(contig_list, row_label, g_size, eligible_fn):
+        """Build one PA row. eligible_fn(cid) -> bool selects which contigs count."""
+        row = [row_label, str(g_size), str(len(contig_list))]
+        for iso in ISOLATES:
+            iso_eligible = [c for c in contig_list
+                            if meta[c]['isolate'] == iso and eligible_fn(c)]
+            if not iso_eligible:
+                row.append('absent')
+            else:
+                # present if any eligible contig is NOT a fragment (or IS circular)
+                if any(c not in frag_of or meta[c]['topology'] == 'circular'
+                       for c in iso_eligible):
+                    row.append('present')
+                else:
+                    row.append('fragment')
+        return row
+
     with open(PA_TSV, 'w') as fh:
         header = ['group', 'group_size_bp', 'n_contigs'] + ISOLATES
         fh.write('\t'.join(header) + '\n')
         for glist in group_list:
-            gn        = group_name[glist[0]]
-            g_size    = sum(meta[c]['size_bp'] for c in glist)
-            n_contigs = len(glist)
-            row = [gn, str(g_size), str(n_contigs)]
-            for iso in ISOLATES:
-                iso_contigs = [c for c in glist if meta[c]['isolate'] == iso]
-                if not iso_contigs:
-                    row.append('absent')
-                elif any(c not in frag_of for c in iso_contigs):
-                    row.append('present')
-                else:
-                    row.append('fragment')
-            fh.write('\t'.join(row) + '\n')
+            gn     = group_name[glist[0]]
+            g_size = sum(meta[c]['size_bp'] for c in glist)
+            if gn == 'G01':
+                # Split into G01-L and G01-S
+                l_contigs = [c for c in glist if meta[c]['size_bp'] > G01_LARGE_THRESHOLD]
+                s_contigs = [c for c in glist
+                             if meta[c]['size_bp'] <= G01_LARGE_THRESHOLD
+                             and meta[c]['topology'] == 'circular']
+                fh.write('\t'.join(pa_row(glist, 'G01-L',
+                                          sum(meta[c]['size_bp'] for c in l_contigs),
+                                          lambda c: meta[c]['size_bp'] > G01_LARGE_THRESHOLD)) + '\n')
+                fh.write('\t'.join(pa_row(glist, 'G01-S',
+                                          sum(meta[c]['size_bp'] for c in s_contigs),
+                                          lambda c: (meta[c]['size_bp'] <= G01_LARGE_THRESHOLD
+                                                     and meta[c]['topology'] == 'circular'))) + '\n')
+            else:
+                n_contigs = len(glist)
+                row = [gn, str(g_size), str(n_contigs)]
+                for iso in ISOLATES:
+                    iso_contigs = [c for c in glist if meta[c]['isolate'] == iso]
+                    if not iso_contigs:
+                        row.append('absent')
+                    elif any(c not in frag_of or meta[c]['topology'] == 'circular'
+                             for c in iso_contigs):
+                        row.append('present')
+                    else:
+                        row.append('fragment')
+                fh.write('\t'.join(row) + '\n')
     print(f'[OK] Wrote {PA_TSV}')
 
     # Summary to stdout

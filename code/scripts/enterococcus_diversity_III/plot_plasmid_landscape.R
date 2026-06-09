@@ -385,22 +385,25 @@ pa_long$isolate <- factor(pa_long$isolate, levels = ISOLATE_ORDER)
 pa_long$ST      <- ST_MAP[pa_long$isolate]
 
 group_desc <- c(
-  G01 = "G01\nLarge backbone\n(168–269 kb)",
-  G02 = "G02\nTn1546 plasmid\n(35–48 kb)",
-  G03 = "G03\nSmall ST736\n(7 kb)",
-  G04 = "G04\nSmall ST18\n(2 kb)",
-  G05 = "G05\nSmall ST736\n(2 kb)"
+  "G01-L" = "G01-L\nMegaplasmid backbone\n(155–269 kb)",
+  "G01-S" = "G01-S\nMini-plasmid\n(55–65 kb)",
+  "G02"   = "G02\nTn1546 plasmid\n(31–48 kb)",
+  "G03"   = "G03\nSmall ST736\n(7 kb)",
+  "G04"   = "G04\nSmall ST18\n(2 kb)",
+  "G05"   = "G05\nSmall ST736\n(2 kb)"
 )
 pa_long$group_label <- group_desc[pa_long$group]
-pa_long$group_label <- factor(pa_long$group_label, levels = group_desc)
+pa_long$group_label <- factor(pa_long$group_label, levels = rev(group_desc))
 
 p_pa <- ggplot(pa_long, aes(x = isolate, y = group_label, fill = status)) +
   geom_tile(colour = "white", linewidth = 0.5) +
   scale_fill_manual(
-    values = c("present" = "#4e79a7", "absent" = "grey90"),
+    values = c("present" = "#4e79a7", "fragment" = "#a8c4e0", "absent" = "grey90"),
     name = ""
   ) +
   geom_vline(xintercept = 5.5, linetype = "dashed", colour = "grey50", linewidth = 0.4) +
+  # Separator between G01-L/G01-S and the rest
+  geom_hline(yintercept = 4.5, linetype = "solid", colour = "grey60", linewidth = 0.3) +
   labs(
     x = "Isolate", y = NULL,
     title = "Plasmid group presence/absence"
@@ -411,8 +414,8 @@ p_pa <- ggplot(pa_long, aes(x = isolate, y = group_label, fill = status)) +
     axis.text.y = element_text(size = 9.5)
   )
 
-ggsave(file.path(OUT, "fig_plasmid_PA.pdf"), p_pa, width = 8, height = 4)
-ggsave(file.path(OUT, "fig_plasmid_PA.png"), p_pa, width = 8, height = 4, dpi = 200)
+ggsave(file.path(OUT, "fig_plasmid_PA.pdf"), p_pa, width = 8, height = 4.5)
+ggsave(file.path(OUT, "fig_plasmid_PA.png"), p_pa, width = 8, height = 4.5, dpi = 200)
 message("[OK] Figure 5: Plasmid PA heatmap")
 
 # ── Composite figure ──────────────────────────────────────────────────────────

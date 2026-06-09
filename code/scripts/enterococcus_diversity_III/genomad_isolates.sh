@@ -38,7 +38,7 @@ conda activate genomad
 PROJ=/data1/xavierj/carlos/bsi_prediction
 PROKKA="${PROJ}/analyses/enterococcus_diversity_III/prokka_isolates"
 OUTBASE="${PROJ}/analyses/enterococcus_diversity_III/genomad"
-DB_DIR="/data1/xavierj/carlos/dbs/genomad_db"
+DB_DIR="/data1/xavierj/carlos/dbs/genomad_db/genomad_db"
 mkdir -p "${OUTBASE}"
 
 [[ -d "${DB_DIR}" ]] || { echo "[ERROR] geNomad DB not found: ${DB_DIR}" >&2

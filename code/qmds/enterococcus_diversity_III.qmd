@@ -1501,4 +1501,310 @@ No ISEScan IS elements overlapped with any of the 11 CDS features in the ±5 win
 
 ![**pbp5 locus neighbourhood (±5 CDS) across 9 patient 1179 Plasmidsaurus isolate genomes.** Top panel: 5 ST18 isolates (cp18–cp23). Bottom panel: 4 ST736 isolates (cp30–cp33). Arrows are normalized so pbp5 points right. Gene functions: ftsW3 (blue), psr (orange), pbp5 (coral), other named CDS (teal), hypothetical protein (grey). The conserved ftsW3 → psr → pbp5 cluster organisation is identical across all 9 isolates and between the two co-colonising strains.](../../document/plots/pbp5_isolates_plot.png)
 
+---
+
+## Phase IX — Intra-ST genomic variation in clinical isolates
+
+Phase VIII validated the metagenomic strain assignments by confirming that cultured isolates from patient 1179 stool carry the expected ST18 and ST736 genotypes. Phase IX extends the analysis to characterise **intra-lineage genomic variation** among the 9 complete isolate assemblies (5 ST18: cp18–cp23; 4 ST736: cp30–cp33), focusing on: plasmid complement, AMR gene content, mobile element structure (Tn1546/VanA transposon), and pan-genome gene content.
+
+### Complete isolates used in Phase IX
+
+Partial assemblies (cp24/cp25/cp26) are excluded from all Phase IX analyses. The 9 complete isolates are:
+
+| Isolate | ST | Chromosome (bp) | # plasmid contigs |
+|---------|-----|:---:|:---:|
+| cp18 | ST18 | 2,817,804 | 2 |
+| cp19 | ST18 | 2,819,361 | 11 |
+| cp20 | ST18 | 2,816,019 | 3 |
+| cp21 | ST18 | 2,774,626 | 3 |
+| cp23 | ST18 | 2,834,313 | 5 |
+| cp30 | ST736 | 3,006,994 | 3 |
+| cp31 | ST736 | 2,965,969 | 5 |
+| cp32 | ST736 | 2,945,389 | 5 |
+| cp33 | ST736 | 2,965,970 | 3 |
+
+ST736 chromosomes are consistently ~150 kb larger than ST18 chromosomes, consistent with their larger total genome size noted in Phase VIII. The higher plasmid contig count for cp19 reflects assembly fragmentation of its large plasmid backbone (see below).
+
+### Step IX-A — Plasmid clustering
+
+**Script:** `code/scripts/enterococcus_diversity_III/blastn_plasmids.sh` (SLURM, job 14428051)
+**Post-processing:** `code/scripts/enterococcus_diversity_III/cluster_plasmids.py` (local)
+
+The largest contig per isolate (determined from Prokka FNA) is the chromosome; all others are treated as plasmid contigs. All 40 non-chromosomal contigs were pooled into a single FASTA (`all_plasmid_contigs.fna`, 2.6 MB) and aligned all-vs-all with BLASTn (word_size 11, task megablast, 8 threads). Contig-level clusters were assembled using Union-Find: two contigs enter the same group if they share an alignment with ≥ 90% identity and coverage of the shorter contig ≥ 70%. Fragments were identified as contigs where a parent (≥ 3× larger) covers ≥ 85% of the child's length.
+
+```{bash, eval=FALSE}
+# On HPC (job 14428051):
+source hpc_helpers.sh
+hpc-submit code/scripts/enterococcus_diversity_III/blastn_plasmids.sh
+
+# Locally:
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/plasmid_clustering/ \
+    analyses/enterococcus_diversity_III/plasmid_clustering/
+conda run -n biopython python3 code/scripts/enterococcus_diversity_III/cluster_plasmids.py
+```
+
+**Outputs:**
+
+- `analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_groups.tsv` — 40 contigs × group/is_fragment/fragment_of
+- `analyses/enterococcus_diversity_III/plasmid_clustering/plasmid_presence_absence.tsv` — 5 groups × 9 isolates
+
+#### Plasmid grouping results
+
+Five plasmid groups were identified from the 40 non-chromosomal contigs (15 classified as fragments of larger replicons):
+
+| Group | Max size (bp) | Non-frag contigs | Present in | Interpretation |
+|-------|:---:|:---:|:---:|:---|
+| G01 | 268,711 | 9 | All 9 | Large backbone / megaplasmid — cross-ST |
+| G02 | 48,218 | 9 | All 9 | Medium plasmid — cross-ST (Tn1546-bearing) |
+| G03 | 6,866 | 2 | cp31, cp32 | Small ST736 accessory element |
+| G04 | 1,956 | 3 | cp19, cp20, cp23 | Small ST18 accessory element |
+| G05 | 2,189 | 2 | cp31, cp32 | Small ST736 accessory element |
+
+**G01 — large cross-ST megaplasmid backbone.** The G01 megaplasmid is present as a single large contig in isolates with complete assembly (cp18 = 254 kb, cp20 = 268 kb, cp30-cp33 = 170 kb), and as multiple fragment contigs in isolates with fragmented assembly (cp19: 152 kb + 62 kb + 8 smaller fragments; cp21: 192 kb + 62 kb; cp23: 155 kb + 62 kb). ST18 and ST736 G01 members share >90% BLASTn identity: the 54 kb ST736 contig is entirely contained within the 268 kb ST18 backbone (fragment_of EFMCP20_2), and the 62 kb ST18 contigs are also fragments of the same backbone. This cross-ST backbone sharing is consistent with inter-lineage plasmid transfer prior to the ST18/ST736 divergence, or with horizontal acquisition of a related pRUM-family megaplasmid.
+
+ABRicate PlasmidFinder identified **repUS15_1 / repA(DO3)** on the G01 large contig (EFMCP18_2) — a replicon type characteristic of large conjugative *E. faecium* plasmids.
+
+**G02 — Tn1546-bearing medium plasmid.** G02 is the Tn1546/VanA-carrying plasmid in all 9 isolates: ST18 at ~48 kb, ST736 at ~35 kb (cp32: 31 kb due to a deletion, see Phase IX-E). ABRicate PlasmidFinder identifies **rep17_1 (pRUM)** on the ST18 G02 contig — pRUM is the canonical *E. faecium* vancomycin resistance plasmid. A second replicon **rep14a** was also detected on the same contig, consistent with the mosaic replicon architecture typical of evolved VanA plasmids.
+
+**G03/G05 — small ST736 accessory elements (cp31, cp32 only).** These 6–7 kb and ~2 kb elements are present only in the two ST736 isolates with the highest plasmid count. Their function is unknown.
+
+**G04 — small ST18 accessory element.** A ~2 kb element in cp19, cp20, cp23 (three of five ST18 isolates). Absent from cp18 and cp21.
+
+![**Plasmid landscape: non-chromosomal contig sizes by isolate and group.** Filled circles = intact replicons; open circles = assembly fragments. Dashed vertical line separates ST18 (left) from ST736 (right). G01 large backbone (blue) spans 150–270 kb across STs; G02 Tn1546 plasmid (orange) spans 31–48 kb; G03/G04/G05 are small accessory elements.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_landscape.png){width=80%}
+
+![**Plasmid group presence/absence across all 9 isolates.** G01 and G02 are universally present; G03 and G05 are restricted to cp31 and cp32; G04 to three ST18 isolates.](../../analyses/enterococcus_diversity_III/figures/fig_plasmid_PA.png){width=70%}
+
+### Step IX-B — AMR gene screening
+
+**Scripts:** `code/scripts/enterococcus_diversity_III/abricate_isolates.sh` (SLURM, job 14437907) and `code/scripts/enterococcus_diversity_III/amrfinderplus_isolates.sh` (SLURM, job 14438391)
+
+All 9 complete assemblies (full FNA, all contigs) were screened against the CARD database (ABRicate v1.0.1, `--minid 80 --mincov 70`) and the NCBI AMR reference (AMRFinderPlus v4.2.7, `--organism Enterococcus_faecium`).
+
+ABRicate total CARD hits: 151 across all 9 isolates. AMRFinderPlus: 217 hits total (including point mutations).
+
+```{bash, eval=FALSE}
+# SLURM jobs (run from local project root):
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/abricate_isolates.sh
+
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/amrfinderplus_isolates.sh
+
+# Rsync results:
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/abricate/ \
+    analyses/enterococcus_diversity_III/abricate/
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/amrfinderplus/ \
+    analyses/enterococcus_diversity_III/amrfinderplus/
+```
+
+#### AMR results summary
+
+**Core AMR genes shared by all 9 isolates:**
+
+| Gene | Class | Notes |
+|------|-------|-------|
+| VanA cluster (vanA, vanH, vanR, vanS, vanX, vanY) | Glycopeptide | 100% identity in all; vanZ absent from cp32 (see §IX-E) |
+| ErmB (99%) | Macrolide/MLSB | All isolates |
+| msrC (94%) | Macrolide | All isolates |
+| efmA | Fluoroquinolone/macrolide | All isolates (chromosomal MFS efflux pump) |
+| tet(M) | Tetracycline | All isolates (~96–97% identity) |
+| AAC(6')-Ii | Aminoglycoside | All isolates |
+| aad(6) | Aminoglycoside | All isolates |
+| APH(3')-IIIa | Aminoglycoside | All isolates |
+| SAT-4 | Nucleoside | All isolates |
+
+**ST-specific gene differences (ABRicate CARD):**
+
+| Gene | ST18 | ST736 | Notes |
+|------|:----:|:-----:|-------|
+| AAC(6')-Ie–APH(2'')-Ia bifunctional | ✓ | ✗ | ST18-specific aminoglycoside resistance |
+| tet(L) | ✗ | ✓ | ST736-specific tetracycline resistance |
+| dfrF | ✓ | cp30/31/33 only | Absent from cp32 |
+
+**Point mutations detected by AMRFinderPlus (constitutive in all isolates):**
+
+| Mutation | Class | ST18 allele | ST736 allele |
+|----------|-------|:-----------:|:------------:|
+| gyrA position 83 | Quinolone | **S83Y** | **S83R** |
+| pbp5 A499T | Beta-lactam | Present | Present |
+| pbp5 E629V | Beta-lactam | Present | Present |
+| pbp5 M485A | Beta-lactam | Present | Present |
+| pbp5 N496K | Beta-lactam | Present | Present |
+| pbp5 S466SS | Beta-lactam | Present | Present |
+
+The ST-specific gyrA mutations are particularly notable: both S83Y (ST18) and S83R (ST736) affect the canonical quinolone-resistance determining region (QRDR) position 83, but they are distinct amino acid substitutions. This suggests independent acquisition of fluoroquinolone resistance in these two lineages — or divergence from a common ancestor with a different substitution profile. The pbp5 mutations are identical across all 9 isolates, consistent with these being constitutive in both STs (as previously noted in Phase III for the MAG chromosomes).
+
+![**AMR gene content across all 9 isolates (ABRicate CARD database).** Glycopeptide VanA cluster genes (red), aminoglycoside genes (orange), macrolide/MLSB genes (green), tetracycline genes (blue). Absence marked as grey. Note: tet(L) is ST736-specific; AAC(6')-Ie-APH bifunctional is ST18-specific; vanZ absent only from cp32; dfrF absent from cp32.](../../analyses/enterococcus_diversity_III/figures/fig_amr_heatmap.png){width=85%}
+
+### Step IX-C — Pan-genome analysis (Panaroo)
+
+**Scripts:** `code/scripts/enterococcus_diversity_III/panaroo_isolates.sh` (SLURM, job 14437903, ST18) and `code/scripts/enterococcus_diversity_III/panaroo_ST736_only.sh` (SLURM, job 14438406, ST736)
+
+Pan-genome gene presence/absence matrices were computed separately for each ST using Panaroo v1.5.2 (`--clean-mode moderate --remove-invalid-genes`, 16 threads). Input: Prokka GFF3 files with embedded FASTA sequences.
+
+```{bash, eval=FALSE}
+# ST18 (5 isolates):
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/panaroo_isolates.sh
+
+# ST736 (4 isolates, --clean-mode moderate):
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/panaroo_ST736_only.sh
+
+# Rsync summary files:
+rsync -avz --exclude='*.fna' --exclude='*.fa' --exclude='*.fasta' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/panaroo_ST18/ \
+    analyses/enterococcus_diversity_III/panaroo_ST18/
+rsync -avz --exclude='*.fna' --exclude='*.fa' --exclude='*.fasta' \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/enterococcus_diversity_III/panaroo_ST736/ \
+    analyses/enterococcus_diversity_III/panaroo_ST736/
+```
+
+#### Pan-genome summary
+
+| ST | Core (≥99%) | Soft core (95–99%) | Shell (15–95%) | Cloud (<15%) | Total |
+|----|:-----------:|:------------------:|:--------------:|:------------:|:-----:|
+| ST18 (n = 5) | 2876 | 0 | 154 | 0 | **3030** |
+| ST736 (n = 4) | 3085 | 0 | 92 | 0 | **3177** |
+
+ST736 has a larger core genome (3085 vs. 2876 genes) and larger total gene count (3177 vs. 3030), consistent with the ~150 kb larger ST736 chromosome. The shell gene fraction is proportionally smaller in ST736 (2.9% vs. 5.1%), suggesting ST736 is slightly more clonal at the gene-content level across these 4 isolates relative to the 5 ST18 isolates. Shell genes in ST18 (n = 154) include several plasmid-encoded AMR genes (e.g., abricate CARD hits present in only a subset of ST18 isolates, particularly G04-associated genes).
+
+![**Pan-genome composition (Panaroo): core and shell gene counts for ST18 and ST736.** Core genes (≥99% strains): 2876 for ST18, 3085 for ST736. Shell genes (15–95%): 154 and 92 respectively. No cloud genes (present in <15% of strains within each ST) were identified.](../../analyses/enterococcus_diversity_III/figures/fig_panaroo_summary.png){width=55%}
+
+### Step IX-D — MOB-suite replicon typing
+
+**Script:** `code/scripts/enterococcus_diversity_III/mobsuite_isolates.sh` (SLURM, job 14438546)
+
+MOB-suite v3.1.9 (`mob_recon`) was run on all 9 complete assemblies to predict plasmid mobility, replicon typing, and relaxase/mating-pair formation (MPF) classification. Database: `/data1/xavierj/carlos/dbs/mob_suite_db/` (downloaded 9 June 2026, Zenodo v1).
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/mobsuite_isolates.sh
+# Results: analyses/enterococcus_diversity_III/mob_recon/all_mobtyper_results.tsv
+```
+
+#### MOB-suite results
+
+Results are summarised per MOB cluster (one row = one replicon cluster per isolate), distinguishing the G01 large backbone (cluster AC731), the G02 Tn1546 plasmid (cluster AB173), and the smaller accessory elements.
+
+| Cluster | Isolates | Total size | Replicon type | Relaxase | MPF type | Predicted mobility |
+|---------|:--------:|:----------:|:-------------:|:--------:|:--------:|:------------------:|
+| AC731 (G01) | All 9 | 193–269 kb | rep_cluster_889, rep_cluster_893 | MOBP | MPF_T | **Conjugative** |
+| AB173 (G02) — ST18 | cp18–cp23 | 48,218 bp | rep_cluster_2146, rep_cluster_889 | MOBV | — | **Mobilizable** |
+| AB173 (G02) — ST736 | cp30–cp33 | 31–35 kb | rep_cluster_889 | — | — | **Non-mobilizable** |
+| AA891 (G03) | cp31, cp32 | 6,866 bp | rep_cluster_1249 | MOBP | — | Mobilizable |
+| AE672 (G04) | cp20, cp23 | ~2 kb | rep_cluster_2146 | — | — | Non-mobilizable |
+
+**Key findings:**
+
+1. **G01 megaplasmid is conjugative (MPF_T, MOBP) in all 9 isolates.** The MOBP relaxase type and MPF_T mating-pair formation system indicate that this large plasmid is self-transmissible via type IV secretion — a critical finding for inter-patient and inter-species spread of this backbone. The rep_cluster_889 + rep_cluster_893 replicon pair is characteristic of large multi-drug-resistant *E. faecium* plasmids (e.g., pLG1, pHT-beta).
+
+2. **G02 Tn1546 plasmid has different mobility between STs.** The ST18 G02 plasmid carries a **MOBV relaxase** (relaxase class associated with small mobilizable elements) and no MPF system — consistent with a mobilizable plasmid that requires the conjugative G01 machinery for transfer. Strikingly, the ST736 G02 plasmid is classified as **non-mobilizable**: no MOB enzyme is detected, and no MPF system is present. The VanA plasmid in ST736 may have lost its mobilization module as part of the IS-elaborated structural rearrangements seen in Tn1546.
+
+3. **G03 (small ST736 element) is mobilizable via MOBP** — despite its small size (~6.9 kb), it could be transmitted when co-inhabiting a cell with a G01-class conjugative plasmid.
+
+### Step IX-E — Tn1546/VanA operon completeness
+
+**Script:** `code/scripts/enterococcus_diversity_III/check_tn1546.py` (local)
+
+The Tn1546/VanA operon structure was assessed for all 9 isolates by parsing Prokka GFF3 annotations. Because Prokka assigns alternate gene names to several van genes (`ddlA_2` for vanA, `ldhA_2` for vanH, `sasA` for vanS), product-name-based matching was used rather than gene-name lookup. vanR was detected positionally (response regulator within 3 kb upstream of vanS, same strand). IS elements within the operon span were retrieved from ISEScan annotations.
+
+The selection of the contig hosting the van operon exploits a two-key scoring function: **maximize unique van gene count** (discriminates against chromosomal copies of metabolic genes with similar EC numbers), then **minimize operon span** (the ~6.6 kb plasmid cluster is selected over a ~2+ Mb chromosomal region when unique-gene counts tie). This correctly identifies the G02 plasmid contig as the primary van locus in all isolates.
+
+```{bash, eval=FALSE}
+conda run -n biopython python3 code/scripts/enterococcus_diversity_III/check_tn1546.py
+# Output: analyses/enterococcus_diversity_III/tn1546/tn1546_summary.tsv
+```
+
+#### Tn1546 results
+
+| Isolate | Contig | Van genes | Missing | Span (bp) | IS in span | Notes |
+|---------|--------|:---------:|:-------:|:---------:|:----------:|-------|
+| cp18 | EFMCP18_3 | 7/7 | — | 6,626 | None | Intact ST18 operon |
+| cp19 | EFMCP19_4 | 7/7 | — | 6,626 | None | Intact ST18 operon |
+| cp20 | EFMCP20_3 | 7/7 | — | 6,626 | None | Intact ST18 operon |
+| cp21 | EFMCP21_4 | 7/7 | — | 6,626 | None | Intact ST18 operon |
+| cp23 | EFMCP23_4 | 7/7 | — | 6,626 | None | Intact ST18 operon |
+| cp30 | EFMCP30_4 | 7/7 | — | 12,585 | ISL3 + IS6 + IS6 | IS-elaborated; all genes present |
+| cp31 | EFMCP31_4 | 7/7 | — | 12,585 | ISL3 + IS6 + IS6 | IS-elaborated; all genes present |
+| cp32 | EFMCP32_4 | 6/7 | vanZ | 8,237 | ISL3 + IS6 | **vanZ deleted** |
+| cp33 | EFMCP33_4 | 7/7 | — | 12,585 | ISL3 + IS6 + IS6 | IS-elaborated; all genes present |
+
+**ST18 (all five isolates):** The van operon is compact (6,626 bp) and architecturally identical across all 5 isolates: vanR–vanS–vanH–vanA–vanX–vanY–vanZ in forward strand orientation with no IS insertions. ABRicate confirms 100% identity at all seven loci. This canonical Tn1546 structure is consistent with the pRUM/rep17_1 replicon context.
+
+**ST736 cp30/cp31/cp33:** The operon is elaborated by three IS insertions: ISL3 (1,293 bp) between vanS and vanH, IS1216 (IS6 family, 809 bp) between vanX and vanY, and IS1216 (809 bp) between vanY and vanZ. The total operon span expands to 12,585 bp. A resolvase (TnpR) is also encoded within the span — consistent with the Tn1546-IS structure described in hospital-adapted *E. faecium*. All seven van genes are intact. A related IS1216-rich ST736 plasmid (the IS6/IS1216 locus at 135 kb in EFM006_1) was identified in Phase VII as bearing ~16 copies of IS1216; the plasmid-borne van locus IS insertions are consistent with IS1216 activity in this lineage.
+
+**ST736 cp32:** The G02 plasmid is 31,149 bp (versus 35,338 bp in cp30/31/33), a ~4 kb reduction. Precisely **vanZ** and the downstream IS6 (between vanY and vanZ) are absent from cp32, indicating a deletion event removed the vanZ–IS6 segment. vanZ encodes a teicoplanin-specific resistance protein that does not contribute to vancomycin resistance; vancomycin resistance is therefore intact in cp32.
+
+![**Tn1546/VanA operon structure: ST18 (top, cp18 representative) vs. ST736 (bottom, cp30 representative).** Arrows are normalised to operon start; colours: vanR/vanS (blue), vanH (orange), vanA (red), vanX (teal), vanY (green), vanZ (purple), IS elements (grey). ST18: compact 6.6 kb with no IS insertions. ST736: 12.6 kb with three IS insertions (ISL3 between vanS/vanH; two IS1216/IS6 between vanX/vanY and vanY/vanZ). The resolvase (TnpR, light grey) is associated with the Tn1546 backbone.](../../analyses/enterococcus_diversity_III/figures/fig_tn1546_gggenes.png){width=90%}
+
+### Step IX-F — geNomad prophage and plasmid characterisation
+
+**Script:** `code/scripts/enterococcus_diversity_III/genomad_isolates.sh` (SLURM array, job 14438652, 9 tasks)
+
+geNomad v1.12.0 (`genomad end-to-end --cleanup --splits 8 --threads 8`) was run on all 9 complete Prokka FNA files to identify prophage elements and classify plasmid contigs. Database: `/data1/xavierj/carlos/dbs/genomad_db/genomad_db/` (v1.9, downloaded 9 June 2026).
+
+```{bash, eval=FALSE}
+# DB is nested: genomad_db/genomad_db/ — path corrected from initial run
+ssh pardodc@islogin01.mskcc.org "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction" \
+    < code/scripts/enterococcus_diversity_III/genomad_isolates.sh
+# Results: analyses/enterococcus_diversity_III/genomad/{isolate}/{isolate}_summary/
+```
+
+#### geNomad results
+
+**Plasmid classification:** geNomad independently confirms that all non-chromosomal contigs are plasmids (plasmid score ≥ 0.99). No plasmid contig was misclassified as a phage or ambiguous element. The 54.8 kb contigs present in all four ST736 isolates (EFMCP30_3, EFMCP31_3, EFMCP32_3, EFMCP33_3) were classified as plasmids — these are fragments of the G01 megaplasmid (together with the 170.1 kb backbone, they form a ~225 kb total G01 plasmid in ST736).
+
+**Prophage elements (proviruses):** Caudoviricetes proviruses were identified in all 9 chromosomes with consistent presence within each ST:
+
+| ST | N proviruses | Sizes (kb) | Total integrated phage DNA |
+|----|:---:|:---|:---:|
+| ST18 (cp18–cp23) | **3** per chromosome | ~38.8 kb, ~39.4 kb, ~14.6 kb | **~92.8 kb** |
+| ST736 (cp30–cp33) | **4** per chromosome | ~38.6 kb, ~42 kb, ~37 kb, ~35.3 kb | **~152.9 kb** |
+
+ST736 carries **4 proviruses totalling ~153 kb**, compared to 3 proviruses totalling ~93 kb in ST18 — a 60 kb excess of chromosomally integrated phage DNA. This additional prophage burden in ST736 is consistent with the ~150 kb larger chromosome size of ST736 relative to ST18 (Phase VIII): a substantial fraction of the chromosome size difference between STs may be attributable to accumulated prophage insertions. All proviruses are classified as Caudoviricetes (tailed phage); taxonomy was not resolved to family level, but they are double-stranded DNA phage consistent with *Efquatrovirus* and related temperate phages previously described in *E. faecium*.
+
+The three ST18 proviruses are positionally consistent across all 5 isolates (same chromosomal coordinates within ±2 kb), and the four ST736 proviruses are likewise conserved across all 4 ST736 isolates — confirming that all proviruses are ancestral within each ST and were not recently acquired.
+
+### Step IX-G — Visualisation
+
+**Script:** `code/scripts/enterococcus_diversity_III/plot_plasmid_landscape.R` (local)
+
+Five figures were generated:
+
+1. **Plasmid landscape** — log-scale dotplot of contig sizes by isolate, coloured by group, shaped by fragment status
+2. **AMR gene heatmap** — presence/absence of CARD gene hits across all 9 isolates, grouped by resistance class
+3. **Tn1546 gggenes diagram** — strand-aware gene arrows for cp18 (ST18) and cp30 (ST736) representatives
+4. **Panaroo summary bar** — stacked core/shell/cloud gene counts for ST18 and ST736
+5. **Plasmid PA heatmap** — 5 groups × 9 isolates presence/absence
+
+```{bash, eval=FALSE}
+conda run -n r-4.4.2 Rscript code/scripts/enterococcus_diversity_III/plot_plasmid_landscape.R
+# Outputs: analyses/enterococcus_diversity_III/figures/
+```
+
+Van gene coordinates for the gggenes panel were extracted from Prokka GFF by `code/scripts/enterococcus_diversity_III/extract_van_coords.py`.
+
+A composite figure (panels A–E using patchwork) is saved as `fig_composite_IX.pdf/png` when all 5 panaroo summaries are available.
+
+### Phase IX — Summary of findings
+
+| Feature | ST18 (cp18–cp23) | ST736 (cp30–cp33) |
+|---------|:---|:---|
+| Chromosome size | 2.77–2.83 Mb | 2.95–3.01 Mb |
+| G01 large plasmid | 152–269 kb (variable assembly) | ~225 kb in 2 contigs (170 + 55 kb) |
+| G02 Tn1546 plasmid | 48 kb (stable) | 31–35 kb (cp32 deleted) |
+| G02 mobility | **Mobilizable** (MOBV relaxase) | **Non-mobilizable** |
+| G01 mobility | **Conjugative** (MOBP, MPF_T) | **Conjugative** (MOBP, MPF_T) |
+| Chromosomal proviruses | 3 (93 kb total) | 4 (153 kb total) |
+| Tn1546 structure | Compact, 6.6 kb, no IS | IS-elaborated, 12.6 kb (ISL3 + IS6 × 2) |
+| vanZ | Present in all | Absent from cp32 only |
+| Quinolone resistance | gyrA **S83Y** | gyrA **S83R** |
+| ST736-specific AMR | — | tet(L) |
+| ST18-specific AMR | AAC(6')-Ie-APH bifunctional | — |
+| Core genome | 2876 genes | 3085 genes |
+| Shell genome | 154 genes | 92 genes |
+| pbp5 mutations | A499T, E629V, M485A, N496K, S466SS | Identical |
+| IS1216 (IS6 family) | Absent | Present (on G02 + chromosome/plasmid) |
+
 

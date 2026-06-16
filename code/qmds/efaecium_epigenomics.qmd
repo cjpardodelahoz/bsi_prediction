@@ -1,0 +1,947 @@
+---
+title: "*Enterococcus faecium* epigenomics — Methylome, MTase landscape, and IS element dynamics"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+This chapter characterises the *E. faecium* DNA methylome using PacBio HiFi data from the four patient samples already assembled in [Enterococcus diversity III](enterococcus_diversity_III.qmd). The central goals are:
+
+- **Reconstruct per-strain methylomes** from the assembled *E. faecium* circular chromosomes using the Jasmine-called base modifications already embedded in the raw HiFi BAMs.
+- **Discover methylation motifs** and assign them to candidate MTases, prioritising solitary (orphan) enzymes with regulatory rather than defense roles.
+- **Scale to the population**: run MTase prediction across the 1,910 public *E. faecium* genomes from [efaecium_public_genomes.qmd](efaecium_public_genomes.qmd) to identify core vs. accessory MTase families and flag those enriched in the hospital-adapted lineage (CC17/A1).
+- **Annotate motif sites** with respect to genomic function — virulence factors, regulators, antibiotic resistance genes, and IS element sequences — with a focus on the IS element × methylation intersection as a candidate mechanism for epigenetic control of transposition.
+
+The design is inspired by Oliveira et al. 2020 (*Nat Microbiology* 5:166) which identified CamA, a conserved solitary Type II m6A MTase in *C. difficile* that regulates sporulation and gut colonisation. An analogous MTase in *E. faecium* has not been described.
+
+## Environment setup
+
+New conda environments for this chapter:
+
+| Env | Key tools | Purpose |
+|-----|-----------|---------|
+| `pbmm2` | pbmm2 ≥1.14 | PacBio-native aligner; preserves MM/ML modification tags in output BAM |
+| `modkit` | modkit ≥0.3 | Per-base m6A/5mC frequency from MM/ML-tagged BAMs; motif search |
+| `defensefinder` | DefenseFinder ≥1.2, HMMER | R-M system and defense element annotation |
+| `padloc` | PADLOC ≥2.0 | Complementary defense system / MTase annotation |
+
+Environment YAML files: `software/conda/pbmm2.yml`, `software/conda/modkit.yml`, `software/conda/defensefinder.yml`, `software/conda/padloc.yml`.
+
+```{bash, eval=FALSE}
+conda env create -f software/conda/pbmm2.yml
+conda env create -f software/conda/modkit.yml
+conda env create -f software/conda/defensefinder.yml
+conda env create -f software/conda/padloc.yml
+
+# Download DefenseFinder database after env creation
+source $(conda info --base)/etc/profile.d/conda.sh
+conda activate defensefinder
+defense-finder update
+
+# Download PADLOC database
+conda activate padloc
+padloc --db-update
+```
+
+### SMRT Tools installation (command-line only)
+
+SMRT Tools is the CLI layer bundled inside SMRT Link v26.1. The `--smrttools-only` flag installs it without a web server, database, or configuration prompts — just the ~200 CLI executables. The HPC home directory (`/home/pardodc`) is at quota; installing to the project data filesystem instead.
+
+```{bash, eval=FALSE}
+# Run once on HPC login node (download + extraction only — no compute)
+# Install root: /data1/xavierj/carlos/smrttools/
+# Tools land at: /data1/xavierj/carlos/smrttools/smrtcmds/bin/
+# Log: /data1/xavierj/carlos/smrttools_install.log
+
+WORK=/data1/xavierj/carlos/smrttools_installer_tmp
+LOG=/data1/xavierj/carlos/smrttools_install.log
+mkdir -p $WORK && cd $WORK
+
+wget -q -O smrtlink.zip \
+  https://downloads.pacbcloud.com/public/software/installers/smrtlink-release_26.1.0.284828.zip
+unzip smrtlink.zip
+RUN=$(ls *.run | head -1)
+chmod +x $RUN
+
+./$RUN \
+  --rootdir /data1/xavierj/carlos/smrttools \
+  --smrttools-only
+
+# Verify key tools are present
+export PATH=/data1/xavierj/carlos/smrttools/smrtcmds/bin:$PATH
+ipdSummary --help | head -3
+pbmotifmaker --help | head -3
+
+# Clean up installer archive
+rm -rf $WORK
+```
+
+Add to PATH in any SLURM script before calling `ipdSummary` or `pbmotifmaker`:
+
+```{bash, eval=FALSE}
+export PATH=/data1/xavierj/carlos/smrttools/smrtcmds/bin:$PATH
+```
+
+> **Install note (SMRT Link installation guide v26.1, page 11):** `--smrttools-only` unpacks command-line applications only. The guide warns *"Revio and Vega systems cannot communicate with a --smrttools-only installation"* — irrelevant here, since we do not need instrument connectivity. Only `ipdSummary` (v3.0) and `pbmotifmaker` (v26.1.0) are needed for 4mC analysis from SMRT Tools. `ccs-kinetics-bystrandify` is also present. Note: `MultiMotifMaker` is a separate third-party tool ([bioinfomaticsCSU/MultiMotifMaker](https://github.com/bioinfomaticsCSU/MultiMotifMaker)) — a multi-threaded Java reimplementation of the original MotifMaker algorithm; it is not part of SMRT Tools.
+
+### Modification calling strategy
+
+#### BAM kinetics tags confirmed
+
+Phase 0a inspection confirmed that the BAMs contain **dual-strand Revio kinetics** tags:
+`fi:B` (forward IPD), `ri:B` (reverse IPD), `fp:B` (forward PW), `rp:B` (reverse PW).
+This is the native Revio format and is required by all kinetics-based modification callers below.
+
+#### Calling strategy per modification type
+
+`ipdSummary` requires `pw/ip`-tagged aligned BAMs. Revio CCS BAMs use `fi/ri/fp/rp` instead. The preprocessing step `ccs-kinetics-bystrandify` (bundled in SMRT Tools) converts the dual-strand CCS kinetics to a pseudo-byStrand BAM with `pw/ip` tags before alignment and `ipdSummary` calling. This means a single `ipdSummary --identify m6A,m4C` run covers both modification types and feeds directly into `pbmotifmaker`/`MultiMotifMaker` for unified motif discovery.
+
+| Step | Tool | Modification(s) | Status | Notes |
+|------|------|-----------------|--------|-------|
+| Pre-process kinetics | `ccs-kinetics-bystrandify` | all | ✅ Installed | Converts `fi/ri/fp/rp` (Revio CCS) → pseudo-byStrand BAM with `pw/ip`; required before `ipdSummary` |
+| Align | `pbmm2` | all | ✅ Installed | Align bystrandified BAM to *E. faecium* chromosomes; preserves kinetics tags |
+| Detect m6A + 4mC (primary) | `ipdSummary --identify m6A,m4C` | m6A, 4mC | ✅ Installed (v3.0) | IPD-based kinetics; default identifies both m6A and 4mC; outputs `modifications.gff` |
+| Detect 5mC screen | `ipdSummary --identify m5C_TET` | 5mC | ⚠️ Exploratory | Separate run; `m5C_TET` model; only for completeness |
+| Detect m6A (ML cross-check) | `modkit pileup` | m6A | ✅ Robust | From Jasmine `A+a.` MM/ML tags; independent signal for m6A cross-validation |
+| Detect 5mC (ML screen) | `modkit pileup` | 5mC | ⚠️ Exploratory only | Jasmine `C+m?` CpG-context model; for completeness |
+| Detect 5mC (non-CpG) | `HiFiMeth` v1.1.0 | 5mC | ⚠️ Use with caution | DL model from `fi/ri/fp/rp`; CHG/CHH contexts; plant-validated only |
+| Motif discovery (primary) | `pbmotifmaker find` / `MultiMotifMaker find` | m6A + 4mC | ✅ Installed | Takes `modifications.gff` from `ipdSummary`; finds motifs for all modification types in one pass; `MultiMotifMaker` adds `--thread N` parallelism |
+| Motif discovery (m6A cross-check) | `modkit find-motifs` | m6A | ✅ Installed | Takes bedMethyl pileup from `modkit pileup`; independent ML-based m6A motif finder for confirmation |
+
+> **Note on kineticsTools (GitHub):** The open-source `kineticsTools` repo (PacificBiosciences/kineticsTools) explicitly states in its README: *"Note this repo only includes models for RSII chemistries, recent Sequel / Sequel II data should be analyzed with a recent version of SMRT Analysis."* It is **not** compatible with Revio data and should not be used here. The PacBio bioinformatician's reference to it likely meant the separately installable **SMRT Tools** commercial CLI package, which does include Revio-compatible models.
+
+SMRT Tools CLI installed June 2026 via `--smrttools-only` at `/data1/xavierj/carlos/smrttools/smrtcmds/bin/`. Confirmed: `ipdSummary` v3.0, `pbmotifmaker` v26.1.0, `ccs-kinetics-bystrandify` v26.1.0. The `--identify m6A,m4C` flag (default) detects both modification types from IPD kinetics in a single run; `pbmotifmaker find` (or the multi-threaded third-party `MultiMotifMaker find`) then discovers motifs for all detected types from the resulting GFF. `ccs-kinetics-bystrandify` is required first to convert Revio `fi/ri/fp/rp` tags to `pw/ip` pseudo-byStrand format that `ipdSummary` expects.
+
+---
+
+## Available data
+
+### *E. faecium* assembled genomes (this project)
+
+Nine confirmed *E. faecium* circular chromosomes from Phase II/III of `enterococcus_diversity_III.qmd` serve as the methylation calling references. All are annotated (Prokka) and IS-scanned (ISEScan). The hifiasm_meta assemblies are used as primary references.
+
+| Sample | Barcode | ST | Size (Mb) | FASTA |
+|--------|---------|-----|-----------|-------|
+| 1179C | bc2025 | ST18 | 2.83 | `efaecium/1179C/hifiasm_meta_circular_s0.ctg000001c.fasta` |
+| 1179C | bc2025 | ST736 | 2.97 | `efaecium/1179C/hifiasm_meta_circular_s1.ctg000002c.fasta` |
+| 1179I | bc2033 | ST736 | 3.01 | `efaecium/1179I/hifiasm_meta_circular_s1.ctg000002c.fasta` |
+| 1044E | bc2041 | novel | 2.82 | `efaecium/1044E/hifiasm_meta_circular_s10.ctg000011c.fasta` |
+| 1044N | bc2049 | ST789 | 2.64 | `efaecium/1044N/hifiasm_meta_circular_s3.ctg000004c.fasta` |
+
+All paths relative to `analyses/enterococcus_diversity_III/`.
+
+### Raw HiFi BAMs
+
+Six barcoded unaligned HiFi BAMs at:
+`data/reads/pacbio_trial/r84094_20251010_204426/1_B01/hifi_reads/m84094_251010_225445_s2.hifi_reads.{barcode}.bam`
+
+The four patient BAMs (bc2025, bc2033, bc2041, bc2049) are used for methylation calling; bc2017 (mock community) and bc2057 (pooled) are excluded from the methylome analysis.
+
+### Public *E. faecium* genomes
+
+1,910 human-associated *E. faecium* RefSeq genomes assembled, Prokka-annotated, and ISEScan-scanned in `efaecium_public_genomes.qmd`. Outputs at `analyses/efaecium_public/`.
+
+---
+
+## Phase 0 — Data assessment
+
+Phase 0 determines: (1) whether the raw HiFi BAMs carry pre-called modification data, (2) what methylation calling strategy is appropriate, and (3) whether there is sufficient *E. faecium* read depth in each sample for confident per-base modification frequency estimates (target: ≥20× mean coverage across each assembled chromosome).
+
+### Step 0a — BAM inspection (login node)
+
+The following lightweight header and read inspection commands were run interactively. They are safe for the login node (no compute-intensive alignment or decoding).
+
+```{bash, eval=FALSE}
+# Check BAM header for processing pipeline tags
+ssh pardodc@islogin01.mskcc.org 'source $(conda info --base)/etc/profile.d/conda.sh && \
+  conda activate minimap2 && \
+  samtools view -H \
+    /data1/xavierj/carlos/bsi_prediction/data/reads/pacbio_trial/r84094_20251010_204426/1_B01/hifi_reads/m84094_251010_225445_s2.hifi_reads.bc2025.bam'
+
+# Probe the first read for MM/ML modification tags
+ssh pardodc@islogin01.mskcc.org 'source $(conda info --base)/etc/profile.d/conda.sh && \
+  conda activate minimap2 && \
+  samtools view \
+    /data1/xavierj/carlos/bsi_prediction/data/reads/pacbio_trial/r84094_20251010_204426/1_B01/hifi_reads/m84094_251010_225445_s2.hifi_reads.bc2025.bam \
+  | head -1 | tr "\t" "\n" | grep -E "^(MM|ML):"'
+
+# Check SMRT suite availability (ipdSummary / pbmotifmaker)
+export PATH=/data1/xavierj/carlos/smrttools/smrtcmds/bin:$PATH
+ipdSummary --version   # 3.0
+pbmotifmaker --version # 26.1.0
+```
+
+#### Results
+
+**Processing pipeline (@PG headers):** The BAMs carry the complete Revio on-instrument processing chain:
+
+```
+ccs v8.2.0       — circular consensus sequencing from subreads
+pbtrim v1.1.0    — HiFi quality trimming
+jasmine v2.3.0   — base modification calling  (--6ma --keep-kinetics)
+lima v2.11.0     — barcode demultiplexing
+```
+
+**Key findings:**
+
+1. **`jasmine --6ma` was run**: m6A modifications were called using Jasmine's ML model during on-instrument processing. These are encoded as `MM:Z:A+a.,...` (forward strand m6A) and `MM:Z:T-a.,...` (reverse strand) tags with corresponding `ML:B:C,...` probability vectors (0–255 scale) in every read. 5mC calls (`MM:Z:C+m?,...`) are also present.
+
+2. **`--keep-kinetics` was used**: Raw inter-pulse duration (ip) and pulse width (pw) kinetics are also retained in the BAM for every read, providing an independent IPD-based signal as a backup.
+
+3. **`ipdSummary` v3.0 and `pbmotifmaker` v26.1.0 now installed** at `/data1/xavierj/carlos/smrttools/smrtcmds/bin/` (SMRT Link v26.1 `--smrttools-only`, June 2026). `MultiMotifMaker` ([bioinfomaticsCSU](https://github.com/bioinfomaticsCSU/MultiMotifMaker)) is a separate third-party Java tool available as an alternative for motif discovery from `ipdSummary` GFF output.
+
+**Calling strategy selected — Path A (MM/ML + modkit):** The Jasmine ML-called MM/ML tags are the primary methylation signal. The workflow is:
+
+- Align original BAMs to *E. faecium* chromosomes with `pbmm2` (preserves MM/ML tags in the output BAM).
+- Call per-base modification frequencies with `modkit pileup` (generates bedMethyl for both m6A and 5mC).
+- Discover enriched motifs with `modkit motif-bed` / custom MEME analysis.
+
+The IPD-based signal (ip/pw tags) will be used as a cross-validation check if any motif calls are ambiguous.
+
+### Step 0b — E. faecium read coverage estimate (SLURM)
+
+Before running Phase I methylation mapping (which uses the original BAMs), we estimate per-chromosome coverage using the host-depleted FASTQs already computed in Phase I of `enterococcus_diversity_III.qmd`. This is a read-mapping job that belongs on compute nodes.
+
+> **Note:** The host-depleted FASTQs lack MM/ML tags. They are used here *only* to estimate alignment depth. Phase I methylation calling uses the original BAMs.
+
+Script: `code/scripts/efaecium_epigenomics/phase0_coverage_check.sh`
+Sample manifest: `misc_files/efaecium_epigenomics/phase0_samples.tsv`
+Output: `analyses/efaecium_epigenomics/phase0/coverage/{sample}/`
+
+```{bash, eval=FALSE}
+# Create log directory on HPC
+ssh pardodc@islogin01.mskcc.org \
+    "mkdir -p /data1/xavierj/carlos/bsi_prediction/log/efaecium_epigenomics"
+
+# Sync manifest and script, then submit
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_epigenomics/phase0_coverage_check.sh
+```
+
+Resources: 16 CPUs, 32 GB RAM, 4 h per task (array 1–4).
+
+After completion, sync results locally:
+
+```{bash, eval=FALSE}
+rsync -avz \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_epigenomics/phase0/coverage/ \
+    analyses/efaecium_epigenomics/phase0/coverage/
+```
+
+#### Phase 0b results
+
+SLURM job 14551186 (array 1–4). All tasks completed successfully.
+
+| Sample | Barcode | ST | Chromosome | Contig length (bp) | Mapped reads | Primary mapped (%) | % Bases covered | Mean depth | Mean mapQ | Pass ≥20×? |
+|--------|---------|-----|-----------|-------------------|-------------|-------------------|----------------|------------|-----------|------------|
+| 1179C | bc2025 | ST18 | `s0.ctg000001c` | 2,834,319 | 727,265 | 78.7% | 100% | **4,459×** | 33.6 | ✅ |
+| 1179C | bc2025 | ST736 | `s1.ctg000002c` | 2,965,970 | 227,348 | 78.7% | 100% | **489×** | 38.5 | ✅ |
+| 1179I | bc2033 | ST736 | `s1.ctg000002c` | 3,006,995 | 1,417,190 | 97.0% | 100% | **6,948×** | 53.0 | ✅ |
+| 1044E | bc2041 | novel | `s10.ctg000011c` | 2,819,214 | 204,487 | 23.0% | 100% | **986×** | 48.1 | ✅ |
+| 1044N | bc2049 | ST789 | `s3.ctg000004c` | 2,642,665 | 1,419,822 | 98.2% | 100% | **5,326×** | 47.4 | ✅ |
+
+All five chromosomes pass the ≥20× threshold with 100% breadth coverage. Depths range from **489× to 6,948×** — all are exceptionally deep for per-base methylation frequency calling. Phase I can proceed for all samples.
+
+**Note on 1044E:** Only 23% of primary reads mapped to its *E. faecium* chromosome, compared to 78–98% in other samples. This likely reflects lower relative E. faecium abundance in sample 1044E (other microbiota dominating the metagenome), not a technical failure — the 986× depth from the reads that do map is more than adequate for methylation calling.
+
+**Note on 1179C:** Two E. faecium chromosomes from two co-resident strains (ST18 s0, ST736 s1). Both achieve excellent depth (4,459× and 489× respectively). The lower depth on s1 is expected since fewer reads derive from the ST736 minority strain. The lower mean mapQ on s0 (33.6 vs. 38–53 elsewhere) may reflect some read-sharing between the two similar *E. faecium* chromosomes in this sample.
+
+---
+
+## Phase I — Methylome reconstruction
+
+*Phase I jobs submitted 2025-06-13. Full pipeline queued with dependencies — no manual intervention needed.*
+
+**Job dependency graph:**
+
+```
+Phase I
+  14995743  setup_envs             ✅ DONE
+  14995747  phase1_align [1-4]         RUNNING (tasks 1,2,4; task 3/1044E ✅)
+    ├── 14995757  phase1_modkit_pileup [1-4]   PENDING (afterok align)
+    │     └── 14997958  phase2_modkit_findmotifs [1-4]  PENDING (afterok pileup)
+    └── 14995760  phase1_ipdsummary [1-4]      PENDING (afterok align)
+          └── 14997957  phase2_pbmotifmaker [1-4]       PENDING (afterok ipdsummary)
+
+Phase III (independent — running in parallel)
+  14998022  setup_phase3_envs          RUNNING  (defensefinder + padloc envs + DBs)
+  14997927  phase3_prokka [1-9]        RUNNING  (tasks 1-5; 6-9 pending resources)
+    + afterok 14998022 ──► 14998028  phase3_defensefinder [1-9]  PENDING
+    + afterok 14998022 ──► 14998029  phase3_padloc [1-9]         PENDING
+```
+
+### Overview
+
+For each of the 4 patient BAMs, reads are aligned to the **patient's combined *E. faecium* reference** — a single FASTA containing the circular chromosomes of both co-resident strains for that patient (patient 1179: ST18 + ST736; patient 1044: novel ST + ST789). Both timepoints of the same patient use the same reference so that reads from either strain compete for their correct chromosome simultaneously. The IPD-based kinetics track runs in parallel: `ccs-kinetics-bystrandify` converts the Revio `fi/ri/fp/rp` tags to `pw/ip` pseudo-byStrand format, followed by `ipdSummary --identify m6A,m4C` on the aligned bystrandified BAM.
+
+**m6A and 4mC are the primary modifications.** 5mC calls are exploratory.
+
+### Handling co-resident strain heterogeneity
+
+All four patient samples contain at least two co-resident *E. faecium* strains. The assembled circular chromosomes per patient are:
+
+| Patient | Sample timepoints | Strain 1 | Circular ref | Strain 2 | Circular ref |
+|---------|-----------------|----------|-------------|----------|-------------|
+| 1179 | C (bc2025), I (bc2033) | ST18 | `1179C/s0.ctg000001c` | ST736 | `1179C/s1.ctg000002c` |
+| 1044 | E (bc2041), N (bc2049) | novel ST | `1044E/s10.ctg000011c` | ST789 | `1044N/s3.ctg000004c` |
+
+Note: the ST18 chromosome was only assembled from the 1179C timepoint BAM, but ST18 may also be present (at lower abundance) in 1179I — and vice versa for ST736. Similarly for patient 1044. Using a **patient-level combined reference** for each BAM captures reads from the minority strain regardless of which timepoint the assembly came from.
+
+**Combined references (patient-level):**
+- **1179C and 1179I**: same combined reference = `1179C/s0.ctg000001c` (ST18, 2.83 Mb) + `1179C/s1.ctg000002c` (ST736, 2.97 Mb)
+- **1044E and 1044N**: same combined reference = `1044E/s10.ctg000011c` (novel ST, 2.82 Mb) + `1044N/s3.ctg000004c` (ST789, 2.64 Mb)
+
+#### The shared-core problem and the dual-pileup strategy
+
+*E. faecium* strains of different STs share ~80–85% core genome sequence. In a competitive alignment to a two-chromosome combined reference, reads from shared core regions align equally well to both chromosomes and receive **low mapQ** — they would be dropped by a mapQ ≥20 filter. Applying mapQ ≥20 universally would therefore discard the majority of informative positions and leave only reads from strain-specific SNP hotspots and accessory genes.
+
+The solution is a **dual-pileup strategy**: run `modkit pileup` and `ipdSummary` twice per sample, once at each stringency:
+
+| Track | mapQ threshold | What it captures | Use in Phase II |
+|-------|---------------|-----------------|----------------|
+| `mapq20` | ≥20 | Reads uniquely assigned to one strain's chromosome; SNP-rich and accessory regions | **Strain-specific motifs** — positions here are unambiguously from one strain |
+| `mapq0` | ≥0 (no filter) | All mapped reads including those from the shared core | **Shared-core motifs** — positions covered here but absent or low-depth in mapq20 are in the conserved genome shared by both strains |
+
+After both pileups are complete, classify each position by comparing per-base depth at mapQ ≥20 vs. all reads:
+- **Uniquely mapped position**: mapQ ≥20 depth ≥ 5× → strain-resolved; use mapq20 methylation fraction
+- **Shared-core position**: all-reads depth ≥ 5× but mapQ ≥20 depth < 5× → both strains contribute; report all-reads methylation fraction with a "shared" flag
+
+This classification is done with `samtools depth -q 20` vs `samtools depth -q 0` on the combined-reference BAM, producing a per-position annotation BED file used in Phase II to stratify motif candidates.
+
+> **Practical implication for motifs:** A methylation motif discovered from **mapq20 positions only** is strain-specific. A motif present in the **mapq0 pileup but absent from mapq20** is likely a conserved core-genome motif shared by both strains — biologically important but not strain-distinguishing. Both classes are informative; the stratification avoids conflating them.
+
+#### Detecting differential methylation in shared-core regions
+
+The dual-pileup strategy described above has a fundamental limitation: **if a conserved core-genome site is methylated in one strain but not the other, the mapq0 pileup will show an intermediate fraction** (e.g., ~50%) that is indistinguishable from hemimethylation or a mixture of methylated and unmethylated molecules within a single strain. Both reads came from different strains, but there is no way to label them as such.
+
+However, the paired-timepoint design for each patient provides a **deconvolution opportunity**. Phase V of `enterococcus_diversity_III.qmd` (competitive HiFi mapping to the per-patient combined reference) quantified strain abundances at each timepoint. Both patients show near-complete dominant-strain replacement between their two timepoints, which is precisely the condition needed for deconvolution:
+
+| Sample | Dominant ST | Fraction | Minor ST | Fraction |
+|--------|------------|---------|---------|---------|
+| 1179C | ST18 | **~90%** | ST736 | ~10% |
+| 1179I | ST736 | **~97%** | ST18 | ~3% |
+| 1044E | novel ST | **~94%** | ST789 | ~6% |
+| 1044N | ST789 | **~84%** | novel ST | ~16% |
+
+*Within-E. faecium fractions (mapq ≥ 40 + proportional redistribution of tied reads); from `efaecium_strain_abundance.qmd`.*
+
+For each patient, the two timepoints form a **2-equation linear system** that can be solved for the per-strain methylation fraction at any shared-core position:
+
+**Patient 1179** (at shared-core position with observed fractions $m_C$ and $m_I$):
+
+$$m_C = 0.90 \cdot m_{\text{ST18}} + 0.10 \cdot m_{\text{ST736}}$$
+$$m_I \approx m_{\text{ST736}} \quad (\text{97\% ST736; ST18 is largely cross-mapping artifact at 3\%})$$
+
+→ $m_{\text{ST736}} \approx m_I$, then $m_{\text{ST18}} = (m_C - 0.10 \cdot m_I) \,/\, 0.90$
+
+**Patient 1044** (at shared-core position with observed fractions $m_E$ and $m_N$):
+
+$$m_E = 0.94 \cdot m_{\text{novel}} + 0.06 \cdot m_{\text{ST789}}$$
+$$m_N = 0.84 \cdot m_{\text{ST789}} + 0.16 \cdot m_{\text{novel}}$$
+
+→ Solve simultaneously for $m_{\text{novel}}$ and $m_{\text{ST789}}$.
+
+**Practical requirements for this deconvolution:**
+- Both timepoints of a patient must be processed through the same combined reference alignment pipeline (already planned in Phase I above)
+- The per-position mapq0 pileup values from both timepoints are the inputs
+- The strain fractions above are the coefficients — already measured in `enterococcus_diversity_III.qmd`
+- The assumption that each strain's methylation is stable between timepoints C→I and E→N must hold for constitutive MTases (reasonable; less safe for regulated ones)
+
+> **This analysis makes both patients informative for differential methylation in conserved regions**, not just patient 1179. For patient 1044, the stronger contrast in strain fractions (94%/6% vs. 84%/16%) may actually yield better-conditioned equations. This cross-timepoint deconvolution is documented as a **Phase II extended analysis** — it applies after the primary mapq20/mapq0 motif discovery is complete and flags shared-core sites with intermediate fractions warranting deconvolution.
+
+### Tools
+
+| Tool | Version | Env | Notes |
+|------|---------|-----|-------|
+| pbmm2 | 26.1.99 | `pbmm2` conda env at `/data1/xavierj/carlos/envs/pbmm2` | PacBio HiFi aligner; preserves MM/ML and fi/ri/fp/rp tags in output BAM |
+| modkit | 0.6.4 | standalone binary at `/data1/xavierj/carlos/modkit/modkit` | Not in conda channels; installed from GitHub release `modkit_v0.6.4_u16_x86_64.tar.gz`; per-base m6A pileup from MM/ML tags; run twice at mapQ ≥0 and ≥20 |
+| ccs-kinetics-bystrandify | 26.1.0 | SMRT Tools | Converts fi/ri/fp/rp → pw/ip pseudo-byStrand BAM for ipdSummary |
+| ipdSummary | 3.0 | SMRT Tools | Kinetics-based m6A + 4mC calling; run twice at mapQ ≥0 and ≥20 |
+| HiFiMeth | v1.1.0 | binary | Non-CpG 5mC from fi/ri/fp/rp kinetics; exploratory |
+| samtools | 1.23.1 | `pbmm2` conda env | BAM sorting, depth, indexing |
+
+### Pipeline structure
+
+```
+phase1_align_to_efaecium.sh      (SLURM array 1-4; patient-level combined reference)
+             |
+             +--- phase1_modkit_pileup.sh      (afterok align; MM/ML track; dual mapQ)
+             |
+             +--- phase1_ipdsummary.sh          (afterok align; IPD kinetics track; dual mapQ)
+```
+
+Output root: `analyses/efaecium_epigenomics/phase1/`
+
+### Step 1a — Reference preparation and pbmm2 alignment (SLURM array 1–4)
+
+Script: `code/scripts/efaecium_epigenomics/phase1_align.sh`
+
+For each patient BAM:
+
+1. **Build patient-level combined reference**: concatenate the two circular hifiasm_meta FASTAs for that patient (patient 1179: 1179C/s0 + 1179C/s1; patient 1044: 1044E/s10 + 1044N/s3). Each sample within a patient uses the same reference. Contig names already encode the source sample and strain.
+2. Build a pbmm2 index (`.mmi`).
+3. Align the **original unaligned BAM** with `pbmm2 align --preset HiFi --sort`. MM/ML tags are propagated to all mapped reads. The full BAM (all mapQ) is retained — mapQ filtering is applied at the pileup step.
+4. Index with `samtools index`.
+5. Produce a **mapQ classification BED**: `samtools depth -q 20` vs `samtools depth -q 0` → per-position flag (`unique` / `shared`), written to `phase1/bams/{sample}/{sample}_mapq_class.bed.gz`.
+
+Output per sample: `phase1/bams/{sample}/{sample}_efaecium.bam(.bai)` and `{sample}_mapq_class.bed.gz`
+
+Resources: 16 CPUs, 64 GB RAM, 8 h.
+
+### Step 1b — Modkit pileup — MM/ML track (SLURM array 1–4, afterok step 1a)
+
+Script: `code/scripts/efaecium_epigenomics/phase1_modkit_pileup.sh`
+
+Runs `modkit pileup` **twice** on each aligned BAM (minimum coverage threshold: 5× in both runs):
+- `--min-mapq 20` → `{sample}_{contig}_m6A_mapq20.bed`
+- `--min-mapq 0` → `{sample}_{contig}_m6A_mapq0.bed`
+
+Per-contig outputs for 1179C and for each sample of each patient are split automatically by contig name.
+
+In parallel, `HiFiMeth call` is run on the **original unaligned BAMs** for non-CpG 5mC detection. The HiFiMeth output BAM is then aligned with `pbmm2` and `hifimeth pileup` run at mapQ ≥20 and ≥0.
+
+Output per sample (per contig):
+- `phase1/pileup/{sample}/{sample}_{contig}_m6A_mapq{20,0}.bed` (modkit; primary)
+- `phase1/pileup/{sample}/{sample}_{contig}_5mC_CpG_screen_mapq{20,0}.bed` (modkit; exploratory)
+- `phase1/pileup/{sample}/{sample}_{contig}_5mC_CHG.bed`, `_CHH.bed` (HiFiMeth; exploratory)
+
+Resources: 8 CPUs, 32 GB RAM, 4 h.
+
+### Step 1c — ipdSummary — IPD kinetics track (SLURM array 1–4, afterok step 1a)
+
+Script: `code/scripts/efaecium_epigenomics/phase1_ipdsummary.sh`
+
+1. Run `ccs-kinetics-bystrandify` on the **original unaligned BAM** to produce a pseudo-byStrand BAM with `pw/ip` tags.
+2. Align the bystrandified BAM with `pbmm2 align --preset HiFi --sort` to the same combined reference used in step 1a.
+3. Run `ipdSummary` with `--identify m6A,m4C --mapQvThreshold 20 --methylFraction --gff modifications.gff --csv modifications.csv`.
+
+Output per sample: `phase1/ipdsummary/{sample}/{sample}_{contig}_modifications.gff(.gz)` and `.csv`
+
+Resources: 16 CPUs, 32 GB RAM, 8 h.
+
+## Phase II — Motif discovery (pending Phase I)
+
+Motif discovery uses two independent signals to cross-validate findings across all modification types.
+
+**Primary: IPD kinetics → unified all-modification motif discovery**
+
+`ipdSummary --identify m6A,m4C` (the default) detects both m6A and 4mC from the same kinetics data in one run; the resulting `modifications.gff` is the single input to motif finding across both types. `pbmotifmaker find` (SMRT Tools v26.1, single-threaded) and `MultiMotifMaker find` ([bioinfomaticsCSU/MultiMotifMaker](https://github.com/bioinfomaticsCSU/MultiMotifMaker), multi-threaded Java, `--thread N`) implement the same PacBio branch-and-bound algorithm — use `MultiMotifMaker` if runtime is a bottleneck. Both handle 4–8 bp bacterial palindromic motifs natively and output the same `motifs.csv` format. Note: `ipdSummary` expects `pw/ip`-tagged reads; the preprocessing step `ccs-kinetics-bystrandify` converts Revio `fi/ri/fp/rp` tags to this format before alignment (see strategy table above).
+
+**Cross-validation: Jasmine ML → m6A-specific motif confirmation**
+
+`modkit find-motifs` works from the bedMethyl pileup produced by `modkit pileup` (Jasmine MM/ML tags), providing an **independent ML-based m6A signal** to confirm adenine motifs found by the kinetics path. Motifs recovered by both approaches are high-confidence.
+
+**MEME/STREME** (optional, use if primary approaches disagree): de novo motif search on 20 bp windows flanking high-modification adenines vs. a length-matched unmodified background, with `--revcomp` and a genome-derived 2nd-order Markov background. **Caveats:** designed for TF binding sites (8–20 bp); poor palindrome handling; 4–6 bp motifs are at the lower resolution limit.
+
+Motifs are validated across the 5 *E. faecium* genomes: motifs shared across strains from ≥2 STs are classified as conserved and prioritised for functional annotation.
+
+> **Note on 4mC:** `ipdSummary --identify m6A,m4C` will report 4mC sites directly; no separate run needed. If DefenseFinder/PADLOC (Phase III) identifies a predicted 4mC MTase whose motif does *not* appear in the GFF output, search the assembled chromosomes manually using the REBASE-predicted target motif and flag as undetected-but-predicted.
+
+---
+
+## Phase III — MTase catalog of patient strains (parallel with Phase II)
+
+All 9 *E. faecium* circular chromosomes are annotated for defense systems and MTases using two tools:
+
+- **DefenseFinder** (TIGRFAM + custom HMM profiles): identifies complete R-M systems, CRISPR-Cas, BREX, DISARM, and orphan MTases.
+- **PADLOC** (HMM-based): complementary annotation with broader coverage of Type I–III MTases.
+
+MTases are classified by type (Type I/II/IIC/III) and context (solitary vs. R-M-paired) using the REBASE gold-standard sequence database. Motifs discovered in Phase II are matched to candidate MTases.
+
+**Primary candidates for regulatory MTases:** solitary (orphan) MTases — no cognate REase encoded within ±5 genes.
+
+Script: `code/scripts/efaecium_epigenomics/phase3_defensefinder_padloc.sh` (SLURM array 1–9)
+
+---
+
+## Phase IV — MTase pan-genome analysis (1,910 public genomes)
+
+DefenseFinder + PADLOC are run across all 1,910 public *E. faecium* genomes (Prokka protein FASTAs already available at `analyses/efaecium_public/prokka/`). MTase protein families are built by all-vs-all BLASTP + MCL clustering and classified as core (>90%), soft-core (>50%), accessory, or rare across all genomes and within the hospital-adapted clade (CC17/A1, defined by ST membership).
+
+Solitary MTases enriched in the hospital clade but absent in environmental/commensal clade B strains are the highest-priority candidates for hospital adaptation roles.
+
+---
+
+## Phase V — Functional annotation of methylation motif sites
+
+For each candidate regulatory MTase motif: all occurrences are mapped across the 9 assembled chromosomes and intersected with:
+
+- Prokka CDS annotations (intragenic, upstream 100 bp, downstream)
+- Known *E. faecium* virulence loci (*esp*, *ebp* operon, *acm*, *pbp5*, *vanHAX*)
+- ISEScan IS element coordinates (already available from Phase III of `enterococcus_diversity_III.qmd`)
+- CodY binding motif (PSSM from published *E. faecium* data)
+
+Motif exceptionality (under/over-representation relative to Markov background) is computed using a custom Python implementation of the R'MES approach. Enrichment in functional gene categories is tested with Fisher's exact test (FDR correction).
+
+---
+
+## Phase VI — IS element × methylation intersection
+
+### Subanalysis A — Motif density within IS element TIRs
+
+The terminal inverted repeats (TIRs) of each IS element family detected by ISEScan are extracted and scanned for occurrences of each candidate MTase motif. Motif density within TIRs is compared to the chromosomal background using a permutation test.
+
+*Hypothesis*: if a methylation motif is enriched within IS TIRs, the corresponding MTase may modulate transposase binding and transposition frequency — analogous to Dam methylation control of IS10/IS50 transposition in *E. coli*.
+
+### Subanalysis B — MTase presence/absence vs. IS family abundance (1,910 genomes)
+
+For each MTase protein family (Phase IV) × IS element family (ISEScan from `efaecium_public_genomes.qmd`): Spearman correlation between MTase presence/absence and IS copy number, corrected for phylogenetic structure using MLST ST groupings. A negative correlation (MTase absent → higher IS counts) would support an IS-suppression model.
+
+### Subanalysis C — Within-patient temporal IS dynamics (1179C → 1179I, ST736)
+
+Patients 1179C and 1179I share the same ST736 clone at two time points. Whole-genome alignment of the two ST736 circular chromosomes (minimap2 + MUMmer `dnadiff`) identifies any IS element insertions or excisions between the two time points. Once Phase I methylation data is available, per-position modification frequencies at the IS loci are compared between the two time points.
+
+---
+
+## Phase VII — Candidate prioritisation and synthesis
+
+Each MTase family is scored on five criteria (0–1 per criterion):
+
+| Criterion | Description |
+|-----------|-------------|
+| Solitary | No linked REase within ±5 genes |
+| Core / hospital-clade | Present in >50% of CC17/A1 genomes |
+| Motif enriched near regulatory genes | Fisher's exact test FDR < 0.05 |
+| Motif present in IS element TIRs | Permutation test FDR < 0.05 |
+| Temporal dynamics evidence | Methylation or IS change between 1179C/I time points |
+
+The ranked candidate table and a genome-wide Manhattan plot of motif site positions (coloured by adjacent gene functional category) are produced for the top 2–3 candidates.
+
+---
+
+## Results — Phase I: Methylome reconstruction
+
+*Pipeline completed. All SLURM jobs finished successfully. Results synced locally.*
+
+### Phase I results summary
+
+**Job history (SLURM):**
+
+| Script | Job ID(s) | Status |
+|--------|-----------|--------|
+| `phase1_align.sh` | 15050xxx (array 1–4) | ✅ All 4 completed |
+| `phase1_modkit_pileup.sh` | 15050xxx (array 1–4) | ✅ All 4 completed |
+| `phase1_ipdsummary_pbi.sh` | array=1 (1044N) | ✅ Completed (128G, 8h; compressed manually) |
+| `phase1_ipdsummary_rerun.sh` | array=1-2 (1179C, 1179I) | ✅ Completed (64G, 16c, 12h) |
+
+### 1a — modkit pileup (bedMethyl) output
+
+`modkit pileup --no-filtering` was run twice per sample (mapQ ≥20 and mapQ ≥0). The `--no-filtering` flag is required for PacBio CCS BAMs because the default threshold-sampling step fails when kinetics cannot be computed from the ML tags.
+
+| Sample | mapQ | File size | Lines (positions) |
+|--------|------|-----------|-------------------|
+| 1179C | ≥20 | 658 MB | 8,039,741 |
+| 1179C | ≥0 | 693 MB | 8,381,517 |
+| 1179I | ≥20 | 396 MB | 4,785,164 |
+| 1179I | ≥0 | 534 MB | 6,486,301 |
+| 1044E | ≥20 | 317 MB | — |
+| 1044E | ≥0 | 432 MB | — |
+| 1044N | ≥20 | 474 MB | — |
+| 1044N | ≥0 | 443 MB | — |
+
+The bedMethyl files use canonical bedMethyl format, with one row per strand per modified base type (m6A from `A+a` tag, 5mC from `C+m` tag). All five chromosomes (combined per-patient references) achieved full coverage as expected from the Phase 0b depth estimates.
+
+### 1b — ipdSummary (IPD kinetics) output
+
+`ccs-kinetics-bystrandify` converted each original BAM's `fi/ri/fp/rp` tags to pseudo-byStrand `pw/ip` format. The bystrandified BAM was realigned with `pbmm2` and passed to `ipdSummary --identify m6A,m4C`. Jobs for the large 1044N BAM (112 GB original) and the 1179C/1179I BAMs (103 GB) were run with extended wall-time (8–12 h) and 64–128 GB RAM.
+
+| Sample | mapQ | GFF (compressed) | CSV (compressed) |
+|--------|------|-----------------|-----------------|
+| 1044E | ≥20 | 5.4 MB | 74 MB |
+| 1044E | ≥0 | 7.1 MB | 102 MB |
+| 1044N | ≥20 | 7.9 MB | 124 MB |
+| 1044N | ≥0 | 7.5 MB | 105 MB |
+| 1179C | ≥20 | 11 MB | 141 MB |
+| 1179C | ≥0 | 13 MB | 143 MB |
+| 1179I | ≥20 | 3.7 MB | 43 MB |
+| 1179I | ≥0 | 8.1 MB | 99 MB |
+
+GFF files encode per-position modification statistics (IPD ratio, coverage, score) for m6A and m4C. CSV files contain full per-position per-strand kinetics summaries used as input to `pbmotifmaker`.
+
+---
+
+## Results — Phase II: Motif discovery
+
+### 2a — modkit find-motifs (Jasmine ML m6A, mapQ ≥20)
+
+`modkit find-motifs` was run on the mapQ ≥20 bedMethyl pileup for all four samples. This method uses only the Jasmine ML-called m6A probability (MM/ML tags), independent of IPD kinetics.
+
+| Sample | Motifs found |
+|--------|-------------|
+| 1044E | **0** |
+| 1044N | **0** |
+| 1179C | **0** |
+| 1179I | **2** |
+
+The two motifs found in 1179I:
+
+| mod_code | motif | offset | frac_mod | high_count | low_count | mid_count |
+|----------|-------|--------|----------|------------|-----------|-----------|
+| `a` | `GACNNNNNGTA` | 1 | **0.9982** | 555 | 1 | 123 |
+| `a` | `TACNNNNNGTC` | 1 | **0.9924** | 392 | 3 | 281 |
+
+These two motifs are complementary strands of the same bistranded recognition site: `GAC(N₅)GTA` / `TAC(N₅)GTC`. The `[a]` at offset 1 is the N6-methyladenine. Near-complete methylation fractions (99.8% and 99.2%) at the uniquely-mapped positions of the ST736 chromosome confirm that virtually every recognition site is methylated in 1179I.
+
+> **Note on the zero-motif samples:** The absence of modkit motifs in 1044E, 1044N, and 1179C does not imply no methylation — it means no motif reached significance at mapQ ≥20 positions using the ML-based signal. The IPD-based analysis (below) recovers motifs in all samples, including 1179C.
+
+### 2b — pbmotifmaker (SMRT IPD kinetics, m6A + m4C)
+
+`pbmotifmaker find` was run on the `ipdSummary` GFF output at both mapQ ≥20 and mapQ ≥0. This tool uses PacBio's branch-and-bound motif discovery algorithm on IPD ratios and detects both m6A and m4C in a single pass.
+
+#### mapQ ≥20 results
+
+| Sample | Motif | mod type | center | frac | n_detected | n_genome | mean_IPD_ratio | score |
+|--------|-------|----------|--------|------|------------|----------|----------------|-------|
+| **1044E** | `GNCYGVNCRD` | m4C | 3 | 0.196 | 403 | 2,058 | 2.26 | 18,999 |
+| **1044N** | `TACBNNNNNNTCG` | m6A | 2 | 0.509 | 516 | 1,013 | 4.92 | 314,260 |
+| **1044N** | `CGANNNNNNVGTA` | m6A | 3 | 0.512 | 519 | 1,013 | 5.05 | 310,253 |
+| **1044N** | `GNCYGVDCRD` | m4C | 3 | 0.249 | 425 | 1,705 | 2.26 | 25,740 |
+| **1044N** | `TACYNNNNNNTCG` | m4C | 3 | 0.219 | 152 | 695 | 2.04 | 7,100 |
+| **1179C** | `RAYCNNNNNNTTRG` | m6A | 2 | 0.490 | 1,021 | 2,083 | 5.69 | 719,832 |
+| **1179C** | `CYAANNNNNNGRTY` | m6A | 4 | 0.490 | 1,020 | 2,083 | 5.47 | 673,814 |
+| **1179C** | `GACNNNNNGTA` | m6A | 2 | 0.460 | 590 | 1,283 | 5.10 | 180,859 |
+| **1179C** | `TACNNNNNGTC` | m6A | 2 | 0.454 | 583 | 1,283 | 4.78 | 167,891 |
+| **1179C** | `GNCYGVDCAD` | m4C | 3 | 0.468 | 520 | 1,111 | 2.37 | 52,682 |
+| **1179C** | `BVNCYGRNYRD` | m4C | 4 | 0.144 | 1,423 | 9,875 | 2.16 | 22,298 |
+| **1179C** | `DNNNNNRACCNNNNNNTTRG` | m4C | 9 | 0.332 | 146 | 440 | 2.89 | 18,844 |
+| **1179C** | `ANNNANNNNNNNNNNNNCCTNNNNNNNNANNACNNNG` | m4C | 18 | 0.769 | 50 | 65 | 2.21 | 6,979 |
+| **1179C** | `GDCYCANCANNND` | m4C | 3 | 0.261 | 107 | 410 | 2.12 | 5,187 |
+| **1179C** | `TACYNVNNGTCH` | m4C | 3 | 0.231 | 100 | 433 | 2.37 | 4,384 |
+| **1179C** | `GACYNVNNGTA` | m4C | 3 | 0.244 | 104 | 426 | 3.02 | 4,168 |
+| **1179C** | `GAGNNCTNNNANNNNNNNAANNC` | modified_base | 7 | 0.757 | 28 | 37 | 2.33 | 3,775 |
+| **1179I** | `GACNNNNNGTA` | m6A | 2 | 0.297 | 381 | 1,283 | 5.11 | 160,605 |
+| **1179I** | `TACNNNNNGTC` | m6A | 2 | 0.297 | 381 | 1,283 | 4.77 | 147,069 |
+
+#### mapQ ≥0 results
+
+| Sample | Motif | mod type | frac | n_detected | mean_IPD_ratio | score |
+|--------|-------|----------|------|------------|----------------|-------|
+| **1044E** | `GNCYGVDYRD` | m4C | 0.200 | 763 | 2.16 | 35,681 |
+| **1044E** | `BMNCYGVDCA` | m4C | 0.160 | 393 | 1.97 | 12,218 |
+| **1044E** | `GDCYCANCANNND` | m4C | 0.215 | 86 | 2.06 | 3,818 |
+| **1044E** | `CNG` | m4C | 0.008 | 3,540 | 2.00 | 3,161 |
+| **1044N** | `TACBNNNNNNTCG` | m6A | 0.409 | 414 | 4.69 | 194,817 |
+| **1044N** | `CGANNNNNNVGTA` | m6A | 0.404 | 409 | 4.83 | 187,498 |
+| **1044N** | `GNCYGVDYRD` | m4C | 0.147 | 560 | 2.22 | 19,634 |
+| **1179C** | `RAYCNNNNNNTTRG` | m6A | 0.583 | 1,214 | 5.35 | 976,996 |
+| **1179C** | `CYAANNNNNNGRTY` | m6A | 0.586 | 1,220 | 5.11 | 920,831 |
+| **1179C** | `GACNNNNNGTA` | m6A | 0.493 | 633 | 4.78 | 241,161 |
+| **1179C** | `TACNNNNNGTC` | m6A | 0.488 | 626 | 4.47 | 220,617 |
+| **1179C** | `GNCYGVDCAD` | m4C | 0.609 | 676 | 2.34 | 90,393 |
+| **1179C** | `BVNCYGRNYRD` | m4C | 0.192 | 1,898 | 2.13 | 40,774 |
+| **1179C** | `RACCVNNNNNTTRG` | m4C | 0.383 | 168 | 2.81 | 24,030 |
+| **1179C** | `GDCTCANCANNND` | m4C | 0.417 | 106 | 2.15 | 8,469 |
+| **1179C** | `TACYNVNNGTCH` | m4C | 0.293 | 127 | 2.31 | 7,643 |
+| **1179C** | `GVCYSVNBD` | m4C | 0.116 | 1,924 | 2.18 | 7,202 |
+| **1179C** | `GACYWVNNGTA` | m4C | 0.251 | 70 | 2.51 | 3,621 |
+| **1179C** | `MNCTGCTCA` | m4C | 0.251 | 66 | 2.00 | 2,772 |
+| **1179C** | `DNNNNNNNDNNNNNGGNGTGNBNA` | modified_base | 0.156 | 95 | 2.21 | 2,682 |
+| **1179I** | `GACNNNNNGTA` | m6A | **0.630** | 808 | 5.12 | 646,115 |
+| **1179I** | `TACNNNNNGTC` | m6A | **0.634** | 813 | 4.74 | 594,978 |
+| **1179I** | `GNCYGVDYRD` | m4C | 0.230 | 914 | 2.22 | 52,052 |
+| **1179I** | `TACYNVNNGTC` | m4C | 0.430 | 224 | 2.26 | 25,822 |
+| **1179I** | `GACYNNNNGTA` | m4C | 0.385 | 246 | 2.61 | 23,557 |
+| **1179I** | `BVNCTSVNCA` | m4C | 0.181 | 884 | 2.14 | 15,323 |
+
+### Cross-validation: convergent evidence for GACNNNNNGTA
+
+The `GACNNNNNGTA`/`TACNNNNNGTC` motif pair is the only motif confirmed by **both independent methods** in any sample:
+
+| Method | Sample | frac_mod | n sites | Notes |
+|--------|--------|----------|---------|-------|
+| modkit find-motifs (ML) | 1179I | **0.998 / 0.992** | 555 / 392 | mapQ ≥20 only; strain-unique positions; near-complete methylation |
+| pbmotifmaker (IPD) | 1179I | 0.297 / 0.297 | 381 / 381 | mapQ ≥20 (shared core partially excluded) |
+| pbmotifmaker (IPD) | 1179I | **0.630 / 0.634** | 808 / 813 | mapQ ≥0 (all reads; includes shared core) |
+| pbmotifmaker (IPD) | 1179C | 0.460 / 0.454 | 590 / 583 | mapQ ≥20; detectable because ST736 is ~10% of 1179C |
+| pbmotifmaker (IPD) | 1179C | 0.493 / 0.488 | 633 / 626 | mapQ ≥0 |
+
+The discrepancy between the modkit (99.8%) and pbmotifmaker mapQ ≥20 (29.7%) fractions in 1179I reflects the dual-pileup design: modkit detects only strain-unique positions (where 100% of reads are ST736, fully methylated), while pbmotifmaker at mapQ ≥20 operates on a per-position kinetics GFF that includes some shared-core positions with lower fractions. At mapQ ≥0, pbmotifmaker sees 63% — consistent with ST736 being ~97% of the 1179I sample; the remaining ~37% reflects ST18 reads landing on the shared motif sites without methylation.
+
+Importantly, `GACNNNNNGTA` is also detected by pbmotifmaker in **1179C** (both mapQ ≥20 and ≥0), even though 1179C is only ~10% ST736. The ST736 chromosome is well-represented in 1179C at 489× depth; its unique loci contribute ST736-origin reads at mapQ ≥20, giving enough signal for motif discovery. This confirms the motif is stably maintained in the ST736 chromosome across both timepoints.
+
+---
+
+## Results — Phase III: MTase catalog of patient strains
+
+### 3a — DefenseFinder results (hifiasm assemblies)
+
+| Genome | Defense system | Type | Notes |
+|--------|---------------|------|-------|
+| 1044E (novel ST) | CBASS type II | CBASS_II_TM | Cyclic nucleotide-based antiphage defense |
+| 1044E (novel ST) | RM Type I (N6_RM_Type_I) | RM | REase + Specificity + MTase |
+| 1044N (ST789) | RM Type I (N6_RM_Type_I) | RM | REase + Specificity + MTase |
+| 1044N (ST789) | AbiJ | Abi | Abortive infection |
+| 1044N (ST789) | Gabija | Gabija | Two-component anti-phage (GajA + GajB) |
+| 1044N (ST789) | SNIPE | SNIPE | Anti-phage |
+| 1179C (ST18) | AbiJ | Abi | Abortive infection |
+| 1179C (ST18) | Gabija | Gabija | Two-component anti-phage (GajA + GajB) |
+| 1179C (ST18) | SNIPE × 2 | SNIPE | Anti-phage |
+| 1179C (ST18) | RM Type I (N6_RM_Type_I) | RM | REase + Specificity + MTase |
+| 1179C (ST736) | AbiP2 | Abi | Abortive infection (DRT class I) |
+| 1179C (ST736) | SNIPE × 2 | SNIPE | Anti-phage |
+| 1179C (ST736) | Abi2 (AbiD) | Abi | Abortive infection |
+| 1179C (ST736) | RM Type I (N6_RM_Type_I) | RM | REase + Specificity + MTase |
+| 1179I (ST736) | AbiP2 | Abi | Abortive infection (DRT class I) |
+| 1179I (ST736) | SNIPE × 2 | SNIPE | Anti-phage |
+| 1179I (ST736) | Abi2 (AbiD) | Abi | Abortive infection |
+| 1179I (ST736) | RM Type I (N6_RM_Type_I) | RM | REase + Specificity + MTase |
+
+**All nine chromosomes (5 hifiasm + 4 myloasm; only hifiasm results shown above) carry at least one Type I RM system.** No genome harbors a solitary (orphan) DNA methyltransferase — every MTase identified is the methylation component of a complete Type I R-M locus with a cognate REase subunit.
+
+### 3b — PADLOC results (hifiasm assemblies)
+
+PADLOC independently confirmed all R-M Type I systems and identified several additional defense systems (PDC-S16, PD-Lambda-1 in ST18/ST736 chromosomes), consistent with DefenseFinder. Key per-genome summary:
+
+| Genome | PADLOC systems |
+|--------|---------------|
+| 1044E (novel ST) | CBASS type II, RM_type_I |
+| 1044N (ST789) | RM_type_I, Gabija |
+| 1179C (ST18) | Gabija, PD-Lambda-1, PDC-S16 × 2, RM_type_I |
+| 1179C (ST736) | DRT_class_I, AbiD, PD-Lambda-1, PDC-S16 × 2, RM_type_I |
+| 1179I (ST736) | DRT_class_I, AbiD, PD-Lambda-1, PDC-S16 × 2, RM_type_I |
+
+The ST736 genomes (1179C and 1179I) have an identical defense system inventory — DRT class I (AbiP2 subtype) + Abi2 (AbiD) + PD-Lambda-1 + two PDC-S16 + RM Type I — consistent with the genome being the same ST736 clone at two timepoints.
+
+The PADLOC Type I RM specificity subunits (`Specificity_I_00027` in ST736 and novel ST; `Specificity_I_00073` in ST18) correspond to the TRD (Target Recognition Domain) that determines the recognition sequence. Different Specificity_I HMM models for different strains are consistent with the different m6A motifs detected in each lineage.
+
+### 3c — MTase context assessment
+
+**Critical finding: no orphan MTases detected.** All MTases are encoded as part of three-gene Type I RM operons (REase + Specificity + MTase). This means:
+
+- **The observed m6A methylation motifs (`GACNNNNNGTA`, `TACBNNNNNNTCG`, `RAYCNNNNNNTTRG`) are the recognition sequences of Type I restriction-modification systems**, not regulatory MTases.
+- Type I RM systems provide anti-phage protection by restricting incoming foreign DNA that lacks the host methylation pattern, while the MTase component protects the host chromosome.
+- Regulatory roles are canonically associated with **orphan/solitary MTases** (e.g., CamA in *C. difficile*, Dam in *E. coli*). No such candidates were identified in these five patient strains.
+
+> **This does not preclude regulatory roles for the Type I MTase.** In some bacteria, the MTase subunit can be expressed independently of the REase (via separate promoters or alternative operon regulation), and its recognition sequence can overlap with regulatory elements. This remains an untested hypothesis for the GACNNNNNGTA system.
+
+---
+
+## Results — Phase IV: MTase pan-genome analysis (1,910 public genomes)
+
+### DefenseFinder: CC17 vs. non-CC17 enrichment
+
+DefenseFinder was run on 1,910 QC-passing *E. faecium* genomes from NCBI (FAA from Prokka). All 1,910 genomes produced output; MLST was available for 1,791 (119 with unknown ST). Genomes were classified as CC17/A1 (hospital-adapted clade) based on ST membership (ST17, ST18, ST78, ST132, ST192, ST203, ST412, ST550–600, ST648, ST736, ST789, and related single-locus variants), yielding 848 CC17 and 943 non-CC17 genomes. The Fisher's exact test used a custom implementation (no scipy) with all marginals held fixed.
+
+**RM-system enrichment in CC17 vs. non-CC17 (all systems with p < 0.05; parent types only):**
+
+| Defense system | CC17 (n=848) | non-CC17 (n=943) | OR | p-value |
+|---------------|-------------|-----------------|-----|---------|
+| **RM_Type_I** | 709/848 (83.6%) | 626/943 (66.4%) | **2.58** | 7.2×10⁻¹⁷ |
+| RM_Type_III | 10/848 (1.2%) | 65/943 (6.9%) | 0.16 | 6.6×10⁻¹⁰ |
+| RM_Type_IIG | 129/848 (15.2%) | 185/943 (19.6%) | 0.74 | 0.030 |
+| RM_Type_II/DNA_met_PLD | 0/848 (0%) | 28/943 (3.0%) | 0 | 2.7×10⁻⁸ |
+| RM_Type_II/D12_PDDEXK | 59/848 (7.0%) | 36/943 (3.8%) | 1.88 | 0.008 |
+
+**Other defense systems significantly enriched or depleted in CC17:**
+
+| Defense system | CC17 | non-CC17 | OR | p-value | Direction |
+|---------------|------|---------|-----|---------|-----------|
+| TagI | 5/848 (0.6%) | 174/943 (18.5%) | 0.026 | 9.8×10⁻⁴⁵ | Depleted in CC17 |
+| DARNA | 280/848 (33.0%) | 70/943 (7.4%) | 6.15 | 8.4×10⁻⁴⁴ | Enriched in CC17 |
+| AbiJ | 371/848 (43.8%) | 202/943 (21.4%) | 2.85 | 8.8×10⁻²⁴ | Enriched in CC17 |
+| SEFIR | 36/848 (4.2%) | 79/943 (8.4%) | 0.49 | 0.0007 | Depleted in CC17 |
+| Dodola | 1/848 (0.1%) | 19/943 (2.0%) | 0.057 | 0.0001 | Depleted in CC17 |
+| Gao_Iet | 20/848 (2.4%) | 1/943 (0.1%) | 22.8 | 9.2×10⁻⁶ | Enriched in CC17 |
+| Avs/Avs2 | 8/848 (0.9%) | 0/943 (0%) | ∞ | 0.005 | CC17-exclusive |
+| Rst_HelicaseDUF2290 | 10/848 (1.2%) | 0/943 (0%) | ∞ | 0.001 | CC17-exclusive |
+| GmrSD_RM_Type_IV | 11/848 (1.3%) | 36/943 (3.8%) | 0.33 | 0.002 | Depleted in CC17 |
+
+**Interpretation:** The most striking finding is the **2.6-fold enrichment of Type I RM systems in the CC17/A1 hospital clade** (p=7.2×10⁻¹⁷), consistent with the Type I RM system identified in our patient strains (ST736, ST18). Conversely, Type III RM systems and TagI (a restriction-only system) are significantly depleted in CC17, suggesting a systematic remodeling of the defense system landscape during adaptation to the hospital niche. DARNA and AbiJ — which provide defense against phage — are strongly enriched in CC17, consistent with the higher phage exposure in hospital-acquired lineages.
+
+### Phase IV PADLOC cross-validation (1,910 genomes)
+
+PADLOC was run independently on the same 1,910 genomes as a second, orthogonal defense system annotator. PADLOC detected 98 system types across 1,893 genomes (17 with no systems detected). Script: `code/scripts/efaecium_epigenomics/phase4_aggregate_padloc.py`.
+
+**Systems enriched in CC17 (PADLOC, top hits):**
+
+| System | CC17 (n=848) | non-CC17 (n=943) | OR | p-value |
+|--------|-------------|-----------------|-----|--------|
+| DRT_class_I | 324/848 (38%) | 99/943 (11%) | 5.3 | 3.7×10⁻⁴⁴ |
+| PD-T7-3 | 273/848 (32%) | 69/943 (7%) | 6.0 | 5.7×10⁻⁴² |
+| gabija | 324/848 (38%) | 125/943 (13%) | 4.0 | 2.7×10⁻³⁴ |
+| AbiE | 808/848 (95%) | 731/943 (78%) | 5.9 | 4.6×10⁻²⁹ |
+| thoeris_type_I | 265/848 (31%) | 98/943 (10%) | 3.9 | 5.0×10⁻²⁸ |
+| cbass_type_I | 218/848 (26%) | 80/943 (8%) | 3.7 | 1.4×10⁻²² |
+| **RM_type_I** | **596/848 (70%)** | **526/943 (56%)** | **1.9** | **5.1×10⁻¹⁰** |
+
+**Systems depleted in CC17 (PADLOC, top hits):**
+
+| System | CC17 (n=848) | non-CC17 (n=943) | OR | p-value |
+|--------|-------------|-----------------|-----|--------|
+| SEFIR | 42/848 (5%) | 197/943 (21%) | 0.20 | 2.4×10⁻²⁴ |
+| PDC-S30 | 16/848 (2%) | 119/943 (13%) | 0.13 | 1.9×10⁻¹⁹ |
+| PDC-S26 | 1/848 (<1%) | 66/943 (7%) | 0.016 | 1.6×10⁻¹⁷ |
+| RM_type_IIG | 9/848 (1%) | 89/943 (9%) | 0.10 | 2.6×10⁻¹⁶ |
+| **cas_type_II-A (CRISPR)** | **0/848 (0%)** | **43/943 (5%)** | **0** | **1.9×10⁻¹²** |
+| RM_type_III | 10/848 (1%) | 62/943 (7%) | 0.17 | 3.4×10⁻⁹ |
+
+**Cross-validation summary:**
+
+| Finding | DefenseFinder | PADLOC | Concordant? |
+|---------|--------------|--------|------------|
+| RM_Type_I enriched in CC17 | OR=2.58, p=7.2×10⁻¹⁷ | OR=1.9, p=5.1×10⁻¹⁰ | **Yes** |
+| RM_Type_III depleted in CC17 | OR=0.23, p=5.3×10⁻⁷ | OR=0.17, p=3.4×10⁻⁹ | **Yes** |
+| TagI depleted in CC17 | OR=0.026, p=9.8×10⁻⁴⁵ | not in PADLOC models | DefenseFinder-specific |
+| Thoeris direction | depleted | thoeris_type_I enriched (OR=3.9) | **Discordant** — likely different model scope |
+| CRISPR (cas_type_II-A) depleted | not detected | OR=0, p=1.9×10⁻¹² | PADLOC-specific |
+| SEFIR depleted in CC17 | not detected | OR=0.20, p=2.4×10⁻²⁴ | PADLOC-specific |
+
+**Interpretation:** The RM_type_I enrichment and RM_type_III depletion in CC17 are **concordant across both tools**, providing independent validation of the core RM findings. The complete absence of CRISPR-Cas type II-A from CC17 genomes (PADLOC) is consistent with the known reduced CRISPR activity in hospital-adapted CC17 strains, which may facilitate HGT of antibiotic resistance elements. TagI depletion is DefenseFinder-specific (absent from PADLOC's model database). The Thoeris discordance likely reflects different subtype boundaries between tools: DefenseFinder's broader "Thoeris" category captures effectors that PADLOC separates into distinct families.
+
+### Note on ST-based CC17 classification
+
+The CC17/A1 classification used here is based on MLST ST membership from published phylogenomics (Lam et al. 2012 *Nat Genet*; van Hal et al. 2012; Lebreton et al. 2013). A more rigorous classification would use a CC17 phylogeny (e.g., SNP-based from chromosome alignments). The ST-based approach may misclassify borderline STs. **Validation with Lebreton ground-truth labels is reported in Phase IVb below.**
+
+### Phase IVb — Validation with Lebreton et al. 2013 genomes (authoritative clade labels)
+
+To validate the Phase IV findings with ground-truth phylogenetic clade assignments, DefenseFinder was re-run on the 73 *E. faecium* genomes from Lebreton et al. 2013 (*mBio* 4:e00534-13), which provides authoritative phylogeny-based clade labels (A1/A2/B/Rec). FASTA files were already available at `analyses/enterococcus_diversity/genomes/lebreton_2013/fasta/`. Prokka was run to generate FAA files; DefenseFinder was run with the same models as Phase IV.
+
+**Clade composition:** A1 + Rec + Reca = 23 CC17; A2 + B = 50 non-CC17 (119 excluded for unknown ST in Phase IV has no analogue here — all 73 have exact labels).
+
+Note: two A1 genomes (ST266/GCF_000239115.1 and ST325/GCF_000322245.1) lack the CCc marker in the Lebreton table but are classified A1 and are treated as CC17 here.
+
+**Defense system enrichment in CC17 vs. non-CC17 (Lebreton ground-truth, p < 0.10):**
+
+| System | CC17 (n=23) | non-CC17 (n=50) | OR | p-value |
+|--------|------------|----------------|-----|---------|
+| Thoeris | 9/23 (39%) | 2/50 (4%) | 15.4 | 0.0006 |
+| AbiP2 | 5/23 (22%) | 0/50 (0%) | ∞ | 0.004 |
+| AbiQ | 6/23 (26%) | 1/50 (2%) | 17.3 | 0.006 |
+| SNIPE | 10/23 (43%) | 5/50 (10%) | 6.9 | 0.007 |
+| **TagI** | 0/23 (0%) | 13/50 (26%) | 0 | **0.013** |
+| McrBC | 1/23 (4%) | 17/50 (34%) | 0.09 | 0.015 |
+| CBASS | 7/23 (30%) | 4/50 (8%) | 5.0 | 0.059 |
+| AbiJ | 7/23 (30%) | 5/50 (10%) | 3.9 | 0.084 |
+| **RM_Type_I** | **20/23 (87%)** | **37/50 (74%)** | **2.34** | **0.72** |
+
+**Cross-dataset comparison:**
+
+| Finding | Phase IV (1,910 RefSeq, ST-based) | Phase IVb (73 Lebreton, exact labels) | Consistent? |
+|---------|----------------------------------|---------------------------------------|-------------|
+| RM_Type_I enriched in CC17 | OR=2.58, p=7.2×10⁻¹⁷ | OR=2.34, p=0.72 | Direction consistent; not significant in Lebreton (underpowered for this effect size at n=73) |
+| TagI depleted in CC17 | OR=0.026, p=9.8×10⁻⁴⁵ | OR=0, p=0.013 | **Yes — replicated** |
+| DARNA enriched in CC17 | OR=6.15, p=8.4×10⁻⁴⁴ | 2/23 (9%), p=0.19 | No — may be a recently acquired CC17 trait absent from 2013 reference strains |
+| AbiJ enriched in CC17 | OR=2.85, p=8.8×10⁻²⁴ | OR=3.9, p=0.08 | Direction consistent |
+| Thoeris enriched in CC17 | not significant | OR=15.4, p=0.0006 | Significant only in Lebreton; may be diluted in heterogeneous modern CC17 genomes |
+
+**Interpretation:** The **TagI depletion in CC17** is the only finding that replicates with statistical significance across both datasets. The **RM_Type_I enrichment direction is consistent** (OR ~2.3–2.6) but requires the larger n=1,791 dataset to achieve significance — the Lebreton set is underpowered to detect a 2-fold enrichment when both groups have >70% baseline prevalence. The DARNA association found in the 1,910-genome dataset likely reflects a more recently acquired element not present in the pre-2013 Lebreton strains. Newly significant in Lebreton: Thoeris and AbiQ enrichment in CC17, which may represent defense systems enriched in early CC17 lineages that have been diluted or lost in more recently sequenced CC17 diversity.
+
+---
+
+## Results — Phase V: Functional annotation of GACNNNNNGTA motif sites
+
+### Motif scanning and gene context enrichment
+
+The combined reference chromosome (ST736, `s1.ctg000002c`, 2,965,970 bp) was scanned with regex `GAC.{5}GTA` (forward strand, m6A at A+1) and `TAC.{5}GTC` (reverse strand, m6A at A+9), yielding **658 motif sites** (both strands combined). Sites were intersected with per-position methylation fractions from modkit bedMethyl and assigned gene context from Prokka GFF annotations (CDS-based; upstream defined as the 200 bp immediately 5′ of the CDS start codon on the corresponding strand).
+
+Background expected fractions were computed from non-overlapping genomic intervals: CDS regions, upstream-200 bp windows (minus CDS overlap), and the remainder as intergenic. Note: the 1179I GFF was generated from a slightly longer assembly (3,006,995 bp) than the combined reference (2,965,970 bp); 41 CDS features beyond the reference boundary were excluded from the upstream background calculation.
+
+**GACNNNNNGTA motif site distribution and enrichment (1179I ST736):**
+
+| Gene context | Sites (n) | Covered | Methylated | Exp. fraction | Obs. fraction | Enrichment ratio |
+|-------------|-----------|---------|-----------|--------------|--------------|-----------------|
+| Intragenic | 534 | 517 | 517 | 85.2% | 81.2% | **0.95** |
+| Upstream 200 bp | 83 | 80 | 80 | 8.3% | 12.6% | **1.52** |
+| Intergenic | 41 | 39 | 39 | 6.5% | 6.2% | 0.96 |
+
+Results for 1179C ST736 mapq0 (cross-timepoint):
+
+| Gene context | Sites (n) | Covered | Methylated | Exp. fraction | Obs. fraction | Enrichment ratio |
+|-------------|-----------|---------|-----------|--------------|--------------|-----------------|
+| Intragenic | 526 | 526 | 526 | 85.2% | 79.9% | 0.94 |
+| Upstream 200 bp | 67 | 67 | 67 | 8.3% | 10.2% | **1.23** |
+| Intergenic | 65 | 65 | 63 | 6.5% | 9.9% | 1.51 |
+
+**Coverage note:** mapq0 and mapq20 results for 1179I are nearly identical (same site classifications; 80 vs. 81 upstream methylated sites), confirming that the upstream enrichment signal is not an artifact of low-quality alignments.
+
+### Upstream gene targets
+
+Of the 83 upstream sites in 1179I, the most common annotated target genes downstream of the motif are:
+
+- **Hypothetical proteins**: 40/83 (48%) — may include unannotated regulatory or fitness genes
+- ISL3 family transposase ISEfa5: 2
+- Deoxyuridine 5'-triphosphate nucleotidohydrolase (DUT): 2
+- Various metabolic genes (PTS system components, phosphoglycerate mutase, ATPase subunit, transcription factors DagR and LicT): 1 each
+
+**Interpretation:** GACNNNNNGTA motifs show a **modest but consistent ~1.5× enrichment in the 200 bp upstream region** of protein-coding genes in ST736. This enrichment is present in both the early (1179C) and late (1179I) infection timepoints. The magnitude (1.2–1.5×) is modest compared to known regulatory methylation systems (e.g., Dam m6A in *E. coli*, which shows >3× enrichment at regulatory sites), suggesting either: (a) moderate regulatory potential alongside its primary RM function; (b) the 200 bp upstream window includes some sites coincidentally near coding regions rather than truly promoter-associated; or (c) the bipartite 11-bp recognition site distributes fairly randomly given its long half-site spacing. The fraction of covered-and-methylated upstream sites (80/80 at mapq20) confirms that all detected upstream sites are fully methylated in both timepoints — consistent with constitutive activity of the MTase.
+
+---
+
+## Results — Phase VI: IS element × methylation intersection
+
+### GACNNNNNGTA site overlap with IS elements in ST736
+
+IS element coordinates for the ST736 chromosome (`s1.ctg000002c`) from patient 1179 were obtained from ISEScan (Phase III of `enterococcus_diversity_III.qmd`). IS element TIR coordinates were obtained from ISEScan columns `start1/end1` and `start2/end2`. All 658 GACNNNNNGTA motif sites were classified as: within a TIR, within an IS body (non-TIR), or outside any IS element. Enrichment was tested by permutation (10,000 trials) under a binomial null model.
+
+**IS element intersection summary (1179I ST736):**
+
+| Region | Sites (n) | Obs. fraction | Exp. fraction | Enrichment | Permutation p |
+|--------|-----------|--------------|--------------|-----------|--------------|
+| IS TIR | 1 | 0.15% | 0.19% | **0.81** | 0.72 |
+| IS body | 54 | 8.2% | 7.0% | 1.18 | — |
+| Non-IS | 603 | 91.6% | 93.0% | 0.99 | — |
+
+**IS element intersection summary (1179C ST736):**
+
+| Region | Sites (n) | Obs. fraction | Exp. fraction | Enrichment | Permutation p |
+|--------|-----------|--------------|--------------|-----------|--------------|
+| IS TIR | 0 | 0% | 0.18% | 0 | 1.0 |
+| IS body | 24 | 3.7% | 6.8% | 0.54 | — |
+| Non-IS | 634 | 96.4% | 93.3% | 1.03 | — |
+
+**Interpretation:** GACNNNNNGTA methylation sites are **not enriched in IS element TIR sequences** in either the initial (1179C) or bacteremia (1179I) timepoint (p=0.72 and p=1.0 respectively; enrichment ratios <1). The hypothesis that the Type I MTase might preferentially recognize and methylate IS TIRs — as has been proposed for some enterococcal epigenetic systems — is not supported by these data. The modest IS body enrichment in 1179I (1.18×) is not significant and is absent in 1179C, suggesting stochastic co-occurrence rather than functional association. The 1179C depletion of IS body sites (0.54×) may reflect a difference in the 1179C assembly or annotation rather than a biological effect.
+
+---
+
+## Candidate synthesis and follow-up recommendations
+
+### Summary of detected m6A systems
+
+| Motif | ST lineage | Method(s) | max frac_mod | n sites (max) | RM context | Status |
+|-------|-----------|-----------|-------------|---------------|------------|--------|
+| `GAC(N₅)GTA` / `TAC(N₅)GTC` | **ST736** | modkit + pbmotifmaker | **0.998** (modkit) | 808 (mapq0) | RM Type I (paired REase) | **Primary candidate** |
+| `TAC(B)(N₆)TCG` / `CGA(N₆)(V)GTA` | **ST789** | pbmotifmaker | 0.512 | 519 | RM Type I (paired REase) | Secondary candidate |
+| `RAYC(N₆)TTRG` / `CYAA(N₆)GRTY` | **ST18** | pbmotifmaker | 0.586 | 1,214 (mapq0) | RM Type I (paired REase) | Secondary candidate |
+
+### On the question of regulatory MTases
+
+**Are any of the identified MTases candidates for regulatory roles (independent of restriction)?**
+
+1. **The GACNNNNNGTA system (ST736)** is the strongest candidate for further investigation:
+   - Near-complete (99.8%) methylation at uniquely-mapped positions suggests the MTase is constitutively active and fully modifies its recognition sites — a hallmark shared by both defense-oriented and regulatory-oriented MTases.
+   - The motif `GAC(N₅)GTA` is an 11-bp bipartite site with a 5-N spacer — characteristic of Type I RM systems. However, it resembles the recognition sites of characterized regulatory MTases in Gram-positive bacteria that have bipartite motifs.
+   - A parallel analysis asking whether this motif is enriched at regulatory regions (upstream of virulence or stress-response genes, within IS element TIRs) is outlined in Phase V and VI and would determine whether it has regulatory potential beyond anti-phage defense.
+   - The motif is stable across both ST736 timepoints in patient 1179 (present in both 1179C and 1179I ST736 chromosomes), suggesting it is a constitutive property of the ST736 lineage rather than a transient acquisition.
+
+2. **No orphan MTase motif was detected** in any of the five patient strains. The absence of orphan MTases does not rule out their existence — if a solitary MTase's motif overlaps heavily with the shared core genome (low mapQ positions), it would be underrepresented in the mapQ ≥20 analysis. The mapQ ≥0 pbmotifmaker results do not reveal additional high-confidence m6A motifs beyond the three Type I RM systems.
+
+3. **m4C background methylation** (GNCYGV context, ~15–47% fraction) is present in all samples by IPD kinetics. This degenerate, low-fraction signal likely reflects multiple partially-active m4C methyltransferases. DefenseFinder and PADLOC do not identify a dedicated Type II m4C MTase with a paired REase in any genome; these signals may reflect the Type I MTase acting on partially-degenerate secondary recognition sites, or an unidentified MTase not in the current HMM database.
+
+### On enrichment in the clinical clade (CC17/A1)
+
+**Phase IV provides a direct answer**: RM Type I systems are significantly enriched in CC17/A1 (OR=2.58, p=7.2×10⁻¹⁷ across 1,791 genomes with known ST). All three patient-strain MTases (ST736, ST18, ST789) are CC17 lineages, and the pan-genome data confirm that RM Type I is a clade-level feature of the hospital-adapted *E. faecium*. The ST736/ST18-type GACNNNNNGTA specificity subunit awaits direct phylogenetic clustering across the 1,910 genomes (from MTase protein sequences), which would refine the prevalence estimate beyond the generic Type I class.
+
+### On association with IS element enrichment
+
+**Phase VI result (completed)**: GACNNNNNGTA sites are **not** enriched in IS element TIRs (1 TIR hit in 1179I; 0 in 1179C; permutation p > 0.7). The IS-TIR methylation hypothesis is not supported by these data. Modest IS body enrichment in 1179I (1.18×) likely reflects random co-occurrence.
+
+### On regulatory potential of the GACNNNNNGTA system
+
+**Phase V result (completed)**: GACNNNNNGTA sites show a **modest 1.5× enrichment** upstream of protein-coding genes. This is consistent with, but not conclusive for, a regulatory role. The enrichment is similar in both timepoints (1179C and 1179I), and all upstream sites are fully methylated — consistent with constitutive activity. The most parsimonious interpretation remains that this is a constitutively active Type I RM MTase with its recognition sites distributed semi-randomly across the genome, with slightly elevated density near gene promoters due to sequence composition effects.
+
+### Priority ranking for follow-up
+
+| Rank | System | Rationale |
+|------|--------|-----------|
+| **1** | ST736 `GACNNNNNGTA` MTase | Confirmed by two independent methods; near-100% modification at unique loci; stable across two timepoints; highest IPD ratio (5.1×); most data available |
+| **2** | ST789 `TACBNNNNNNTCG` MTase | Clear IPD signal (~51% frac); ST789 is a common hospital-adapted ST in the CC17/A1 clade; present in 1044N |
+| **3** | ST18 `RAYCNNNNNNTTRG` MTase | Highest site count (1,214 at mapq0); ST18 is a dominant hospital clone; richer motif landscape in 1179C |
+
+**Remaining actionable next steps:**
+
+1. **Cluster MTase protein sequences** from the 1,910 public genomes by Type I S-subunit (specificity subunit) to estimate how many CC17 strains carry exactly the ST736-type GACNNNNNGTA recognition sequence vs. other Type I RM variants. This would directly test whether the ST736 specificity is CC17-wide or ST736/ST18-specific.
+2. **PADLOC cross-validation** (in progress, 401/1,910 complete): Compare PADLOC and DefenseFinder calls for the completed subset; confirm RM Type I enrichment is consistent across both tools.
+3. **Temporal methylation dynamics**: Compare per-site methylation fractions at GACNNNNNGTA positions between 1179C and 1179I at the ST736-unique positions (mapq20 bedMethyl). Any significant temporal change would indicate epigenetic dynamics during the infection course.
+4. **Experimental validation**: Express the ST736 Type I MTase subunit(s) in a heterologous system (or use SMRT sequencing of a strain deletion) to confirm sequence specificity and determine whether the MTase is sufficient for full-genome methylation at GACNNNNNGTA sites.

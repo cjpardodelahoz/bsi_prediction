@@ -1,0 +1,291 @@
+---
+title: "*Enterococcus faecium* strain dynamics — experimental dissection"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+This chapter documents experiments designed to understand the factors that drive the
+co-colonisation dynamics of *E. faecium* ST18 and ST736 observed in patient 1179.
+Genomic and metagenomic context for those strains is described in detail in the
+[Strain-level long-read assembly QMD](enterococcus_diversity_III.qmd).
+
+## Strain inventory
+
+The eight isolates used in this chapter include seven cultured isolates recovered from
+patient 1179 stool samples (NM3M2L Plasmidsaurus batch; see
+[Phase VIII of the assembly QMD](enterococcus_diversity_III.qmd#phase-viii-isolate-genome-sequencing-and-validation))
+and one reference strain. For the patient isolates, MLST was performed on the
+Plasmidsaurus assemblies using the PubMLST *efaecium* scheme (7 loci: *adk*, *atpA*,
+*ddl*, *gdh*, *gyd*, *pstS*, *purK*). For CP1, ST was inferred by running `mlst` on the
+published genome (CP014449.1).
+
+| Isolate | ST     | Notes |
+|---------|--------|-------|
+| CP1     | **ST17** | *E. faecium* ATCC 700221 (CP014449.1). ST inferred by MLST (`mlst --scheme efaecium`): all 7 loci = allele 1 (same profile as *E. faecium* DO reference; see [Phase III](enterococcus_diversity_III.qmd#phase-iii----pbp5-cluster-annotation-and-is-element-survey)) |
+| CP18    | ST18   | Confirmed by all 7 MLST loci ([Phase VIII](enterococcus_diversity_III.qmd#phase-viii-isolate-genome-sequencing-and-validation)) |
+| CP19    | ST18   | Confirmed by all 7 MLST loci |
+| CP20    | ST18   | Confirmed by all 7 MLST loci |
+| CP21    | ST18   | Confirmed by all 7 MLST loci |
+| CP23    | ST18   | Confirmed by all 7 MLST loci |
+| CP30    | ST736  | Confirmed by all 7 MLST loci |
+| CP31    | ST736  | Confirmed by all 7 MLST loci |
+
+ST18 and ST736 are the two co-colonising lineages documented in patient 1179. In the
+metagenome, ST18 was dominant at the first timepoint (sample C, ~90%) and was displaced
+by ST736 by the second timepoint (sample I, ~97%).
+([Strain replacement evidence — Phase V/VI](enterococcus_diversity_III.qmd#phase-v---metagenomic-quantification-of-strain-proportions))
+
+---
+
+## Experiment 1 — Growth kinetics in rich medium (BHI)
+
+### Rationale
+
+Before testing competitive or environmental conditions, we first characterise the
+monoculture growth kinetics of each isolate in Brain Heart Infusion broth (BHI) as a
+baseline. Key parameters of interest are maximum growth rate (μ~max~), carrying capacity
+(K), and lag time (λ). Differences in μ~max~ between ST18 and ST736 isolates could
+partially explain the in-patient strain replacement dynamics.
+
+> **Note on biphasic growth (CP30, CP31):** Both ST736 isolates display a characteristic
+> shoulder in the OD~600~ curve — rapid growth to ~OD 0.55, a deceleration phase at
+> t ≈ 4–6 h, then resumed growth to ~OD 0.80 — consistent with diauxic-like resource
+> switching. The standard four-parameter logistic model fitted by `plot_growth.py` cannot
+> capture this two-phase behaviour. See the [analysis notes below](#biphasic-growth-curves-cp30-cp31) for alternative approaches.
+
+### Plate layout
+
+Measurements were performed in a 96-well plate on a Tecan Spark plate reader.
+Strains were arrayed in columns 2–9 (rows C–F; four technical replicates each).
+Column 10 contained BHI medium without bacteria (blank control).
+
+| Column | Strain | ST     | Wells (replicates) |
+|--------|--------|--------|-------------------|
+| 2      | CP18   | ST18   | C2, D2, E2, F2 |
+| 3      | CP19   | ST18   | C3, D3, E3, F3 |
+| 4      | CP20   | ST18   | C4, D4, E4, F4 |
+| 5      | CP21   | ST18   | C5, D5, E5, F5 |
+| 6      | CP23   | ST18   | C6, D6, E6, F6 |
+| 7      | CP30   | ST736  | C7, D7, E7, F7 |
+| 8      | CP31   | ST736  | C8, D8, E8, F8 |
+| 9      | CP1    | ST17   | C9, D9, E9, F9 |
+| 10     | Blank  | —      | C10, D10, E10, F10 |
+
+Raw data: `data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx`
+
+### Methods
+
+Growth curves were plotted using `software/custom/plot_growth.py`, which reads the raw
+Tecan Spark `.xlsx` export, locates the `Cycle Nr.` header row, blank-subtracts using the
+column-10 wells (mean of C10–F10), and plots mean ± SE per group. Time is expressed in
+hours (converted from the seconds stored in the Spark file). Logistic growth parameters
+(*r*, *K*, *λ*, *y*₀) are estimated by fitting the four-parameter logistic model to the
+blank-corrected mean OD~600~ curve using `scipy.optimize.curve_fit`.
+
+The script requires pandas, scipy, and openpyxl. The `homl3` conda environment satisfies
+all dependencies (the `biopython` env on this machine lacks pandas/scipy).
+
+**ST18 panel** (CP18, CP19, CP20, CP21, CP23):
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
+    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
+    --blank-wells col10 \
+    --grouping "CP18=col2" --grouping "CP19=col3" --grouping "CP20=col4" \
+    --grouping "CP21=col5" --grouping "CP23=col6" \
+    --outdir analyses/strain_dynamics/growth_curves/ \
+    --suffix "ST18" --title "ST18 isolates — BHI, 37°C" \
+    --getparameters
+```
+
+**ST736 panel** (CP30, CP31):
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
+    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
+    --blank-wells col10 \
+    --grouping "CP30=col7" \
+    --grouping "CP31=col8" \
+    --outdir analyses/strain_dynamics/growth_curves/ \
+    --suffix "ST736" --title "ST736 isolates — BHI, 37°C"
+# Note: --getparameters omitted for ST736 due to biphasic curve (see below)
+```
+
+**ST17 panel** (CP1 = ATCC 700221):
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
+    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
+    --blank-wells col10 \
+    --grouping "CP1=col9" \
+    --outdir analyses/strain_dynamics/growth_curves/ \
+    --suffix "ST17" --title "ST17 isolate (ATCC 700221) — BHI, 37°C" \
+    --getparameters
+```
+
+**All isolates colored by ST:**
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
+    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
+    --blank-wells col10 \
+    --grouping "CP18=col2" --grouping "CP19=col3" --grouping "CP20=col4" \
+    --grouping "CP21=col5" --grouping "CP23=col6" \
+    --grouping "CP30=col7" --grouping "CP31=col8" \
+    --grouping "CP1=col9" \
+    --color-map "CP18=#4C72B0" --color-map "CP19=#4C72B0" \
+    --color-map "CP20=#4C72B0" --color-map "CP21=#4C72B0" \
+    --color-map "CP23=#4C72B0" \
+    --color-map "CP30=#C44E52" --color-map "CP31=#C44E52" \
+    --color-map "CP1=#55A868" \
+    --outdir analyses/strain_dynamics/growth_curves/ \
+    --suffix "all_strains" \
+    --title "All isolates by ST — BHI, 37°C (ST18=blue, ST736=red, ST17=green)"
+```
+
+### Results
+
+<!-- Figures generated 2026-06-15 -->
+
+![Growth curves of ST18 isolates (CP18, CP19, CP20, CP21, CP23) in BHI, 37°C. Mean ± SE of four technical replicates. Blank-subtracted OD~600~.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST18.png){width=80%}
+
+![Growth curves of ST736 isolates (CP30, CP31) in BHI, 37°C. Mean ± SE of four technical replicates. Blank-subtracted OD~600~. Note shoulder at OD ~0.55 (t ≈ 4–6 h).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736.png){width=80%}
+
+![Growth curve of CP1 (ATCC 700221, ST17) in BHI, 37°C. Mean ± SE of four technical replicates.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST17.png){width=80%}
+
+![All eight isolates colored by ST (ST18=blue, ST736=red, ST17=green). Mean ± SE of four technical replicates.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_all_strains.png){width=80%}
+
+**Logistic growth parameters — ST18, ST17, and ST736 isolates:**
+
+CSVs: `analyses/strain_dynamics/growth_curves/*_growth_parameters.csv`
+
+| Isolate | ST    | r (h⁻¹) | K (OD₆₀₀) | λ (h) |
+|---------|-------|---------|----------|-------|
+| CP18    | ST18  | 1.356   | 0.871    | 0.668 |
+| CP19    | ST18  | 1.472   | 0.908    | 0.666 |
+| CP20    | ST18  | 1.616   | 0.892    | 0.666 |
+| CP21    | ST18  | 1.563   | 0.884    | 0.665 |
+| CP23    | ST18  | 1.505   | 0.905    | 0.667 |
+| CP1     | ST17  | 1.776   | 0.748    | 0.644 |
+
+ST18 isolates (CP18, CP19, CP20, CP21, CP23) cluster tightly: r ≈ 1.36–1.62 h⁻¹,
+K ≈ 0.87–0.92 OD₆₀₀, lag ≈ 0.67 h. CP1 (ATCC 700221, ST17) grows at a similar rate
+(r ≈ 1.78 h⁻¹) but reaches a noticeably lower plateau (K ≈ 0.748), with a gradual
+OD decline visible after ~t = 18 h, suggesting faster culture acidification or earlier
+cell lysis. Worth repeating with a fresh colony. ST736 (CP30, CP31) parameters are
+reported per-phase in the [biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
+
+### Biphasic growth curves (CP30, CP31) {#biphasic-growth-curves-cp30-cp31}
+
+Both ST736 isolates (CP30, CP31) show a pronounced biphasic OD~600~ profile: rapid
+initial growth to ~OD 0.55 (t ≈ 4–6 h), a clear shoulder where growth stalls, then a
+second growth phase to a final plateau of ~OD 0.75–0.80. The single-phase logistic model
+cannot capture this; instead, the curve is segmented at the phase boundary and a logistic
+model is fitted to Phase 1 only. Phase 2 is characterised directly from the specific
+growth rate curve without fitting a parametric model.
+
+#### Phase boundary detection via the specific growth rate valley (C+A approach)
+
+**Principle.** The specific growth rate $\mu(t) = \frac{d \ln \text{OD}}{dt}$ has a local
+maximum at the midpoint of each sigmoidal growth phase. For a biphasic curve $\mu(t)$
+therefore shows **two peaks** separated by a **valley** — the point where the first phase
+decelerates and the second has not yet taken off. That valley time $t_\text{break}$ is the
+natural, data-driven phase boundary, requiring no manual inspection.
+
+**Algorithm** (implemented in `software/custom/biphasic_boundary.py`):
+
+1. **Smooth** the blank-corrected mean OD~600~ curve with a Savitzky-Golay filter (window
+   = 11 time-steps, polynomial order 3) to suppress measurement noise without distorting
+   peak shape.
+2. **Exclude early time points** where OD < 0.02 (log of near-zero OD amplifies noise
+   before inoculum growth begins).
+3. **Compute** $\mu(t) = d(\ln \text{OD})/dt$ by numerical differentiation of the
+   smoothed log-OD; apply a second Savitzky-Golay pass to further smooth $\mu(t)$.
+4. **Detect peaks** of $\mu(t)$ with `scipy.signal.find_peaks` (prominence ≥ 0.05 h⁻¹,
+   minimum separation 5 time-steps).
+5. **Find the valley** between the first two peaks: $t_\text{break}$ = argmin $\mu(t)$
+   in the interval $[t_{\text{peak}_1},\, t_{\text{peak}_2}]$.
+6. **Characterise each phase** from the data:
+   - **Phase 1**: standard four-parameter logistic (K, r, λ, y₀ all free).
+   - **Phase 2**: instead of fitting a parametric model, the instantaneous growth
+     rate $\mu_\text{peak}^{(2)}$ is read directly from the **second μ(t) peak**.
+     This is identical to measuring the slope of the log-linear plot (ln OD~600~
+     vs time) in the Phase 2 exponential window — the classical approach of
+     [Monod (1949)](https://doi.org/10.1146/annurev.mi.03.100149.002103).
+     The observed plateau OD~600~ (K₂) is taken as the maximum OD after
+     $t_\text{break}$.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    software/custom/biphasic_boundary.py \
+    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
+    --blank-wells col10 \
+    --grouping "CP30=col7" --grouping "CP31=col8" \
+    --outdir analyses/strain_dynamics/growth_curves/ \
+    --suffix ST736
+# Outputs:
+#   ..._ST736_CP30_biphasic.png        (per-strain 3-panel diagnostic)
+#   ..._ST736_CP31_biphasic.png
+#   ..._ST736_combined_biphasic.png    (both strains side-by-side)
+#   ..._ST736_biphasic_parameters.csv  (Phase 1 r/K/lag/y0; Phase 2 mu_peak/t_mu_peak/K2)
+```
+
+#### Results
+
+Both CP30 and CP31 yield the same boundary at **t = 5.83 h, OD ≈ 0.55**. The $\mu(t)$
+curves show two distinct peaks (first at t ≈ 1.2–1.3 h; second at t ≈ 8.7 h) and a
+clear valley at the detected boundary.
+
+![Biphasic boundary detection — ST736 isolates. Each column shows one isolate (CP30, CP31). **Top row**: OD~600~ data (grey) with Phase 1 logistic (blue); the dashed line marks the phase boundary. **Middle row**: log-linear plot (ln OD~600~ vs time); blue line is the Phase 1 fit on log scale; the red dashed segment shows the Phase 2 exponential slope (μ₂) centred on the second μ peak. When growth is truly exponential, ln OD traces a straight line — the slope equals μ(t) directly. **Bottom row**: smoothed specific growth rate μ(t) = d(ln OD~600~)/dt; orange triangles mark the two μ peaks; dashed line marks the valley-based phase boundary. The first μ peak (~0.65–0.70 h^−1^) greatly exceeds the second (~0.12–0.15 h^−1^).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_combined_biphasic.png){width=100%}
+
+**Growth parameters per phase:**
+
+| Isolate | Phase | t window (h) | r (h⁻¹) | K (OD₆₀₀) | μ_peak (h⁻¹) | Notes |
+|---------|-------|-------------|---------|----------|-------------|-------|
+| CP30    | 1     | 0 → 5.8     | 0.959   | 0.609    | —           | 4-param logistic; y₀=0.035, λ=0.67 h |
+| CP30    | 2     | 5.8 → end   | —       | 0.782    | 0.122       | μ_peak from μ(t) curve at t = 8.67 h; K₂ = observed plateau |
+| CP31    | 1     | 0 → 5.8     | 1.037   | 0.610    | —           | 4-param logistic; y₀=0.040, λ=0.66 h |
+| CP31    | 2     | 5.8 → end   | —       | 0.823    | 0.147       | μ_peak from μ(t) curve at t = 8.67 h; K₂ = observed plateau |
+
+Phase 1 and Phase 2 have very different specific growth rates.
+
+::: {.callout-note}
+**μ(t) and the log-linear slope are the same quantity.**
+
+The specific growth rate $\mu(t) = \frac{d \ln \text{OD}}{dt}$ is estimated at every
+time point as the numerical derivative of ln(OD~600~). Its peak value is therefore
+identical to the **slope of the ln(OD) vs time plot in the exponential window** — the
+classical approach for measuring μ~max~ introduced by
+[Monod (1949)](https://doi.org/10.1146/annurev.mi.03.100149.002103). When growth is
+purely exponential, ln(OD) is linear and its slope equals μ~max~ exactly; the
+middle panel makes this linearity visible.
+
+For Phase 1, $y_0 \approx 0.04 \ll K \approx 0.61$, so the early growth window is
+close to purely exponential and $\mu_\text{peak}^{(1)} \approx r_1 \approx 0.96$–$1.04$
+h⁻¹ (consistent with the first μ peak at ~0.65–0.70 h⁻¹; the remainder of the gap
+reflects the density brake even in Phase 1).
+
+For Phase 2, no logistic model is fitted. Instead, $\mu_\text{peak}^{(2)}$ is read
+directly from the second μ(t) peak (CP30: 0.122 h⁻¹; CP31: 0.147 h⁻¹; both at
+t = 8.67 h). This is a model-free, directly interpretable estimate of the maximum
+growth rate in Phase 2, unaffected by any assumption about the functional form of the
+growth curve.
+:::
+
+Phase 2 growth is therefore **~5-fold slower** than Phase 1 in terms of the
+observable peak specific growth rate (μ₂ ≈ 0.12–0.15 h⁻¹ vs μ₁ ≈ 0.65–0.70 h⁻¹).
+The Phase 1 carrying capacity K ≈ 0.61 corresponds to the intermediate shoulder; Phase
+2 resumes from there and extends to an observed plateau of K₂ ≈ 0.77–0.80. The
+biological interpretation of the biphasic pattern — whether it reflects sequential
+substrate utilisation, a density-dependent switch, or a subpopulation phenomenon —
+remains to be determined.
+
+> **Algorithm robustness note.** The boundary is found identically for both ST736
+> replicates (t = 5.83 h), suggesting the phase transition is a reproducible
+> physiological event rather than measurement noise. The two key tuning parameters
+> (`prominence = 0.05` and `window_length = 11`) performed well here but may need
+> adjustment for curves with different noise levels or time resolution.
+

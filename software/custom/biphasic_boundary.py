@@ -262,12 +262,15 @@ def main():
         p1_fit = fit_phase1(time_arr[mask1], od_mean[mask1])
 
         if p1_fit is not None:
+            mu1_peak = float(mu_smooth[peaks[0]]) if len(peaks) >= 1 else None
             print(f"  Phase 1 (t \u2264 {t_break:.1f} h): "
-                  f"r={p1_fit[1]:.3f} h\u207b\u00b9, K={p1_fit[0]:.3f}, lag={p1_fit[2]:.2f} h")
+                  f"r={p1_fit[1]:.3f} h\u207b\u00b9, K={p1_fit[0]:.3f}, lag={p1_fit[2]:.2f} h"
+                  + (f", \u03bc_peak={mu1_peak:.3f} h\u207b\u00b9" if mu1_peak else ""))
             param_rows.append(dict(grouping=name, phase=1,
                                    t_max=round(t_break, 2),
                                    r=p1_fit[1], K=p1_fit[0],
-                                   lag=p1_fit[2], y0=p1_fit[3]))
+                                   lag=p1_fit[2], y0=p1_fit[3],
+                                   mu_peak=round(mu1_peak, 4) if mu1_peak else None))
 
         # Phase 2: characterise from the \u03bc(t) peak (model-free Monod approach)
         mu2_peak = mu2_t = K2_obs = None
@@ -307,10 +310,6 @@ def main():
         od_pos = np.where(od_mean > 0, od_mean, np.nan)
         ax_ln.plot(time_arr, np.log(od_pos), "o", ms=3, color="#888",
                    alpha=0.6, label="ln(OD) data")
-        if p1_fit is not None:
-            t_f1 = np.linspace(time_arr[mask1][0], t_break, 300)
-            ax_ln.plot(t_f1, np.log(np.clip(logistic4(t_f1, *p1_fit), 1e-9, None)),
-                       "b-", lw=2, label="Phase 1 fit")
         ax_ln.axvline(t_break, ls="--", color="k", lw=1, alpha=0.7)
         # Annotate Phase 2 exponential slope from μ peak
         if mu2_peak is not None:
@@ -397,11 +396,6 @@ def main():
             od_pos = np.where(odm > 0, odm, np.nan)
             ax_ln.plot(time_arr, np.log(od_pos), "o", ms=3, color="#888",
                        alpha=0.6, label="ln(OD)")
-            if p1 is not None:
-                t_f1 = np.linspace(time_arr[mk1][0], tb, 300)
-                ax_ln.plot(t_f1,
-                           np.log(np.clip(logistic4(t_f1, *p1), 1e-9, None)),
-                           "b-", lw=2, label="Phase 1 fit")
             ax_ln.axvline(tb, ls="--", color="k", lw=1, alpha=0.7)
             if mu2_p is not None:
                 idx_p2 = int(np.argmin(np.abs(time_arr - mu2_tp)))

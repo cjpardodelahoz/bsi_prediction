@@ -850,6 +850,70 @@ The pbp5 ±5 CDS neighborhood was extracted from 1,905 of 1,910 QC-pass public g
 
 ![IS element family frequency in the pbp5 neighborhood by ST (public genomes only). IS982 dominates the extended window in ST18; IS256 and IS6 are the primary directly-flanking families. ST736 has no IS elements in this region.](../../document/plots/pbp5_public_is_summary.png)
 
+### Prong 4 — Beta-lactam resistance gene landscape
+
+#### Goal
+
+Beyond `pbp5`, we surveyed all beta-lactam-relevant genes across the four circulating STs: acquired beta-lactamases, the full class A PBP complement, and the broader cell wall biosynthesis machinery that co-evolves with beta-lactam pressure.
+
+**Input genomes (14 total):**
+
+| Source | Genomes | Content |
+|--------|---------|---------|
+| hifiasm-meta MAG chromosomes | 5 | Chromosomal genes only (circular chromosomes from metagenomes) |
+| Plasmidsaurus full assemblies | 9 | All contigs (chromosome + all plasmids, Prokka-annotated) |
+
+#### Prong 4b — Acquired beta-lactamase screen
+
+We searched all 14 genomes with both abricate (CARD and NCBI databases) and NCBI AMRFinder (`--organism Enterococcus`).
+
+**Result: no acquired beta-lactamases detected in any genome.**
+
+AMRFinder did identify **PBP5 point mutations** in all genomes, consistent with the intrinsic ampicillin resistance of *E. faecium*:
+
+- `pbp5_A499T`, `E629V`, `M485A`, `M426I`, `N496K`, `S466SS` allele variants detected
+
+**Note on "class C beta-lactamase" in Prokka GBK files.** Prokka labels certain DD-peptidase entries as *"class C beta-lactamase"* based on the *E. faecium* DO reference gene. These annotations appear in ST18 and ST789 genomes. They were **not** flagged by CARD, NCBI, or AMRFinder curated databases, confirming they are Prokka annotation artifacts (misannotated chromosomal DD-peptidases), not acquired resistance genes.
+
+VanA cluster genes (vanA/H/R/S/X/Y/Z) were confirmed in all genomes, consistent with VRE phenotype (carried on G02 Tn1546 plasmid).
+
+#### Prong 4c — Class A PBP within-patient amino acid comparison
+
+We extracted the protein sequences for all class A PBPs and cell wall enzymes annotated by Prokka in the *E. faecium* DO reference, then ran BLASTp all-vs-all per gene across the 14 genomes to compare the within-patient ST pairs.
+
+![Within-patient pairwise AA identity for PBPs and cell wall enzymes. Mismatches > 0 are labelled with % identity and AA count. Dashed line separates PBPs (above) from cell wall enzymes (below).](../../analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png)
+
+**Key findings:**
+
+- **ponA (PBP1, transglycosylase/transpeptidase)** is 100% identical across all within-patient comparisons — the primary peptidoglycan polymerase is fully conserved.
+- **pbp1B** is the most divergent PBP: 22–23 AA differences in both patients (≈97% identity), suggesting ST-level divergence predating co-colonisation.
+- **pbp2B2** is absent from all ST736 genomes (both hifiasm and Plasmidsaurus); it is only present in ST18 and ST789 — an ST-specific gene.
+- **pbp5** is 100% identical between ST18 and ST736 (patient 1179) but has 2 AA differences between the novel ST and ST789 (patient 1044), indicating distinct pbp5 alleles between the two patients' STs.
+- **pbp2A, pbpA** show minor divergence (1–2 AA) between STs but are otherwise conserved.
+- **pbp2B** is 100% identical ST18 vs ST736 but diverges by 8 AA between novel ST and ST789.
+- Mur biosynthesis enzymes (murA–G) are largely identical; murF carries the most divergence (4 AA, ST18 vs ST736).
+- **lrgA** (murein hydrolase regulator) has 2 AA differences between ST18 and ST736 in patient 1179.
+
+#### Prong 4d — Cell wall gene survey
+
+We swept all 14 Prokka GBKs with a comprehensive list of cell wall-related keywords (PBP, Mur, transpeptidase, transglycosylase, glucosaminidase, amidase, hydrolase, vancomycin, Ddl, FtsW/Z, LtgA/LysM, etc.), extracting all matching CDS records. This identified **116 unique cell wall gene entries** across the 14 genomes.
+
+Genes absent from at least one genome or showing plasmid localisation were flagged for closer inspection.
+
+![Presence/absence of flagged cell wall genes across the 14 genomes. Blue = chromosomal; orange = plasmid-encoded; grey = absent. Dashed vertical line separates hifiasm MAGs (left) from Plasmidsaurus full assemblies (right).](../../analyses/enterococcus_diversity_III/figures/fig_cell_wall_pa.png)
+
+**Notable ST-specific differences:**
+
+- **pgdA** (peptidoglycan N-deacetylase, reduces lysozyme susceptibility): present in all ST18 and ST789 genomes; **absent from all ST736 hifiasm and ST736 Plasmidsaurus isolates**.
+- **pbp2B2**: present only in ST18 and ST789; absent from all ST736 genomes (confirmed by both targeted and sweep analyses).
+- **murR** (murein biosynthesis regulator): present only in ST736 (hifiasm + isolates); absent from ST18, ST789, and the novel ST.
+- **vanXB, vanY**: plasmid-encoded in all Plasmidsaurus ST736 isolates (Tn1546, G02 group); absent from hifiasm MAG chromosomes as expected.
+- **ddlA_1 / ddlA_2**: DdlA allelic variants found exclusively in Plasmidsaurus isolates (plasmid-encoded); hifiasm chromosomal MAGs carry only the primary chromosomal `ddlA`.
+- **capD, neuC**: capsule/sialic acid biosynthesis genes — present only in ST18 and ST789.
+- **Autolysin copy number** (Amid/LytA family): the number of amidase paralogues varies by ST, consistent with documented autolysin diversification in *E. faecium*.
+
+**Layer 3 (eggNOG + HMMER) — deferred.** We installed eggnog-mapper (v2.1.12) on the HPC cluster but the download of the eggNOG database (~14 GB: `eggnog.db` + `eggnog_proteins.dmnd`) failed because the HPC cluster has no outbound internet access (DNS for `eggnogdb.embl.de` fails on both login and compute nodes). The analysis can be completed in the future by downloading the database locally and rsyncing it to `/data1/xavierj/carlos/conda_envs/eggnog/data/` before running `emapper.py`. Layers 1 and 2 (BLASTp + keyword sweep) provide a comprehensive view of the annotated cell wall machinery.
+
 ---
 
 ## Phase V — Strain tracking

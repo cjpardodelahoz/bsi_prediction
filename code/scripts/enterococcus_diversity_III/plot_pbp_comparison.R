@@ -1,0 +1,204 @@
+#!/usr/bin/env Rscript
+#
+# plot_pbp_comparison.R
+# Phase IV Prong 4 — Visualise PBP and cell wall gene pairwise AA identity
+#
+# Inputs:
+#   analyses/enterococcus_diversity_III/class_a_pbp/within_patient_summary.tsv
+#   analyses/enterococcus_diversity_III/class_a_pbp/pbp_presence_absence.tsv
+#   analyses/enterococcus_diversity_III/cell_wall_survey/cell_wall_presence_absence.tsv
+#   analyses/enterococcus_diversity_III/cell_wall_survey/blastp/*_all_vs_all.tsv
+#
+# Outputs (analyses/enterococcus_diversity_III/figures/):
+#   fig_pbp_identity_heatmap.pdf/png   — within-patient %AA identity heatmap
+#   fig_cell_wall_pa.pdf/png           — presence/absence of flagged cell wall genes
+
+suppressPackageStartupMessages({
+  library(ggplot2)
+  library(dplyr)
+  library(tidyr)
+  library(forcats)
+})
+
+# ---------------------------------------------------------------------------
+# Paths
+# ---------------------------------------------------------------------------
+ANA    <- "analyses/enterococcus_diversity_III"
+CL_DIR <- file.path(ANA, "class_a_pbp")
+CW_DIR <- file.path(ANA, "cell_wall_survey")
+OUT    <- file.path(ANA, "figures")
+dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
+
+# ---------------------------------------------------------------------------
+# 1. Within-patient PBP identity heatmap
+# ---------------------------------------------------------------------------
+wp <- read.delim(file.path(CL_DIR, "within_patient_summary.tsv"), stringsAsFactors = FALSE)
+
+# Clean up gene labels and pair labels
+wp <- wp %>%
+  mutate(
+    gene_label = case_when(
+      gene == "pona"   ~ "ponA",
+      gene == "pbpa"   ~ "pbpA",
+      gene == "pbp1b"  ~ "pbp1B",
+      gene == "pbp2a"  ~ "pbp2A",
+      gene == "pbp2b"  ~ "pbp2B",
+      gene == "pbp2b2" ~ "pbp2B2",
+      gene == "pbp5"   ~ "pbp5",
+      gene == "daca"   ~ "dacA",
+      gene == "ddla"   ~ "ddlA",
+      gene == "ftsw"   ~ "ftsW",
+      gene == "ftsw3"  ~ "ftsW3",
+      gene == "lrga"   ~ "lrgA",
+      gene == "lrgb"   ~ "lrgB",
+      gene == "mura"   ~ "murA",
+      gene == "murb"   ~ "murB",
+      gene == "murc"   ~ "murC",
+      gene == "murd"   ~ "murD",
+      gene == "mure"   ~ "murE",
+      gene == "murf"   ~ "murF",
+      gene == "murg"   ~ "murG",
+      TRUE             ~ gene
+    ),
+    pair_label = case_when(
+      grepl("novelST_vs_ST789",    within_patient_pair) ~ "Patient 1044\nNovel ST vs ST789",
+      grepl("ST18_vs_ST736$",      within_patient_pair) ~ "Patient 1179\nST18 vs ST736",
+      grepl("ST18_vs_ST736_I",     within_patient_pair) ~ "Patient 1179\nST18 vs ST736 (1179I)",
+      TRUE ~ within_patient_pair
+    )
+  ) %>%
+  # Drop tgt (false positive — tRNA transglycosylase) and unknown
+  filter(!gene %in% c("tgt", "unknown"))
+
+# Keep only first occurrence per gene×pair (best hit) to avoid duplicates
+wp_dedup <- wp %>%
+  group_by(pair_label, gene_label) %>%
+  slice_max(pident, n = 1, with_ties = FALSE) %>%
+  ungroup()
+
+# Gene ordering: PBPs first (by divergence), then cell wall enzymes
+pbp_genes   <- c("ponA", "pbp1B", "pbp2A", "pbp2B", "pbp2B2", "pbpA", "pbp5")
+cw_genes    <- c("dacA", "ddlA", "murA", "murB", "murC", "murD", "murE", "murF", "murG",
+                 "ftsW", "ftsW3", "lrgA", "lrgB")
+gene_order  <- c(pbp_genes, cw_genes)
+present_genes <- intersect(gene_order, unique(wp_dedup$gene_label))
+
+wp_dedup <- wp_dedup %>%
+  filter(gene_label %in% present_genes) %>%
+  mutate(gene_label = factor(gene_label, levels = rev(present_genes)))
+
+# Category colour strip
+category <- data.frame(
+  gene_label = factor(present_genes, levels = rev(present_genes)),
+  category   = ifelse(present_genes %in% pbp_genes, "PBP", "Cell wall enzyme")
+)
+
+# Main heatmap
+p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)) +
+  geom_tile(colour = "white", linewidth = 0.4) +
+  geom_text(aes(label = ifelse(mismatch > 0,
+                               paste0(round(pident, 1), "%\n(", mismatch, " AA)"),
+                               "100%")),
+            size = 2.6, colour = "black") +
+  scale_fill_gradientn(
+    colours = c("#d73027", "#fc8d59", "#fee090", "#ffffbf", "#e0f3f8", "#4575b4"),
+    values  = c(0, 0.93, 0.97, 0.99, 0.999, 1),
+    limits  = c(95, 100),
+    oob     = scales::squish,
+    name    = "% AA identity"
+  ) +
+  # Separator between PBPs and cell wall enzymes
+  geom_hline(yintercept = length(cw_genes) + 0.5,
+             linetype = "dashed", colour = "grey40", linewidth = 0.5) +
+  labs(
+    x     = NULL, y = NULL,
+    title = "Within-patient pairwise AA identity — PBPs and cell wall enzymes",
+    subtitle = "Values show % identity; parentheses = number of AA mismatches"
+  ) +
+  theme_bw(base_size = 11) +
+  theme(
+    axis.text.x      = element_text(angle = 0, hjust = 0.5),
+    axis.text.y      = element_text(size = 10),
+    plot.title       = element_text(size = 11, face = "bold"),
+    plot.subtitle    = element_text(size = 9, colour = "grey40"),
+    legend.position  = "right"
+  )
+
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 8, height = 7)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 8, height = 7, dpi = 200)
+message("[OK] fig_pbp_identity_heatmap")
+
+# ---------------------------------------------------------------------------
+# 2. Cell wall gene presence/absence — flagged genes only
+# ---------------------------------------------------------------------------
+cw_pa <- read.delim(file.path(CW_DIR, "cell_wall_presence_absence.tsv"),
+                    stringsAsFactors = FALSE, check.names = FALSE)
+
+# Keep only flagged genes (absent_in_some or copy_variation)
+cw_pa_flag <- cw_pa %>%
+  filter(note != "" & !grepl("^product:", canonical_gene))
+
+if (nrow(cw_pa_flag) > 0) {
+  genome_cols <- setdiff(colnames(cw_pa_flag), c("canonical_gene", "n_genomes_present", "note"))
+
+  # Annotate genome columns with ST info
+  st_map <- c(
+    "1044E_novelST" = "NovelST", "1044N_ST789" = "ST789",
+    "1179C_ST18"    = "ST18",    "1179C_ST736"  = "ST736",
+    "1179I_ST736"   = "ST736",
+    "cp18" = "ST18", "cp19" = "ST18", "cp20" = "ST18", "cp21" = "ST18", "cp23" = "ST18",
+    "cp30" = "ST736","cp31" = "ST736","cp32" = "ST736","cp33" = "ST736"
+  )
+
+  pa_long <- cw_pa_flag %>%
+    pivot_longer(cols = all_of(genome_cols), names_to = "genome", values_to = "status") %>%
+    mutate(
+      ST       = st_map[genome],
+      present  = status != "absent",
+      status_f = case_when(
+        status == "absent"            ~ "Absent",
+        grepl("chromosome", status)  ~ "Chromosome",
+        grepl("plasmid",    status)  ~ "Plasmid",
+        TRUE                         ~ "Present"
+      ),
+      gene_label = canonical_gene,
+      genome_f   = factor(genome, levels = genome_cols)
+    )
+
+  # Order genes: absent_in_some first, then copy_variation
+  gene_order_flag <- cw_pa_flag %>%
+    arrange(note, canonical_gene) %>%
+    pull(canonical_gene) %>%
+    unique()
+
+  pa_long <- pa_long %>%
+    mutate(gene_label = factor(gene_label, levels = gene_order_flag))
+
+  p_cw_pa <- ggplot(pa_long, aes(x = genome_f, y = gene_label, fill = status_f)) +
+    geom_tile(colour = "white", linewidth = 0.4) +
+    scale_fill_manual(
+      values = c("Absent" = "grey85", "Chromosome" = "#4e79a7",
+                 "Plasmid" = "#f28e2b", "Present" = "#4e79a7"),
+      name = "Location"
+    ) +
+    # ST separators
+    geom_vline(xintercept = 5.5,  linetype = "dashed", colour = "grey50", linewidth = 0.4) +
+    geom_vline(xintercept = 2.5,  linetype = "dotted",  colour = "grey70", linewidth = 0.3) +
+    labs(x = NULL, y = NULL,
+         title = "Cell wall gene presence/absence — flagged genes",
+         subtitle = "Genes absent from ≥1 genome or showing copy number variation") +
+    theme_bw(base_size = 10) +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 8),
+      axis.text.y = element_text(size = 9),
+      plot.title  = element_text(size = 10, face = "bold")
+    )
+
+  ggsave(file.path(OUT, "fig_cell_wall_pa.pdf"), p_cw_pa, width = 10, height = 8)
+  ggsave(file.path(OUT, "fig_cell_wall_pa.png"), p_cw_pa, width = 10, height = 8, dpi = 200)
+  message("[OK] fig_cell_wall_pa")
+} else {
+  message("[SKIP] No flagged genes to plot in cell_wall_presence_absence.tsv")
+}
+
+message("[DONE] plot_pbp_comparison.R")

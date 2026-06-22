@@ -71,7 +71,7 @@ echo "[INFO] Task ${SLURM_ARRAY_TASK_ID}: ${LABEL} → ${FAA}"
 [[ -s "${FAA}" ]] || { echo "[ERROR] FAA not found: ${FAA}" >&2; exit 1; }
 
 OUTPREFIX="${OUTDIR}/${LABEL}"
-mkdir -p "${OUTPREFIX}"
+mkdir -p "${OUTPREFIX}" "${OUTPREFIX}/tmp"
 
 # -----------------------------------------------------------------------
 # Run eggNOG-mapper (DIAMOND mode, sensitive)
@@ -87,7 +87,6 @@ emapper.py \
     --output_dir "${OUTPREFIX}" \
     --temp_dir "${OUTPREFIX}/tmp" \
     --override \
-    --no_annot false \
     2>&1 | tail -20
 
 echo "[INFO] Verifying output..."

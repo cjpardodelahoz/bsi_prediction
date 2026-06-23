@@ -123,8 +123,8 @@ for label in LABELS:
             parts = line.split()
             if len(parts) < 7:
                 continue
-            target_name = parts[0]   # query protein
-            hmm_name    = parts[3]   # Pfam profile name
+            hmm_name    = parts[0]   # HMM profile name (target in hmmscan domtblout)
+            target_name = parts[3]   # query protein (locus_tag)
             evalue      = parts[6]
             try:
                 if float(evalue) > 1e-5:

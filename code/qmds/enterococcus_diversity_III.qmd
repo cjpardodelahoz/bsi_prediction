@@ -961,7 +961,17 @@ Genes absent from at least one genome or showing plasmid localisation were flagg
 - **capD, neuC**: capsule/sialic acid biosynthesis genes — present only in ST18 and ST789.
 - **Autolysin copy number** (Amid/LytA family): the number of amidase paralogues varies by ST, consistent with documented autolysin diversification in *E. faecium*.
 
-**Layer 3 (eggNOG + HMMER) — in progress.** eggnog-mapper (v2.1.13) is installed on the HPC at `/data1/xavierj/carlos/conda_envs/eggnog`. The eggNOG v5.0.2 database download (eggnog.db ~6.3 GB, eggnog_proteins.dmnd ~4.9 GB, Pfam profiles ~0.9 GB, total ~12 GB) was resubmitted using the `eggnog5.embl.de` mirror after the primary server (`eggnogdb.embl.de`) was found to be unreachable from the HPC. A three-job dependent chain was submitted: database download → eggnog annotation (array 1–14) → HMMER scan of unannotated proteins. Results are pending and will be incorporated in the merged cell wall universe table produced by `merge_cell_wall_hits.py`.
+**Layer 3 (eggNOG + HMMER) — complete.** eggNOG-mapper v2.1.13 was run against the eggNOG v5.0.2 database (downloaded from `eggnog5.embl.de`; eggnog.db 39 GB uncompressed, eggnog_proteins.dmnd 8.7 GB, Pfam-A.hmm 1.3 GB). All 14 genomes were annotated in a SLURM array (job 17434957; all 14 tasks COMPLETED 0:0). Proteins not assigned any COG by eggNOG (271–387 per genome) were then scanned against the full pressed Pfam-A.hmm database using `hmmscan --domtblout` (e-value ≤ 1×10⁻⁵; job 17436641; all 14 tasks COMPLETED 0:0).
+
+Results were merged with `merge_cell_wall_hits.py`:
+
+- **eggNOG (COG-M/T or KEGG ko00550/ko02020):** 3,400 protein-genome entries across 14 genomes (209–265 per genome). These are proteins annotated to the Cell Wall/Membrane (COG-M) or Signal Transduction (COG-T) categories, or the KEGG peptidoglycan biosynthesis (ko00550) / two-component system (ko02020) pathways. Functionally notable classes include: Sortase family (cell-surface LPXTG-anchor assembly), MprF (lysylphosphatidylglycerol synthase; membrane charge modification for cationic antimicrobial peptide resistance), D-alanyl-D-alanine carboxypeptidase / PBP superfamily, and two-component system kinases/regulators.
+
+- **HMMER scan of unannotated proteins:** 149 proteins with Pfam domain hits (e-value ≤ 1×10⁻⁵; 6–16 per genome). The dominant Pfam families detected were `Gram_pos_anchor` (PF00746; LPXTG cell wall anchor motif, 1 hit per genome), `DUF2798`, and helix-turn-helix (HTH) transcriptional regulators. No unannotated proteins carrying transpeptidase (PF00905) or transglycosylase (PF00912) domains were detected.
+
+- **Conclusion:** The Prokka + keyword sweep (Layer 2) is comprehensive for the known cell wall biosynthesis and remodelling machinery. The HMMER scan of unannotated proteins did not reveal any cryptic PBP or peptidoglycan enzyme. The observed ST-specific differences in cell wall gene content (pgdA, pbp2B2, murR, vanXB/Y, ddlA paralogues) are fully captured by the Layer 2 keyword sweep.
+
+Combined output: `analyses/enterococcus_diversity_III/cell_wall_survey/combined_cell_wall_universe.tsv` (3,549 entries).
 
 ---
 

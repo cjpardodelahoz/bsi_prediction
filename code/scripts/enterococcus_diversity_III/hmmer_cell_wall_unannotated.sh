@@ -34,9 +34,11 @@ PROJDIR=/data1/xavierj/carlos/bsi_prediction
 EGGNOG_DIR="${PROJDIR}/analyses/enterococcus_diversity_III/eggnog"
 HIFI_PROKKA="${PROJDIR}/analyses/enterococcus_diversity_III/prokka"
 ISO_PROKKA="${PROJDIR}/analyses/enterococcus_diversity_III/prokka_isolates"
-HMM_DIR="${PROJDIR}/analyses/enterococcus_diversity_III/cell_wall_survey/pfam_profiles"
+# Full Pfam-A database (already downloaded by download_eggnog_db.sh, pre-pressed)
+PFAM_DB="/data1/xavierj/carlos/dbs/eggnog_db/pfam/Pfam-A.hmm"
 OUTDIR="${PROJDIR}/analyses/enterococcus_diversity_III/cell_wall_survey/hmmer_results"
-mkdir -p "${HMM_DIR}" "${OUTDIR}"
+mkdir -p "${OUTDIR}"
+[[ -s "${PFAM_DB}" ]] || { echo "[ERROR] Pfam-A.hmm not found at ${PFAM_DB}" >&2; exit 1; }
 
 # -----------------------------------------------------------------------
 # 14-genome manifest (same order as run_eggnog.sh)
@@ -74,57 +76,10 @@ echo "[INFO] Task ${IDX+1}: ${LABEL}"
 [[ -s "${EGGNOG_ANNOT}" ]] || { echo "[ERROR] eggNOG annotations not found: ${EGGNOG_ANNOT}" >&2; exit 1; }
 
 # -----------------------------------------------------------------------
-# Step 1: Download curated Pfam HMM profiles (task 1 only, others wait/skip)
+# Step 1: Pfam-A database (pre-downloaded — no download needed)
 # -----------------------------------------------------------------------
-# Cell wall-relevant Pfam accessions:
-PFAM_ACCESSIONS=(
-    PF00905   # Transpeptidase (PBP domain)
-    PF00912   # Transglycosylase SLT domain
-    PF01471   # Putative peptidoglycan binding domain
-    PF04748   # MurJ (undecaprenyl-phosphate flippase)
-    PF00091   # Tubulin/FtsZ, GTPase domain
-    PF01336   # OB-fold nucleic acid binding domain / FtsA
-    PF00072   # Response regulator receiver domain
-    PF00512   # His kinase A (phosphoacceptor) domain
-    PF02518   # Histidine kinase-like ATPase, C-terminal domain
-    PF01108   # Tissue factor
-    PF01180   # Dihydroorotase / Carbamoyl-phosphate synthetase
-    PF08242   # Methyltransferase domain (some murein modifying)
-    PF00399   # PIR protein repeat / cell wall attachment
-    PF01312   # Alanine racemase, C-terminal domain
-    PF00842   # Alanine racemase, N-terminal domain
-    PF07478   # MurB, C-terminal domain
-    PF02875   # Mur ligase, C-terminal domain
-    PF01026   # UDPMurNAc-L-Ala-adding enzyme
-    PF01916   # MurD-like peptide ligase, N-terminal domain
-    PF02875   # Mur ligase, central domain
-    PF04101   # Lipopolysaccharide biosynthesis / teichoic acid
-    PF08448   # DltB-like domain (D-alanylation of teichoic acid)
-    PF02808   # MprF (lysylphosphatidylglycerol synthase)
-)
-
-HMM_DB="${HMM_DIR}/cell_wall_profiles.hmm"
-
-if [[ ! -s "${HMM_DB}" ]] || [[ ! -s "${HMM_DB}.h3i" ]]; then
-    echo "[INFO] Downloading Pfam profiles..."
-    TMP_HMM=$(mktemp -d)
-    trap "rm -rf ${TMP_HMM}" EXIT
-
-    for ACC in "${PFAM_ACCESSIONS[@]}"; do
-        OUT_FILE="${TMP_HMM}/${ACC}.hmm"
-        if [[ ! -s "${OUT_FILE}" ]]; then
-            curl -s "https://www.ebi.ac.uk/interpro/wwwapi//entry/pfam/${ACC}?annotation=hmm" \
-                -o "${OUT_FILE}" || echo "[WARN] Failed to download ${ACC}"
-        fi
-    done
-
-    # Concatenate all downloaded HMMs
-    cat "${TMP_HMM}"/*.hmm > "${HMM_DB}"
-    hmmpress "${HMM_DB}"
-    echo "[INFO] Pfam profiles downloaded and pressed: $(grep -c '^NAME' ${HMM_DB}) profiles"
-else
-    echo "[INFO] Pfam HMM database already exists: ${HMM_DB}"
-fi
+HMM_DB="${PFAM_DB}"
+echo "[INFO] Using pre-downloaded Pfam-A: ${HMM_DB}"
 
 # -----------------------------------------------------------------------
 # Step 2: Collect unannotated proteins (no COG assignment from eggNOG)

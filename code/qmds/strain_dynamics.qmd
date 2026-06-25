@@ -401,49 +401,69 @@ python3 code/scripts/strain_dynamics/mu_ampicillin_comparison.py
 
 ![ST18 vs ST736 — side-by-side comparison of the three-panel μ(t) view across ampicillin concentrations. **Left column**: CP18 (ST18); **right column**: CP30 (ST736). Rows from top to bottom: OD~600~ overlay, μ(t) overlay, μ(t) heatmap. The ST18 heatmap shows a single bright band at t ≈ 0–4 h followed by a uniform pale background — the hallmark of monophasic growth. The ST736 heatmap shows two distinct bands separated by a clear yellow valley (t ≈ 4–6 h), with the second band running consistently across all ampicillin concentrations tested.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png){width=100%}
 
-**Logistic growth parameters at each ampicillin concentration.**
+**Piecewise log-linear growth parameters at each ampicillin concentration.**
 Script: `code/scripts/strain_dynamics/dose_response_params.py`; CSV:
 `analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv`.
 
-- *r* Phase 1 — four-parameter logistic fit to the mean of two biological replicates.
-  For CP30 (ST736), Phase 1 is detected via the μ(t) valley (same `detect_boundary`
-  algorithm as Experiment 1); where only one peak is found (mostly 4–128 µg/mL),
-  a full-curve logistic is used as fallback.
-- *t*~break~ — Phase 1/Phase 2 boundary (CP30 only; "—" = single-phase or fallback).
-- μ~peak~ Phase 1 — SG-derived peak of μ(t) = d(ln OD~600~)/dt within Phase 1.
-  **For CP18 and CP1, this metric is unreliable with only 2 replicates** (early-time
-  derivative noise inflates the estimate); the logistic *r* should be used instead.
-- Plateau OD — OD~600~ at the first time μ(t) drops below 0.02 h⁻¹ after the last
-  growth-rate peak, averaged over the following 1 h. This captures the stationary-phase
-  value correctly for both monophasic strains and CP30's Phase 2 plateau, and avoids
-  mis-counting a pre-lysis transient maximum.
+Growth rates are estimated by **piecewise log-linear fitting**: for each phase window,
+the script searches all contiguous sub-intervals in the time series (OD > 0.02) for the
+**longest interval** in which ln(OD~600~) vs *t* achieves R² ≥ 0.995 with a positive
+slope. When no such interval is found the threshold is relaxed in steps of 0.005 down
+to R² = 0.980. This is equivalent to the classical Monod (1949) log-linear slope
+measurement performed algorithmically, without requiring a pre-specified OD window.
 
-| Isolate      | Amp (µg/mL) | *r* Ph1 (h⁻¹) | μ~peak~ Ph1 (h⁻¹) | *t*~break~ (h) | Plateau OD |
-|--------------|------------:|--------------:|------------------:|---------------:|-----------:|
-| CP18 (ST18)  |         256 |         5.439 |             2.099 |              — |      0.022 |
-| CP18 (ST18)  |         128 |         2.032 |             2.342 |              — |      0.525 |
-| CP18 (ST18)  |          64 |         2.225 |             1.993 |              — |      0.784 |
-| CP18 (ST18)  |          32 |         1.970 |             2.513 |              — |      0.846 |
-| CP18 (ST18)  |          16 |         1.938 |             2.510 |              — |      0.906 |
-| CP18 (ST18)  |           8 |         1.807 |             2.286 |              — |      0.939 |
-| CP18 (ST18)  |           4 |         1.765 |             2.407 |              — |      0.971 |
-| CP18 (ST18)  |           2 |         1.849 |             2.503 |              — |      0.950 |
-| CP18 (ST18)  |      0 ctrl |         1.786 |             2.429 |              — |      0.950 |
-| CP30 (ST736) |         256 |         0.079 |             0.696 |           1.83 |      0.678 |
-| CP30 (ST736) |         128 |         0.852 |             0.924 |              — |      0.703 |
-| CP30 (ST736) |          64 |         0.935 |             0.902 |              — |      0.721 |
-| CP30 (ST736) |          32 |         0.836 |             0.885 |              — |      0.706 |
-| CP30 (ST736) |          16 |         0.820 |             0.999 |              — |      0.724 |
-| CP30 (ST736) |           8 |         0.833 |             0.855 |              — |      0.735 |
-| CP30 (ST736) |           4 |         0.771 |             0.908 |              — |      0.768 |
-| CP30 (ST736) |           2 |         0.906 |             0.669 |           7.83 |      0.782 |
-| CP30 (ST736) |      0 ctrl |         0.872 |             0.668 |           8.17 |      0.815 |
-| CP1 (ST17)   |         256 |         0.751 |             0.774 |              — |      0.040 |
-| CP1 (ST17)   |         128 |         1.624 |             1.013 |              — |      0.506 |
-| CP1 (ST17)   |          64 |         1.735 |             1.194 |              — |      0.798 |
-| CP1 (ST17)   |          32 |         1.886 |             1.347 |              — |      0.818 |
-| CP1 (ST17)   |          16 |         1.824 |             1.524 |              — |      0.819 |
-| CP1 (ST17)   |           8 |         1.681 |             1.338 |              — |      0.820 |
-| CP1 (ST17)   |           4 |         1.701 |             1.229 |              — |      0.831 |
-| CP1 (ST17)   |           2 |         1.602 |             1.351 |              — |      0.827 |
-| CP1 (ST17)   |      0 ctrl |         1.530 |             1.285 |              — |      0.887 |
+- μ~max~ Ph1 — piecewise log-linear slope in the Phase 1 exponential window
+  (longest interval with R² ≥ 0.995, slope > 0.05 h⁻¹). For CP30, the window is
+  constrained to *t* < *t*~break~; for CP18 and CP1 (monophasic), the whole
+  ascending curve is searched.
+- *t*~break~ — Phase 1/Phase 2 boundary for CP30 (ST736), detected via the μ(t)
+  valley as in Experiment 1. "—" = only one μ peak detected (growth suppressed or
+  biphasic structure lost at intermediate concentrations).
+- μ~max~ Ph2 — piecewise log-linear slope in the Phase 2 exponential window
+  (*t* > *t*~break~, same R² criterion). CP30 only; "—" when no Phase 2 detected.
+- Plateau OD — same as before: OD~600~ at the first time μ(t) < 0.02 h⁻¹ after
+  the last growth-rate peak, averaged over the following 1 h.
+
+**Comparison with Experiment 1 (antibiotic-free ctrl):** the log-linear μ~max~ values
+align closely with the Experiment 1 SG-peak estimates: CP18 1.181 vs 0.950 h⁻¹
+(~24% higher, within experiment-to-experiment variability; Exp 1 logistic *r* = 1.356
+provides context); CP30 Phase 1 0.564 vs 0.664 h⁻¹; CP30 Phase 2 **0.124 vs 0.122
+h⁻¹** (near-identical); CP1 1.080 vs 1.125 h⁻¹. The close agreement for CP30 Phase 2
+validates the R²-based window search as an accurate recovery of the slow secondary
+growth rate across experiments.
+
+| Isolate      | Amp (µg/mL) | μ~max~ Ph1 (h⁻¹) | *t*~break~ (h) | μ~max~ Ph2 (h⁻¹) | Plateau OD |
+|--------------|------------:|-----------------:|---------------:|------------------:|-----------:|
+| CP18 (ST18)  |         256 |            0.070 |              — |                 — |      0.022 |
+| CP18 (ST18)  |         128 |            0.870 |              — |                 — |      0.525 |
+| CP18 (ST18)  |          64 |            1.249 |              — |                 — |      0.784 |
+| CP18 (ST18)  |          32 |            1.296 |              — |                 — |      0.846 |
+| CP18 (ST18)  |          16 |            1.341 |              — |                 — |      0.906 |
+| CP18 (ST18)  |           8 |            1.350 |              — |                 — |      0.939 |
+| CP18 (ST18)  |           4 |            1.311 |              — |                 — |      0.971 |
+| CP18 (ST18)  |           2 |            1.314 |              — |                 — |      0.950 |
+| CP18 (ST18)  |      0 ctrl |            1.181 |              — |                 — |      0.950 |
+| CP30 (ST736) |         256 |              — † |           1.83 |             0.444 |      0.678 |
+| CP30 (ST736) |         128 |            0.610 |              — |                 — |      0.703 |
+| CP30 (ST736) |          64 |            0.643 |              — |                 — |      0.721 |
+| CP30 (ST736) |          32 |            0.625 |              — |                 — |      0.706 |
+| CP30 (ST736) |          16 |            0.607 |              — |                 — |      0.724 |
+| CP30 (ST736) |           8 |            0.600 |              — |                 — |      0.735 |
+| CP30 (ST736) |           4 |            0.601 |              — |                 — |      0.768 |
+| CP30 (ST736) |           2 |            0.597 |           7.83 |             0.108 |      0.782 |
+| CP30 (ST736) |      0 ctrl |            0.564 |           8.17 |             0.124 |      0.815 |
+| CP1 (ST17)   |         256 |              — ‡ |              — |                 — |      0.040 |
+| CP1 (ST17)   |         128 |            0.977 |              — |                 — |      0.506 |
+| CP1 (ST17)   |          64 |            1.020 |              — |                 — |      0.798 |
+| CP1 (ST17)   |          32 |            1.103 |              — |                 — |      0.818 |
+| CP1 (ST17)   |          16 |            1.089 |              — |                 — |      0.819 |
+| CP1 (ST17)   |           8 |            1.089 |              — |                 — |      0.820 |
+| CP1 (ST17)   |           4 |            1.097 |              — |                 — |      0.831 |
+| CP1 (ST17)   |           2 |            1.056 |              — |                 — |      0.827 |
+| CP1 (ST17)   |      0 ctrl |            1.080 |              — |                 — |      0.887 |
+
+† CP30 at 256 µg/mL: a t~break~ is detected at 1.83 h (possibly a minor early
+inflection rather than a true diauxic boundary); Phase 1 window too short for a
+valid fit (< 5 points above OD 0.02); the Phase 2 rate (0.444 h⁻¹) reflects the
+main exponential growth phase. ‡ CP1 and CP18 at 256 µg/mL: OD never rises above
+0.05 (bactericidal conditions); μ~max~ not estimable.

@@ -161,15 +161,17 @@ all dependencies (the `biopython` env on this machine lacks pandas/scipy).
 **Logistic growth parameters — ST18, ST17, and ST736 isolates:**
 
 CSVs: `analyses/strain_dynamics/growth_curves/*_growth_parameters.csv`
+*r*, *K*, and λ from four-parameter logistic fit (`plot_growth.py`). μ (h⁻¹) is the
+R²-based piecewise log-linear slope (script: `code/scripts/strain_dynamics/exp1_params.py`).
 
-| Isolate | ST    | r (h⁻¹) | K (OD₆₀₀) | λ (h) |
-|---------|-------|---------|----------|-------|
-| CP18    | ST18  | 1.356   | 0.871    | 0.668 |
-| CP19    | ST18  | 1.472   | 0.908    | 0.666 |
-| CP20    | ST18  | 1.616   | 0.892    | 0.666 |
-| CP21    | ST18  | 1.563   | 0.884    | 0.665 |
-| CP23    | ST18  | 1.505   | 0.905    | 0.667 |
-| CP1     | ST17  | 1.776   | 0.748    | 0.644 |
+| Isolate | ST    | r (h⁻¹) | K (OD₆₀₀) | λ (h) | μ (h⁻¹) |
+|---------|-------|---------|----------|-------|----------|
+| CP18    | ST18  | 1.356   | 0.871    | 0.668 | 0.876    |
+| CP19    | ST18  | 1.472   | 0.908    | 0.666 | 0.975    |
+| CP20    | ST18  | 1.616   | 0.892    | 0.666 | 0.993    |
+| CP21    | ST18  | 1.563   | 0.884    | 0.665 | 0.987    |
+| CP23    | ST18  | 1.505   | 0.905    | 0.667 | 1.001    |
+| CP1     | ST17  | 1.776   | 0.748    | 0.644 | 0.930    |
 
 ST18 isolates (CP18, CP19, CP20, CP21, CP23) cluster tightly: r ≈ 1.36–1.62 h⁻¹,
 K ≈ 0.87–0.92 OD₆₀₀, lag ≈ 0.67 h. CP1 (ATCC 700221, ST17) grows at a similar rate
@@ -179,15 +181,16 @@ cell lysis. Worth repeating with a fresh colony. ST736 (CP30, CP31) parameters a
 reported per-phase in the [biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
 
 The three strains used in the ampicillin experiment (Experiment 2) are summarised below
-for comparison. μ~max~ is the empirical peak of the smoothed μ(t) = d(ln OD~600~)/dt
-curve; for CP30 (biphasic) this is the Phase 1 peak. The intrinsic growth rate *r* is
-from the Phase 1 logistic fit. Max OD is the highest blank-corrected OD~600~ reached.
+for comparison. μ~max~ is the R²-based piecewise log-linear slope in the Phase 1
+exponential window (script: `code/scripts/strain_dynamics/exp1_params.py`; same
+algorithm as Experiment 2). The intrinsic growth rate *r* is from the Phase 1 logistic
+fit. Max OD is the highest blank-corrected OD~600~ reached.
 
 | Isolate | ST    | μ~max~ (h⁻¹) | *r* Phase 1 (h⁻¹) | Max OD~600~ |
 |---------|-------|-------------|------------------|------------|
-| CP18    | ST18  | 0.950       | 1.356            | 0.883      |
-| CP30    | ST736 | 0.664       | 0.959            | 0.783      |
-| CP1     | ST17  | 1.125       | 1.776            | 0.786      |
+| CP18    | ST18  | 0.876       | 1.356            | 0.883      |
+| CP30    | ST736 | 0.573       | 0.959            | 0.783      |
+| CP1     | ST17  | 0.930       | 1.776            | 0.786      |
 
 CP30 (ST736) has the lowest μ~max~ and *r* of the three, yet is the most
 ampicillin-resistant (Experiment 2). Both ST18 (CP18) and ST17 (CP1) grow faster and to
@@ -224,16 +227,22 @@ natural, data-driven phase boundary, requiring no manual inspection.
 5. **Find the valley** between the first two peaks: $t_\text{break}$ = argmin $\mu(t)$
    in the interval $[t_{\text{peak}_1},\, t_{\text{peak}_2}]$.
 6. **Characterise each phase** from the data:
-   - **Phase 1**: standard four-parameter logistic (K, r, λ, y₀ all free).
-   - **Phase 2**: instead of fitting a parametric model, the instantaneous growth
-     rate $\mu_\text{peak}^{(2)}$ is read directly from the **second μ(t) peak**.
-     This is identical to measuring the slope of the log-linear plot (ln OD~600~
-     vs time) in the Phase 2 exponential window — the classical approach of
-     [Monod (1949)](https://doi.org/10.1146/annurev.mi.03.100149.002103).
-     The observed plateau OD~600~ (K₂) is taken as the maximum OD after
-     $t_\text{break}$.
+   - **Phase 1**: four-parameter logistic (K, r, λ, y₀ all free) for the K and λ
+     parameters; the exponential growth rate μ is estimated by the R²-based
+     log-linear slope in the Phase 1 window (see below).
+   - **Phase 2**: the growth rate $\mu^{(2)}$ is estimated by the R²-based
+     log-linear slope in the Phase 2 window (*t* > *t*~break~); no logistic model
+     is fitted. The observed plateau OD~600~ (K₂) is taken as the maximum OD
+     after $t_\text{break}$.
+
+   **R²-based log-linear slope** (script: `code/scripts/strain_dynamics/exp1_params.py`):
+   searches all contiguous sub-intervals in the phase window for the **longest** one
+   where R² ≥ 0.995 and slope > 0.05 h⁻¹; threshold relaxes in steps of 0.005 to a
+   floor of 0.980. The slope is the direct measurement of the maximum exponential
+   growth rate and is fully equivalent to the classical Monod log-linear approach.
 
 ```{bash, eval=FALSE}
+# Phase boundary detection + logistic Phase 1 fit (figures)
 /Users/pardodc/miniconda3/envs/homl3/bin/python3 \
     software/custom/biphasic_boundary.py \
     data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
@@ -245,7 +254,10 @@ natural, data-driven phase boundary, requiring no manual inspection.
 #   ..._ST736_CP30_biphasic.png        (per-strain 3-panel diagnostic)
 #   ..._ST736_CP31_biphasic.png
 #   ..._ST736_combined_biphasic.png    (both strains side-by-side)
-#   ..._ST736_biphasic_parameters.csv  (Phase 1 r/K/lag/y0; Phase 2 mu_peak/t_mu_peak/K2)
+
+# R²-based log-linear rates for all Experiment 1 isolates
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/exp1_params.py
 ```
 
 #### Results
@@ -254,44 +266,38 @@ Both CP30 and CP31 yield the same boundary at **t = 5.83 h, OD ≈ 0.55**. The $
 curves show two distinct peaks (first at t ≈ 1.2–1.3 h; second at t ≈ 8.7 h) and a
 clear valley at the detected boundary.
 
-![Biphasic boundary detection — ST736 isolates. Each column shows one isolate (CP30, CP31). **Top row**: OD~600~ data (grey) with Phase 1 logistic (blue); the dashed line marks the phase boundary. **Middle row**: log-linear plot (ln OD~600~ vs time); the red dashed segment shows the Phase 2 exponential slope (μ₂) centred on the second μ peak. When growth is truly exponential, ln OD traces a straight line — the slope equals μ(t) directly. **Bottom row**: smoothed specific growth rate μ(t) = d(ln OD~600~)/dt; orange triangles mark the two μ peaks; dashed line marks the valley-based phase boundary. The first μ peak (~0.66–0.70 h^−1^) greatly exceeds the second (~0.12–0.15 h^−1^).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_combined_biphasic.png){width=100%}
+![Biphasic boundary detection — ST736 isolates. Each column shows one isolate (CP30, CP31). **Top row**: OD~600~ data (grey) with Phase 1 logistic (blue); the dashed line marks the phase boundary. **Middle row**: log-linear plot (ln OD~600~ vs time); the red dashed segment shows the Phase 2 exponential slope centred on the second μ peak. When growth is truly exponential, ln OD traces a straight line — the slope equals μ directly. **Bottom row**: smoothed specific growth rate μ(t) = d(ln OD~600~)/dt used for boundary detection; dashed line marks the valley-based phase boundary. Quantitative rate estimates are in the table below (R²-based log-linear slope).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_combined_biphasic.png){width=100%}
 
 **Growth parameters per phase:**
 
-| Isolate | Phase | t window (h) | r (h⁻¹) | K (OD₆₀₀) | μ_peak (h⁻¹) | Notes |
-|---------|-------|-------------|---------|----------|-------------|-------|
-| CP30    | 1     | 0 → 5.8     | 0.959   | 0.609    | 0.664       | 4-param logistic; y₀=0.035, λ=0.67 h |
-| CP30    | 2     | 5.8 → end   | —       | 0.782    | 0.122       | μ_peak from μ(t) curve at t = 8.67 h; K₂ = observed plateau |
-| CP31    | 1     | 0 → 5.8     | 1.037   | 0.610    | 0.701       | 4-param logistic; y₀=0.040, λ=0.66 h |
-| CP31    | 2     | 5.8 → end   | —       | 0.823    | 0.147       | μ_peak from μ(t) curve at t = 8.67 h; K₂ = observed plateau |
+| Isolate | Phase | t window (h) | r (h⁻¹) | K (OD₆₀₀) | μ (h⁻¹) | Notes |
+|---------|-------|-------------|---------|----------|----------|
+| CP30    | 1     | 0 → 5.8     | 0.959   | 0.609    | 0.573    | 4-param logistic; y₀=0.035, λ=0.67 h; μ = R²-based log-linear slope |
+| CP30    | 2     | 5.8 → end   | —       | 0.782    | 0.108    | μ = R²-based log-linear slope in Phase 2 window; K₂ = observed plateau |
+| CP31    | 1     | 0 → 5.8     | 1.037   | 0.610    | 0.659    | 4-param logistic; y₀=0.040, λ=0.66 h; μ = R²-based log-linear slope |
+| CP31    | 2     | 5.8 → end   | —       | 0.823    | 0.067    | μ = R²-based log-linear slope in Phase 2 window; K₂ = observed plateau |
 
 Phase 1 and Phase 2 have very different specific growth rates.
 
 ::: {.callout-note}
-**μ(t) and the log-linear slope are the same quantity.**
+**Why the log-linear slope is lower than the logistic *r*.**
 
-The specific growth rate $\mu(t) = \frac{d \ln \text{OD}}{dt}$ is estimated at every
-time point as the numerical derivative of ln(OD~600~). Its peak value is therefore
-identical to the **slope of the ln(OD) vs time plot in the exponential window** — the
-classical approach for measuring μ~max~ introduced by
-[Monod (1949)](https://doi.org/10.1146/annurev.mi.03.100149.002103). When growth is
-purely exponential, ln(OD) is linear and its slope equals μ~max~ exactly; the
-middle panel makes this linearity visible.
+The logistic intrinsic rate *r* is the growth rate extrapolated to zero density —
+a model parameter, not a directly observable quantity. The R²-based log-linear slope
+is the actual slope of ln(OD~600~) vs *t* in the exponential window, where density
+effects are already non-negligible (OD > 0.02). It therefore underestimates *r* by a
+factor that depends on how much of the exponential window overlaps with the
+decelerating part of the logistic curve.
 
-For Phase 1, $y_0 \approx 0.04 \ll K \approx 0.61$, so the early growth window is
-close to purely exponential and $\mu_\text{peak}^{(1)} \approx r_1 \approx 0.96$–$1.04$
-h⁻¹ (CP30: 0.664 h⁻¹; CP31: 0.701 h⁻¹ as measured from the μ(t) curve; the gap
-relative to r reflects the density brake even in Phase 1).
-
-For Phase 2, no logistic model is fitted. Instead, $\mu_\text{peak}^{(2)}$ is read
-directly from the second μ(t) peak (CP30: 0.122 h⁻¹; CP31: 0.147 h⁻¹; both at
-t = 8.67 h). This is a model-free, directly interpretable estimate of the maximum
-growth rate in Phase 2, unaffected by any assumption about the functional form of the
-growth curve.
+For CP30 Phase 1: μ_loglin ≈ 0.57–0.66 h⁻¹ vs logistic r = 0.96–1.04 h⁻¹. The
+gap is substantial because Phase 1 ends at OD ≈ 0.61 (K₁), meaning the strain is
+already well into density-dependent deceleration for most of the observable growth
+window. For Phase 2, the slow rate (μ ≈ 0.07–0.11 h⁻¹) means the full growth from
+K₁ to K₂ is nearly exponential, and μ_loglin ≈ the true maximum growth rate.
 :::
 
-Phase 2 growth is therefore **~5-fold slower** than Phase 1 in terms of the
-observable peak specific growth rate (μ₂ ≈ 0.12–0.15 h⁻¹ vs μ₁ ≈ 0.65–0.70 h⁻¹).
+Phase 2 growth is therefore **~5–8-fold slower** than Phase 1 in terms of the
+log-linear exponential-window slope (μ₂ ≈ 0.07–0.11 h⁻¹ vs μ₁ ≈ 0.57–0.66 h⁻¹).
 The Phase 1 carrying capacity K ≈ 0.61 corresponds to the intermediate shoulder; Phase
 2 resumes from there and extends to an observed plateau of K₂ ≈ 0.77–0.80. The
 biological interpretation of the biphasic pattern — whether it reflects sequential

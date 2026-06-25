@@ -406,16 +406,35 @@ fit to the mean of two biological replicates). *r* = intrinsic growth rate; μ~m
 *r*(1 − y₀/*K*); Max OD~600~ = observed peak. Script:
 `code/scripts/strain_dynamics/dose_response_params.py`; CSV:
 `analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv`.
-At 256 µg/mL, CP18 and CP1 barely grow (Max OD < 0.1) and the *r* estimates are
+At 256 µg/mL, CP18 and CP1 barely grow (Max OD ≤ 0.08) and the *r* estimates are
 logistic-fit artefacts of a near-flat low-plateau curve.
 
-```{r, echo=FALSE, message=FALSE, warning=FALSE}
-library(readr); library(knitr); library(dplyr)
-params_df <- read_csv(
-  "../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv",
-  show_col_types = FALSE
-)
-kable(params_df,
-      col.names = c("Isolate", "Ampicillin (µg/mL)", "r (h⁻¹)", "μ\u2098ₐₓ (h⁻¹)", "Max OD₆₀₀"),
-      digits = 3, align = c("l","r","r","r","r"))
-```
+| Isolate      | Ampicillin (µg/mL) | r (h⁻¹) | μ~max~ (h⁻¹) | Max OD~600~ |
+|--------------|-------------------:|--------:|------------:|------------:|
+| CP18 (ST18)  |                256 |   5.439 |       0.369 |       0.065 |
+| CP18 (ST18)  |                128 |   2.032 |       1.961 |       0.525 |
+| CP18 (ST18)  |                 64 |   2.225 |       2.082 |       0.784 |
+| CP18 (ST18)  |                 32 |   1.970 |       1.907 |       0.846 |
+| CP18 (ST18)  |                 16 |   1.938 |       1.876 |       0.906 |
+| CP18 (ST18)  |                  8 |   1.807 |       1.742 |       0.939 |
+| CP18 (ST18)  |                  4 |   1.765 |       1.698 |       0.971 |
+| CP18 (ST18)  |                  2 |   1.849 |       1.785 |       0.950 |
+| CP18 (ST18)  |             0 ctrl |   1.786 |       1.735 |       0.950 |
+| CP30 (ST736) |                256 |   0.692 |       0.643 |       0.680 |
+| CP30 (ST736) |                128 |   0.852 |       0.838 |       0.703 |
+| CP30 (ST736) |                 64 |   0.935 |       0.923 |       0.721 |
+| CP30 (ST736) |                 32 |   0.836 |       0.822 |       0.706 |
+| CP30 (ST736) |                 16 |   0.820 |       0.805 |       0.724 |
+| CP30 (ST736) |                  8 |   0.833 |       0.819 |       0.738 |
+| CP30 (ST736) |                  4 |   0.771 |       0.757 |       0.769 |
+| CP30 (ST736) |                  2 |   0.706 |       0.687 |       0.787 |
+| CP30 (ST736) |             0 ctrl |   0.616 |       0.591 |       0.827 |
+| CP1 (ST17)   |                256 |   0.751 |       0.143 |       0.075 |
+| CP1 (ST17)   |                128 |   1.624 |       1.619 |       0.516 |
+| CP1 (ST17)   |                 64 |   1.735 |       1.731 |       0.798 |
+| CP1 (ST17)   |                 32 |   1.886 |       1.882 |       0.818 |
+| CP1 (ST17)   |                 16 |   1.824 |       1.819 |       0.819 |
+| CP1 (ST17)   |                  8 |   1.681 |       1.656 |       0.820 |
+| CP1 (ST17)   |                  4 |   1.701 |       1.696 |       0.831 |
+| CP1 (ST17)   |                  2 |   1.602 |       1.576 |       0.827 |
+| CP1 (ST17)   |             0 ctrl |   1.530 |       1.522 |       0.887 |

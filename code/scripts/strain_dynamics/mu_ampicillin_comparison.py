@@ -160,7 +160,8 @@ def main():
         ax_od.grid(True, alpha=0.4)
         if col == 1:
             ax_od.legend(title="Ampicillin", fontsize=7.5, title_fontsize=8,
-                         loc="upper right", ncol=2)
+                         loc="upper right", ncol=2,
+                         bbox_to_anchor=(1.0, 0.6))
 
         # ── μ(t) panel ───────────────────────────────────────────────────────
         ax_mu.axhline(0, color="#aaa", lw=0.8)

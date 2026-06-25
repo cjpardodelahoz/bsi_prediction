@@ -190,18 +190,14 @@ def main():
         ax_hm.set_ylabel("Ampicillin")
         ax_hm.set_xticks(np.arange(0, t_grid.max() + 2, 4))
 
+    # Share OD Y-axis so both columns use the same scale
+    axes[0, 1].sharey(axes[0, 0])
+    axes[0, 1].autoscale()   # re-apply limits from the shared axis
+
     # Shared colorbar attached to the right heatmap
     cbar = fig.colorbar(im_handles[-1], ax=axes[2, :], orientation="vertical",
                         fraction=0.015, pad=0.02)
     cbar.set_label("μ(t)  [h⁻¹]", fontsize=9)
-
-    # Row labels
-    axes[0, 0].text(-0.12, 0.5, "OD₆₀₀", va="center", ha="right",
-                    transform=axes[0, 0].transAxes, fontsize=10, fontweight="bold")
-    axes[1, 0].text(-0.12, 0.5, "μ(t)", va="center", ha="right",
-                    transform=axes[1, 0].transAxes, fontsize=10, fontweight="bold")
-    axes[2, 0].text(-0.12, 0.5, "Heatmap", va="center", ha="right",
-                    transform=axes[2, 0].transAxes, fontsize=10, fontweight="bold")
 
     # Save
     os.makedirs(OUTDIR, exist_ok=True)

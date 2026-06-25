@@ -144,12 +144,14 @@ def main():
     for name, (rows, col) in MONOPHASIC.items():
         tv, ov = get_od(rows, col)
         mu_ll, r2, npts = loglinear_fit(tv, ov)
+        plateau = float(np.max(ov))
         rows_out.append({
             "Isolate": name, "Phase": "1",
             "mu_loglin (h-1)": round(mu_ll, 3) if np.isfinite(mu_ll) else "—",
             "R²": round(r2, 4) if np.isfinite(r2) else "—",
             "n_pts": npts,
             "t_break (h)": "—",
+            "Plateau OD": round(plateau, 3),
         })
 
     # --- Biphasic isolates (CP30, CP31) ---
@@ -168,12 +170,15 @@ def main():
         if len(peaks) >= 2:
             mu_ph1, r2_1, n1 = loglinear_fit(tv, ov, t_hi=t_break)
             mu_ph2, r2_2, n2 = loglinear_fit(tv, ov, t_lo=t_break)
+            k1 = float(np.interp(t_break, tv, ov))        # Phase 1 plateau = OD at boundary
+            k2 = float(np.max(ov[tv >= t_break]))          # Phase 2 plateau = max OD after break
             rows_out.append({
                 "Isolate": name, "Phase": "1",
                 "mu_loglin (h-1)": round(mu_ph1, 3) if np.isfinite(mu_ph1) else "—",
                 "R²": round(r2_1, 4) if np.isfinite(r2_1) else "—",
                 "n_pts": n1,
                 "t_break (h)": round(t_break, 2),
+                "Plateau OD": round(k1, 3),
             })
             rows_out.append({
                 "Isolate": name, "Phase": "2",
@@ -181,15 +186,18 @@ def main():
                 "R²": round(r2_2, 4) if np.isfinite(r2_2) else "—",
                 "n_pts": n2,
                 "t_break (h)": "—",
+                "Plateau OD": round(k2, 3),
             })
         else:
             mu_ll, r2, npts = loglinear_fit(tv, ov)
+            plateau = float(np.max(ov))
             rows_out.append({
                 "Isolate": name, "Phase": "1 (no boundary)",
                 "mu_loglin (h-1)": round(mu_ll, 3) if np.isfinite(mu_ll) else "—",
                 "R²": round(r2, 4) if np.isfinite(r2) else "—",
                 "n_pts": npts,
                 "t_break (h)": "—",
+                "Plateau OD": round(plateau, 3),
             })
 
     result = pd.DataFrame(rows_out)

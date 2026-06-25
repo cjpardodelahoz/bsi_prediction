@@ -81,9 +81,10 @@ Raw data: `data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx`
 Growth curves were plotted using `software/custom/plot_growth.py`, which reads the raw
 Tecan Spark `.xlsx` export, locates the `Cycle Nr.` header row, blank-subtracts using the
 column-10 wells (mean of C10–F10), and plots mean ± SE per group. Time is expressed in
-hours (converted from the seconds stored in the Spark file). Logistic growth parameters
-(*r*, *K*, *λ*, *y*₀) are estimated by fitting the four-parameter logistic model to the
-blank-corrected mean OD~600~ curve using `scipy.optimize.curve_fit`.
+hours (converted from the seconds stored in the Spark file). Growth rate parameters are
+estimated by the R²-based piecewise log-linear method
+(`code/scripts/strain_dynamics/exp1_params.py`; see [below](#biphasic-growth-curves-cp30-cp31)
+for algorithm description).
 
 The script requires pandas, scipy, and openpyxl. The `homl3` conda environment satisfies
 all dependencies (the `biopython` env on this machine lacks pandas/scipy).
@@ -158,41 +159,39 @@ all dependencies (the `biopython` env on this machine lacks pandas/scipy).
 
 ![All eight isolates colored by ST (ST18=blue, ST736=red, ST17=green). Mean ± SE of four technical replicates.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_all_strains.png){width=80%}
 
-**Logistic growth parameters — ST18, ST17, and ST736 isolates:**
+**Growth parameters — ST18 and ST17 isolates:**
 
-CSVs: `analyses/strain_dynamics/growth_curves/*_growth_parameters.csv`
-*r*, *K*, and λ from four-parameter logistic fit (`plot_growth.py`). μ (h⁻¹) is the
-R²-based piecewise log-linear slope (script: `code/scripts/strain_dynamics/exp1_params.py`).
+R²-based piecewise log-linear estimates (`code/scripts/strain_dynamics/exp1_params.py`).
+Plateau OD is the maximum blank-corrected OD~600~ reached.
 
-| Isolate | ST    | r (h⁻¹) | K (OD₆₀₀) | λ (h) | μ (h⁻¹) |
-|---------|-------|---------|----------|-------|----------|
-| CP18    | ST18  | 1.356   | 0.871    | 0.668 | 0.876    |
-| CP19    | ST18  | 1.472   | 0.908    | 0.666 | 0.975    |
-| CP20    | ST18  | 1.616   | 0.892    | 0.666 | 0.993    |
-| CP21    | ST18  | 1.563   | 0.884    | 0.665 | 0.987    |
-| CP23    | ST18  | 1.505   | 0.905    | 0.667 | 1.001    |
-| CP1     | ST17  | 1.776   | 0.748    | 0.644 | 0.930    |
+| Isolate | ST    | μ (h⁻¹) | Plateau OD₆₀₀ |
+|---------|-------|----------|----------------|
+| CP18    | ST18  | 0.876    | 0.883          |
+| CP19    | ST18  | 0.975    | 0.933          |
+| CP20    | ST18  | 0.993    | 0.926          |
+| CP21    | ST18  | 0.987    | 0.914          |
+| CP23    | ST18  | 1.001    | 0.927          |
+| CP1     | ST17  | 0.930    | 0.786          |
 
-ST18 isolates (CP18, CP19, CP20, CP21, CP23) cluster tightly: r ≈ 1.36–1.62 h⁻¹,
-K ≈ 0.87–0.92 OD₆₀₀, lag ≈ 0.67 h. CP1 (ATCC 700221, ST17) grows at a similar rate
-(r ≈ 1.78 h⁻¹) but reaches a noticeably lower plateau (K ≈ 0.748), with a gradual
-OD decline visible after ~t = 18 h, suggesting faster culture acidification or earlier
-cell lysis. Worth repeating with a fresh colony. ST736 (CP30, CP31) parameters are
-reported per-phase in the [biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
+ST18 isolates cluster tightly: μ ≈ 0.88–1.00 h⁻¹, plateau ≈ 0.88–0.93 OD₆₀₀.
+CP1 (ATCC 700221, ST17) grows at a similar rate (μ ≈ 0.93 h⁻¹) but reaches a noticeably
+lower plateau (0.79 OD₆₀₀), with a gradual OD decline visible after ~t = 18 h,
+suggesting faster culture acidification or earlier cell lysis. Worth repeating with
+a fresh colony. ST736 (CP30, CP31) parameters are reported per-phase in the
+[biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
 
 The three strains used in the ampicillin experiment (Experiment 2) are summarised below
 for comparison. μ~max~ is the R²-based piecewise log-linear slope in the Phase 1
-exponential window (script: `code/scripts/strain_dynamics/exp1_params.py`; same
-algorithm as Experiment 2). The intrinsic growth rate *r* is from the Phase 1 logistic
-fit. Max OD is the highest blank-corrected OD~600~ reached.
+exponential window (same algorithm as Experiment 2). Plateau OD is the maximum
+blank-corrected OD~600~ (monophasic strains) or the Phase 2 plateau (CP30).
 
-| Isolate | ST    | μ~max~ (h⁻¹) | *r* Phase 1 (h⁻¹) | Max OD~600~ |
-|---------|-------|-------------|------------------|------------|
-| CP18    | ST18  | 0.876       | 1.356            | 0.883      |
-| CP30    | ST736 | 0.573       | 0.959            | 0.783      |
-| CP1     | ST17  | 0.930       | 1.776            | 0.786      |
+| Isolate | ST    | μ~max~ (h⁻¹) | Plateau OD~600~ |
+|---------|-------|-------------|----------------|
+| CP18    | ST18  | 0.876       | 0.883          |
+| CP30    | ST736 | 0.573       | 0.782          |
+| CP1     | ST17  | 0.930       | 0.786          |
 
-CP30 (ST736) has the lowest μ~max~ and *r* of the three, yet is the most
+CP30 (ST736) has the lowest μ~max~ of the three, yet is the most
 ampicillin-resistant (Experiment 2). Both ST18 (CP18) and ST17 (CP1) grow faster and to
 a higher plateau than ST736 in antibiotic-free BHI.
 
@@ -227,13 +226,13 @@ natural, data-driven phase boundary, requiring no manual inspection.
 5. **Find the valley** between the first two peaks: $t_\text{break}$ = argmin $\mu(t)$
    in the interval $[t_{\text{peak}_1},\, t_{\text{peak}_2}]$.
 6. **Characterise each phase** from the data:
-   - **Phase 1**: four-parameter logistic (K, r, λ, y₀ all free) for the K and λ
-     parameters; the exponential growth rate μ is estimated by the R²-based
-     log-linear slope in the Phase 1 window (see below).
-   - **Phase 2**: the growth rate $\mu^{(2)}$ is estimated by the R²-based
-     log-linear slope in the Phase 2 window (*t* > *t*~break~); no logistic model
-     is fitted. The observed plateau OD~600~ (K₂) is taken as the maximum OD
-     after $t_\text{break}$.
+   - **Phase 1**: a four-parameter logistic is fitted for **figure display only** (the
+     blue curve in the top panel of the diagnostic figure). The Phase 1 plateau OD
+     is the observed OD at *t*~break~; μ₁ is the R²-based log-linear slope in the
+     Phase 1 window (see below).
+   - **Phase 2**: μ₂ is the R²-based log-linear slope in the Phase 2 window
+     (*t* > *t*~break~). The Phase 2 plateau OD is the maximum blank-corrected
+     OD~600~ after *t*~break~.
 
    **R²-based log-linear slope** (script: `code/scripts/strain_dynamics/exp1_params.py`):
    searches all contiguous sub-intervals in the phase window for the **longest** one
@@ -270,30 +269,30 @@ clear valley at the detected boundary.
 
 **Growth parameters per phase:**
 
-| Isolate | Phase | t window (h) | r (h⁻¹) | K (OD₆₀₀) | μ (h⁻¹) | Notes |
-|---------|-------|-------------|---------|----------|----------|
-| CP30    | 1     | 0 → 5.8     | 0.959   | 0.609    | 0.573    | 4-param logistic; y₀=0.035, λ=0.67 h; μ = R²-based log-linear slope |
-| CP30    | 2     | 5.8 → end   | —       | 0.782    | 0.108    | μ = R²-based log-linear slope in Phase 2 window; K₂ = observed plateau |
-| CP31    | 1     | 0 → 5.8     | 1.037   | 0.610    | 0.659    | 4-param logistic; y₀=0.040, λ=0.66 h; μ = R²-based log-linear slope |
-| CP31    | 2     | 5.8 → end   | —       | 0.823    | 0.067    | μ = R²-based log-linear slope in Phase 2 window; K₂ = observed plateau |
+| Isolate | Phase | t window (h) | Plateau OD₆₀₀ | μ (h⁻¹) | Notes |
+|---------|-------|-------------|----------------|----------|
+| CP30    | 1     | 0 → 5.8     | 0.543          | 0.573    | Plateau = OD at tₜᵣₑₐₖ; μ = R²-based log-linear slope |
+| CP30    | 2     | 5.8 → end   | 0.782          | 0.108    | Plateau = max OD after tₜᵣₑₐₖ; μ = R²-based log-linear slope |
+| CP31    | 1     | 0 → 5.8     | 0.570          | 0.659    | Plateau = OD at tₜᵣₑₐₖ; μ = R²-based log-linear slope |
+| CP31    | 2     | 5.8 → end   | 0.823          | 0.067    | Plateau = max OD after tₜᵣₑₐₖ; μ = R²-based log-linear slope |
 
 Phase 1 and Phase 2 have very different specific growth rates.
 
 ::: {.callout-note}
-**Why the log-linear slope is lower than the logistic *r*.**
+**Why the log-linear slope underestimates the true maximum growth rate.**
 
-The logistic intrinsic rate *r* is the growth rate extrapolated to zero density —
-a model parameter, not a directly observable quantity. The R²-based log-linear slope
-is the actual slope of ln(OD~600~) vs *t* in the exponential window, where density
-effects are already non-negligible (OD > 0.02). It therefore underestimates *r* by a
-factor that depends on how much of the exponential window overlaps with the
-decelerating part of the logistic curve.
+The R²-based log-linear slope is the average slope of ln(OD~600~) over the longest
+contiguous interval where the curve is still approximately linear. For a sigmoidal
+growth curve the truly linear interval is narrow, and even within it there is already
+some density-dependent deceleration — so the observed log-linear slope is lower than
+the zero-density (intrinsic) maximum growth rate.
 
-For CP30 Phase 1: μ_loglin ≈ 0.57–0.66 h⁻¹ vs logistic r = 0.96–1.04 h⁻¹. The
-gap is substantial because Phase 1 ends at OD ≈ 0.61 (K₁), meaning the strain is
-already well into density-dependent deceleration for most of the observable growth
-window. For Phase 2, the slow rate (μ ≈ 0.07–0.11 h⁻¹) means the full growth from
-K₁ to K₂ is nearly exponential, and μ_loglin ≈ the true maximum growth rate.
+For CP30 Phase 1 (μ ≈ 0.57–0.66 h⁻¹) the gap is large because Phase 1 ends at
+OD ≈ 0.54–0.57, meaning the culture is already well into density-dependent
+deceleration throughout the observable growth window. For Phase 2 the slow rate
+(μ ≈ 0.07–0.11 h⁻¹) means the growth from the intermediate shoulder to the final
+plateau is nearly exponential throughout, and the log-linear slope is a good
+approximation of the true maximum Phase 2 rate.
 :::
 
 Phase 2 growth is therefore **~5–8-fold slower** than Phase 1 in terms of the
@@ -430,13 +429,12 @@ measurement performed algorithmically, without requiring a pre-specified OD wind
 - Plateau OD — same as before: OD~600~ at the first time μ(t) < 0.02 h⁻¹ after
   the last growth-rate peak, averaged over the following 1 h.
 
-**Comparison with Experiment 1 (antibiotic-free ctrl):** the log-linear μ~max~ values
-align closely with the Experiment 1 SG-peak estimates: CP18 1.181 vs 0.950 h⁻¹
-(~24% higher, within experiment-to-experiment variability; Exp 1 logistic *r* = 1.356
-provides context); CP30 Phase 1 0.564 vs 0.664 h⁻¹; CP30 Phase 2 **0.124 vs 0.122
-h⁻¹** (near-identical); CP1 1.080 vs 1.125 h⁻¹. The close agreement for CP30 Phase 2
-validates the R²-based window search as an accurate recovery of the slow secondary
-growth rate across experiments.
+**Comparison with Experiment 1 (antibiotic-free ctrl):** both experiments use the same
+R²-based log-linear algorithm. CP30 Phase 1 is near-identical: 0.564 (Exp 2) vs
+0.573 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 vs 0.108 h⁻¹. CP18: 1.181 vs 0.876 h⁻¹
+(~35% higher in Exp 2; plausible inter-experiment variability). CP1: 1.080 vs
+0.930 h⁻¹. The consistent CP30 Phase 1 and Phase 2 values across experiments validate
+the R²-based window search.
 
 | Isolate      | Amp (µg/mL) | μ~max~ Ph1 (h⁻¹) | *t*~break~ (h) | μ~max~ Ph2 (h⁻¹) | Plateau OD |
 |--------------|------------:|-----------------:|---------------:|------------------:|-----------:|

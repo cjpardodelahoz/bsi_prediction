@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
-from scipy.signal import savgol_filter, find_peaks
+from scipy.signal import savgol_filter
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "..", "software", "custom"))
 from biphasic_boundary import read_plate_data
@@ -41,8 +41,6 @@ GROUPS = [
 MIN_OD     = 0.02
 SG_W       = 11
 SG_O       = 3
-PROMINENCE = 0.03   # relaxed from 0.05 to catch attenuated 2nd peak
-PEAK_DIST  = 3      # relaxed from 5
 
 
 # ── μ(t) computation (same algorithm as biphasic_boundary.py) ─────────────────
@@ -99,16 +97,9 @@ def main():
         ax_od.plot(tarr, od, color=color, lw=lw, label=leg_label)
         ax_od.fill_between(tarr, od - se, od + se, color=color, alpha=0.15)
 
-        # Panel 2: μ(t) with peak markers
+        # Panel 2: μ(t)
         tw, mu, _ = smooth_mu(tarr, od)
         ax_mu.plot(tw, mu, color=color, lw=lw)
-        peaks, _ = find_peaks(mu, prominence=PROMINENCE, distance=PEAK_DIST)
-        if len(peaks) >= 1:
-            ax_mu.plot(tw[peaks[0]], mu[peaks[0]], "o", color=color,
-                       ms=7, zorder=5, markeredgecolor="k", markeredgewidth=0.5)
-        if len(peaks) >= 2:
-            ax_mu.plot(tw[peaks[1]], mu[peaks[1]], "^", color=color,
-                       ms=8, zorder=5, markeredgecolor="k", markeredgewidth=0.5)
 
         # Panel 3 data: interpolate μ to common grid
         mu_interp = np.interp(t_grid, tw, mu)

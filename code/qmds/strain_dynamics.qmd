@@ -383,11 +383,23 @@ python3 code/scripts/strain_dynamics/cp30_mu_ampicillin.py
 #         Growth_curve_efaecium_20260618_CP30_mu_ampicillin.png
 ```
 
-![CP30 (ST736) — three-panel view of biphasic growth across ampicillin concentrations. **Top**: OD~600~ curves (mean ± SE, two replicates) coloured by ampicillin concentration (dark red = 256 µg/mL → blue = no-ampicillin control); the biphasic shoulder at OD ≈ 0.55 is present for all conditions. **Middle**: μ(t) = d(ln OD~600~)/dt curves; filled circles mark the 1st μ peak, filled triangles the 2nd μ peak. The second peak (triangles, t ≈ 9–11 h) is detected for all concentrations except 256 µg/mL. **Bottom**: μ(t) heatmap (concentration × time, colour scale clipped at 0.25 h⁻¹ so the second peak is visible in orange); the two-band structure — a saturated-red first-phase band at t ≈ 0–2 h, a yellow valley at t ≈ 4–6 h, and a warm second-phase band at t ≈ 8–12 h — runs consistently across rows, demonstrating that the phase transition timing is unaffected by ampicillin up to at least 128 µg/mL.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_CP30_mu_ampicillin.png){width=90%}
+![CP30 (ST736) — three-panel view of biphasic growth across ampicillin concentrations. **Top**: OD~600~ curves (mean ± SE, two replicates) coloured by ampicillin concentration (dark red = 256 µg/mL → blue = no-ampicillin control); the biphasic shoulder at OD ≈ 0.55 is present for all conditions. **Middle**: μ(t) = d(ln OD~600~)/dt curves. **Bottom**: μ(t) heatmap (concentration × time, colour scale clipped at 0.25 h⁻¹ so the second peak is visible in orange); the two-band structure — a saturated-red first-phase band at t ≈ 0–2 h, a yellow valley at t ≈ 4–6 h, and a warm second-phase band at t ≈ 8–12 h — runs consistently across rows, demonstrating that the phase transition timing is unaffected by ampicillin up to at least 128 µg/mL.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_CP30_mu_ampicillin.png){width=90%}
 
 The consistency of the μ(t) profile across concentrations (especially the invariant
 valley time at t ≈ 4–6 h) argues that the phase transition is driven by an
 intrinsic metabolic or regulatory switch in ST736, rather than by depletion of a
 specific nutrient whose availability might be altered by the antibiotic.
+
+For direct comparison, the same three panels were generated for CP18 (ST18), which
+does not display biphasic kinetics (script:
+`code/scripts/strain_dynamics/mu_ampicillin_comparison.py`).
+
+```{bash, eval=FALSE}
+python3 code/scripts/strain_dynamics/mu_ampicillin_comparison.py
+# Output: analyses/strain_dynamics/growth_curves/
+#         Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png
+```
+
+![ST18 vs ST736 — side-by-side comparison of the three-panel μ(t) view across ampicillin concentrations. **Left column**: CP18 (ST18); **right column**: CP30 (ST736). Rows from top to bottom: OD~600~ overlay, μ(t) overlay, μ(t) heatmap. The ST18 heatmap shows a single bright band at t ≈ 0–4 h followed by a uniform pale background — the hallmark of monophasic growth. The ST736 heatmap shows two distinct bands separated by a clear yellow valley, confirming that the biphasic growth programme is a lineage-specific property of ST736 absent from ST18.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png){width=100%}
 
 

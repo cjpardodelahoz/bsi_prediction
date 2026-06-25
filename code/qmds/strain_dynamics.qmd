@@ -269,12 +269,12 @@ clear valley at the detected boundary.
 
 **Growth parameters per phase:**
 
-| Isolate | Phase | t window (h) | Plateau OD₆₀₀ | μ (h⁻¹) | Notes |
-|---------|-------|-------------|----------------|----------|
-| CP30    | 1     | 0 → 5.8     | 0.543          | 0.573    | Plateau = OD at tₜᵣₑₐₖ; μ = R²-based log-linear slope |
-| CP30    | 2     | 5.8 → end   | 0.782          | 0.108    | Plateau = max OD after tₜᵣₑₐₖ; μ = R²-based log-linear slope |
-| CP31    | 1     | 0 → 5.8     | 0.570          | 0.659    | Plateau = OD at tₜᵣₑₐₖ; μ = R²-based log-linear slope |
-| CP31    | 2     | 5.8 → end   | 0.823          | 0.067    | Plateau = max OD after tₜᵣₑₐₖ; μ = R²-based log-linear slope |
+| Isolate | Phase | t window (h) | Plateau OD~600~ | μ (h⁻¹) | Notes |
+|---------|-------|-------------|-----------------|---------|-------|
+| CP30    | 1     | 0 → 5.8     | 0.543           | 0.573   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
+| CP30    | 2     | 5.8 → end   | 0.782           | 0.108   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope |
+| CP31    | 1     | 0 → 5.8     | 0.570           | 0.659   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
+| CP31    | 2     | 5.8 → end   | 0.823           | 0.067   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope |
 
 Phase 1 and Phase 2 have very different specific growth rates.
 

@@ -23,18 +23,15 @@ from scipy.signal import savgol_filter, find_peaks
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "..", "..", "software", "custom"))
 from biphasic_boundary import read_plate_data, detect_boundary
+from growth_curve_utils import loglinear_fit
 
-XLSX    = "data/lab_raw/growth/Growth_curve_efaecium_20260618.xlsx"
-OUTCSV  = ("analyses/strain_dynamics/growth_curves/"
-           "Growth_curve_efaecium_20260618_dose_response_parameters.csv")
-MIN_OD     = 0.02   # exclude pre-growth time points
-SG_W       = 11
-SG_O       = 3
-MU_FLOOR   = 0.02
-R2_START   = 0.999  # initial R² threshold for exponential window search
-R2_FLOOR   = 0.980  # lower bound; threshold relaxes in steps of 0.005
-MIN_PTS    = 5      # minimum number of points for a valid window
-SLOPE_MIN  = 0.05   # h⁻¹ — exclude flat/stationary windows
+XLSX     = "data/lab_raw/growth/Growth_curve_efaecium_20260618.xlsx"
+OUTCSV   = ("analyses/strain_dynamics/growth_curves/"
+            "Growth_curve_efaecium_20260618_dose_response_parameters.csv")
+MIN_OD   = 0.02   # exclude pre-growth time points
+SG_W     = 11
+SG_O     = 3
+MU_FLOOR = 0.02
 
 STRAINS = {
     "CP18 (ST18)":  ("B", "E"),
@@ -77,93 +74,6 @@ def plateau_od(tv, ov, tw, mu):
     if np.sum(mask) == 0:
         mask = tv >= t_stop
     return float(np.mean(ov[mask][:5]))
-
-
-def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='steepest', min_pts=None):
-    """Find the log-linear window where ln(OD) ~ t is linear with R² >= threshold.
-
-    mode='steepest' (default) — highest-slope window; use min_pts=10 for Phase 1
-                      (avoids picking a late, slower portion of the exponential
-                      phase) and min_pts=5 for Phase 2.
-    mode='longest'  — longest window; kept for reference.
-
-    Returns (slope h⁻¹, R², n_pts, t_win_lo, t_win_hi)
-    or (nan, nan, 0, nan, nan) on failure.
-    """
-    mp = min_pts if min_pts is not None else MIN_PTS
-
-    mask = np.ones(len(tv), dtype=bool)
-    if t_lo is not None:
-        mask &= tv >= t_lo
-    if t_hi is not None:
-        mask &= tv <= t_hi
-    mask &= ov > MIN_OD
-
-    tw, ow = tv[mask], ov[mask]
-    if len(tw) < mp:
-        return np.nan, np.nan, 0, np.nan, np.nan
-
-    ln_ow = np.log(np.clip(ow, 1e-6, None))
-    n = len(tw)
-
-    # Pre-compute prefix sums for fast windowed OLS
-    T  = tw
-    L  = ln_ow
-    pT  = np.concatenate([[0], np.cumsum(T)])
-    pL  = np.concatenate([[0], np.cumsum(L)])
-    pT2 = np.concatenate([[0], np.cumsum(T ** 2)])
-    pTL = np.concatenate([[0], np.cumsum(T * L)])
-    pL2 = np.concatenate([[0], np.cumsum(L ** 2)])
-
-    best_len   = 0
-    best_slope = np.nan
-    best_r2    = np.nan
-    t_win_lo   = np.nan
-    t_win_hi   = np.nan
-    threshold  = R2_START
-
-    while threshold >= R2_FLOOR and best_len < mp:
-        for i in range(n - mp + 1):
-            for j in range(i + mp, n + 1):
-                m = j - i
-                sT  = pT[j]  - pT[i]
-                sL  = pL[j]  - pL[i]
-                sT2 = pT2[j] - pT2[i]
-                sTL = pTL[j] - pTL[i]
-                sL2 = pL2[j] - pL2[i]
-
-                Stt = sT2 - sT * sT / m
-                Stl = sTL - sT * sL / m
-                Sll = sL2 - sL * sL / m
-
-                if Stt < 1e-12:
-                    continue
-                slope = Stl / Stt
-                if slope < SLOPE_MIN:
-                    continue
-                r2 = 1.0 if Sll < 1e-12 else Stl ** 2 / (Stt * Sll)
-                if r2 < threshold:
-                    continue
-
-                if mode == 'longest':
-                    better = (m > best_len or (m == best_len and slope > best_slope))
-                else:  # 'steepest'
-                    better = (np.isnan(best_slope) or slope > best_slope or
-                              (abs(slope - best_slope) < 1e-9 and m > best_len))
-                if better:
-                    best_len   = m
-                    best_slope = slope
-                    best_r2    = r2
-                    t_win_lo   = float(tw[i])
-                    t_win_hi   = float(tw[j - 1])
-
-        if best_len >= mp:
-            break
-        threshold -= 0.005
-
-    if best_len < mp:
-        return np.nan, np.nan, 0, np.nan, np.nan
-    return float(best_slope), float(best_r2), int(best_len), t_win_lo, t_win_hi
 
 
 def main():

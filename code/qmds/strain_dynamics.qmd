@@ -83,7 +83,8 @@ Tecan Spark `.xlsx` export, locates the `Cycle Nr.` header row, blank-subtracts 
 column-10 wells (mean of C10–F10), and plots mean ± SE per group. Time is expressed in
 hours (converted from the seconds stored in the Spark file). Growth rate parameters are
 estimated by the R²-based piecewise log-linear method
-(`code/scripts/strain_dynamics/exp1_params.py`; see [below](#biphasic-growth-curves-cp30-cp31)
+(`software/custom/growth_curve_utils.py`, called from
+`code/scripts/strain_dynamics/exp1_params.py`; see [below](#biphasic-growth-curves-cp30-cp31)
 for algorithm description).
 
 The script requires pandas, scipy, and openpyxl. The `homl3` conda environment satisfies
@@ -161,7 +162,8 @@ all dependencies (the `biopython` env on this machine lacks pandas/scipy).
 
 **Growth parameters — ST18 and ST17 isolates:**
 
-R²-based piecewise log-linear estimates (`code/scripts/strain_dynamics/exp1_params.py`).
+R²-based piecewise log-linear estimates (`code/scripts/strain_dynamics/exp1_params.py`,
+algorithm in `software/custom/growth_curve_utils.py`).
 Plateau OD is the maximum blank-corrected OD~600~ reached.
 
 | Isolate | ST    | μ (h⁻¹) | Plateau OD₆₀₀ |
@@ -234,11 +236,12 @@ natural, data-driven phase boundary, requiring no manual inspection.
      (*t* > *t*~break~). The Phase 2 plateau OD is the maximum blank-corrected
      OD~600~ after *t*~break~.
 
-   **R²-based log-linear slope** (script: `code/scripts/strain_dynamics/exp1_params.py`):
-   searches all contiguous sub-intervals in the phase window for the **longest** one
-   where R² ≥ 0.995 and slope > 0.05 h⁻¹; threshold relaxes in steps of 0.005 to a
-   floor of 0.980. The slope is the direct measurement of the maximum exponential
-   growth rate and is fully equivalent to the classical Monod log-linear approach.
+   **R²-based log-linear slope** (`software/custom/growth_curve_utils.loglinear_fit`):
+   scans all contiguous sub-windows in the phase window for the one with the
+   **highest slope** (mode=`steepest`) with R² ≥ 0.999 and ≥ 10 consecutive points
+   (Phase 1) or ≥ 5 points (Phase 2); R² threshold relaxes in steps of 0.005 to a
+   floor of 0.980. Using the steepest window with a minimum point count ensures
+   consistent placement on the early exponential phase across all isolates.
 
 ```{bash, eval=FALSE}
 # Phase boundary detection + logistic Phase 1 fit (figures)

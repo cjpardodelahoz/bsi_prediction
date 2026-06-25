@@ -166,15 +166,15 @@ Plateau OD is the maximum blank-corrected OD~600~ reached.
 
 | Isolate | ST    | μ (h⁻¹) | Plateau OD₆₀₀ |
 |---------|-------|----------|----------------|
-| CP18    | ST18  | 0.876    | 0.883          |
-| CP19    | ST18  | 0.975    | 0.933          |
-| CP20    | ST18  | 0.993    | 0.926          |
-| CP21    | ST18  | 0.987    | 0.914          |
-| CP23    | ST18  | 1.001    | 0.927          |
-| CP1     | ST17  | 0.930    | 0.786          |
+| CP18    | ST18  | 0.899    | 0.883          |
+| CP19    | ST18  | 1.003    | 0.933          |
+| CP20    | ST18  | 1.019    | 0.926          |
+| CP21    | ST18  | 1.007    | 0.914          |
+| CP23    | ST18  | 1.033    | 0.927          |
+| CP1     | ST17  | 1.022    | 0.786          |
 
-ST18 isolates cluster tightly: μ ≈ 0.88–1.00 h⁻¹, plateau ≈ 0.88–0.93 OD₆₀₀.
-CP1 (ATCC 700221, ST17) grows at a similar rate (μ ≈ 0.93 h⁻¹) but reaches a noticeably
+ST18 isolates cluster tightly: μ ≈ 0.90–1.03 h⁻¹, plateau ≈ 0.88–0.93 OD~600~.
+CP1 (ATCC 700221, ST17) grows at a similar rate (μ ≈ 1.02 h⁻¹) but reaches a noticeably
 lower plateau (0.79 OD₆₀₀), with a gradual OD decline visible after ~t = 18 h,
 suggesting faster culture acidification or earlier cell lysis. Worth repeating with
 a fresh colony. ST736 (CP30, CP31) parameters are reported per-phase in the
@@ -187,9 +187,9 @@ blank-corrected OD~600~ (monophasic strains) or the Phase 2 plateau (CP30).
 
 | Isolate | ST    | μ~max~ (h⁻¹) | Plateau OD~600~ |
 |---------|-------|-------------|----------------|
-| CP18    | ST18  | 0.876       | 0.883          |
-| CP30    | ST736 | 0.573       | 0.782          |
-| CP1     | ST17  | 0.930       | 0.786          |
+| CP18    | ST18  | 0.899       | 0.883          |
+| CP30    | ST736 | 0.624       | 0.782          |
+| CP1     | ST17  | 1.022       | 0.786          |
 
 CP30 (ST736) has the lowest μ~max~ of the three, yet is the most
 ampicillin-resistant (Experiment 2). Both ST18 (CP18) and ST17 (CP1) grow faster and to
@@ -271,9 +271,9 @@ clear valley at the detected boundary.
 
 | Isolate | Phase | t window (h) | Plateau OD~600~ | μ (h⁻¹) | Notes |
 |---------|-------|-------------|-----------------|---------|-------|
-| CP30    | 1     | 0 → 5.8     | 0.543           | 0.573   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
+| CP30    | 1     | 0 → 5.8     | 0.543           | 0.624   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope (steepest ≥10 pts) |
 | CP30    | 2     | 5.8 → end   | 0.782           | 0.130   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
-| CP31    | 1     | 0 → 5.8     | 0.570           | 0.659   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
+| CP31    | 1     | 0 → 5.8     | 0.570           | 0.672   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope (steepest ≥10 pts) |
 | CP31    | 2     | 5.8 → end   | 0.823           | 0.156   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
 
 Phase 1 and Phase 2 have very different specific growth rates.
@@ -302,7 +302,7 @@ the steepest log-linear segment of their respective phases.
 :::
 
 Phase 2 growth is therefore **~4-fold slower** than Phase 1 in terms of the
-log-linear exponential-window slope (μ₂ ≈ 0.13–0.16 h⁻¹ vs μ₁ ≈ 0.57–0.66 h⁻¹).
+log-linear exponential-window slope (μ₂ ≈ 0.13–0.16 h⁻¹ vs μ₁ ≈ 0.62–0.67 h⁻¹).
 The Phase 1 carrying capacity K ≈ 0.61 corresponds to the intermediate shoulder; Phase
 2 resumes from there and extends to an observed plateau of K₂ ≈ 0.77–0.80. The
 biological interpretation of the biphasic pattern — whether it reflects sequential
@@ -436,44 +436,46 @@ measurement performed algorithmically, without requiring a pre-specified OD wind
   the last growth-rate peak, averaged over the following 1 h.
 
 **Comparison with Experiment 1 (antibiotic-free ctrl):** both experiments use the same
-R²-based log-linear algorithm. CP30 Phase 1 is near-identical: 0.564 (Exp 2) vs
-0.573 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 (Exp 2) vs 0.130 (Exp 1) h⁻¹. CP18: 1.181 vs 0.876 h⁻¹
-(~35% higher in Exp 2; plausible inter-experiment variability). CP1: 1.080 vs
-0.930 h⁻¹. The consistent CP30 Phase 1 and Phase 2 values across experiments validate
-the R²-based window search.
+R²-based log-linear algorithm (steepest window, Phase 1 ≥ 10 pts). CP30 Phase 1 is
+near-identical: 0.597 (Exp 2) vs 0.624 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 (Exp 2) vs
+0.130 (Exp 1) h⁻¹. CP18: 1.321 vs 0.899 h⁻¹ (~47% higher in Exp 2; inter-experiment
+variability). CP1: 1.132 vs 1.022 h⁻¹. The consistent CP30 values across experiments
+validate the R²-based window search; CP18/CP1 inter-experiment variation is larger but
+of plausible biological magnitude.
 
 | Isolate      | Amp (µg/mL) | μ~max~ Ph1 (h⁻¹) | *t*~break~ (h) | μ~max~ Ph2 (h⁻¹) | Plateau OD |
 |--------------|------------:|-----------------:|---------------:|------------------:|-----------:|
-| CP18 (ST18)  |         256 |            0.070 |              — |                 — |      0.022 |
-| CP18 (ST18)  |         128 |            0.870 |              — |                 — |      0.525 |
-| CP18 (ST18)  |          64 |            1.249 |              — |                 — |      0.784 |
+| CP18 (ST18)  |         256 |              — ‡ |              — |                 — |      0.022 |
+| CP18 (ST18)  |         128 |            0.951 |              — |                 — |      0.525 |
+| CP18 (ST18)  |          64 |            1.266 |              — |                 — |      0.784 |
 | CP18 (ST18)  |          32 |            1.296 |              — |                 — |      0.846 |
 | CP18 (ST18)  |          16 |            1.341 |              — |                 — |      0.906 |
-| CP18 (ST18)  |           8 |            1.350 |              — |                 — |      0.939 |
-| CP18 (ST18)  |           4 |            1.311 |              — |                 — |      0.971 |
+| CP18 (ST18)  |           8 |            1.507 |              — |                 — |      0.939 |
+| CP18 (ST18)  |           4 |            1.351 |              — |                 — |      0.971 |
 | CP18 (ST18)  |           2 |            1.314 |              — |                 — |      0.950 |
-| CP18 (ST18)  |      0 ctrl |            1.181 |              — |                 — |      0.950 |
-| CP30 (ST736) |         256 |              — † |           1.83 |             0.444 |      0.678 |
-| CP30 (ST736) |         128 |            0.610 |              — |                 — |      0.703 |
-| CP30 (ST736) |          64 |            0.643 |              — |                 — |      0.721 |
-| CP30 (ST736) |          32 |            0.625 |              — |                 — |      0.706 |
-| CP30 (ST736) |          16 |            0.607 |              — |                 — |      0.724 |
-| CP30 (ST736) |           8 |            0.600 |              — |                 — |      0.735 |
-| CP30 (ST736) |           4 |            0.601 |              — |                 — |      0.768 |
-| CP30 (ST736) |           2 |            0.597 |           7.83 |             0.108 |      0.782 |
-| CP30 (ST736) |      0 ctrl |            0.564 |           8.17 |             0.124 |      0.815 |
+| CP18 (ST18)  |      0 ctrl |            1.321 |              — |                 — |      0.950 |
+| CP30 (ST736) |         256 |              — † |           1.83 |             0.464 |      0.678 |
+| CP30 (ST736) |         128 |            0.681 |              — |                 — |      0.703 |
+| CP30 (ST736) |          64 |            0.692 |              — |                 — |      0.721 |
+| CP30 (ST736) |          32 |            0.668 |              — |                 — |      0.706 |
+| CP30 (ST736) |          16 |            0.644 |              — |                 — |      0.724 |
+| CP30 (ST736) |           8 |            0.621 |              — |                 — |      0.735 |
+| CP30 (ST736) |           4 |            0.640 |              — |                 — |      0.768 |
+| CP30 (ST736) |           2 |            0.618 |           7.83 |             0.108 |      0.782 |
+| CP30 (ST736) |      0 ctrl |            0.597 |           8.17 |             0.124 |      0.815 |
 | CP1 (ST17)   |         256 |              — ‡ |              — |                 — |      0.040 |
-| CP1 (ST17)   |         128 |            0.977 |              — |                 — |      0.506 |
-| CP1 (ST17)   |          64 |            1.020 |              — |                 — |      0.798 |
-| CP1 (ST17)   |          32 |            1.103 |              — |                 — |      0.818 |
-| CP1 (ST17)   |          16 |            1.089 |              — |                 — |      0.819 |
-| CP1 (ST17)   |           8 |            1.089 |              — |                 — |      0.820 |
-| CP1 (ST17)   |           4 |            1.097 |              — |                 — |      0.831 |
-| CP1 (ST17)   |           2 |            1.056 |              — |                 — |      0.827 |
-| CP1 (ST17)   |      0 ctrl |            1.080 |              — |                 — |      0.887 |
+| CP1 (ST17)   |         128 |            0.940 |              — |                 — |      0.506 |
+| CP1 (ST17)   |          64 |            1.117 |              — |                 — |      0.798 |
+| CP1 (ST17)   |          32 |            1.143 |              — |                 — |      0.818 |
+| CP1 (ST17)   |          16 |            1.170 |              — |                 — |      0.819 |
+| CP1 (ST17)   |           8 |            1.150 |              — |                 — |      0.820 |
+| CP1 (ST17)   |           4 |            1.163 |              — |                 — |      0.831 |
+| CP1 (ST17)   |           2 |            1.117 |              — |                 — |      0.827 |
+| CP1 (ST17)   |      0 ctrl |            1.132 |              — |                 — |      0.887 |
 
-† CP30 at 256 µg/mL: a t~break~ is detected at 1.83 h (possibly a minor early
+† CP30 at 256 µg/mL: a *t*~break~ is detected at 1.83 h (possibly a minor early
 inflection rather than a true diauxic boundary); Phase 1 window too short for a
-valid fit (< 5 points above OD 0.02); the Phase 2 rate (0.444 h⁻¹) reflects the
-main exponential growth phase. ‡ CP1 and CP18 at 256 µg/mL: OD never rises above
-0.05 (bactericidal conditions); μ~max~ not estimable.
+valid fit (< 10 consecutive log-linear points above OD 0.02); the Phase 2 rate
+(0.464 h⁻¹) reflects the main exponential growth phase. ‡ CP18 and CP1 at 256 µg/mL:
+growth is severely suppressed (OD~600~ never exceeds 0.05 within the measurement
+window); no 10-point log-linear window with R² ≥ threshold is found.

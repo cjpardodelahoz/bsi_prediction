@@ -57,19 +57,28 @@ def smooth_mu(tv, ov):
     return tw, mu
 
 
-def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='longest'):
+def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='steepest', min_pts=None):
     """Find the log-linear window in the time interval [t_lo, t_hi].
 
+    mode='steepest' (default) — highest-slope window with R² ≥ threshold and
+                      length ≥ min_pts; ties broken by length.  Used for both
+                      Phase 1 (min_pts=10, avoids picking a late, slower portion
+                      of the exponential phase) and Phase 2 (min_pts=5, captures
+                      the true exponential peak above the Phase 1 shoulder).
     mode='longest'  — longest window with R² ≥ threshold and slope > SLOPE_MIN;
-                      ties broken by highest slope.  Good for Phase 1 / monophasic.
-    mode='steepest' — highest-slope window with R² ≥ threshold and length ≥ MIN_PTS;
-                      ties broken by length.  Prevents a slow early transition from
-                      being selected over the true Phase 2 exponential peak.
+                      kept for reference but not used by default.
+
+    min_pts — minimum window length (default: MIN_PTS=5).
+              Use 10 for Phase 1 / monophasic (forces a substantive window that
+              sits on the early exponential phase for all isolates consistently).
+              Use 5 for Phase 2 (short peak is acceptable).
 
     Threshold starts at R2_START and relaxes to R2_FLOOR in steps of 0.005.
     Returns (slope h⁻¹, R², n_pts, t_win_lo, t_win_hi)
     or (nan, nan, 0, nan, nan) on failure.
     """
+    mp = min_pts if min_pts is not None else MIN_PTS
+
     mask = np.ones(len(tv), dtype=bool)
     if t_lo is not None:
         mask &= tv >= t_lo
@@ -78,7 +87,7 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='longest'):
     mask &= ov > MIN_OD
 
     tw, ow = tv[mask], ov[mask]
-    if len(tw) < MIN_PTS:
+    if len(tw) < mp:
         return np.nan, np.nan, 0, np.nan, np.nan
 
     ln_ow = np.log(np.clip(ow, 1e-6, None))
@@ -97,9 +106,9 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='longest'):
     t_win_hi   = np.nan
     threshold  = R2_START
 
-    while threshold >= R2_FLOOR and best_len < MIN_PTS:
-        for i in range(n - MIN_PTS + 1):
-            for j in range(i + MIN_PTS, n + 1):
+    while threshold >= R2_FLOOR and best_len < mp:
+        for i in range(n - mp + 1):
+            for j in range(i + mp, n + 1):
                 m   = j - i
                 sT  = pT[j]  - pT[i]
                 sL  = pL[j]  - pL[i]
@@ -130,11 +139,11 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='longest'):
                     t_win_lo   = float(tw[i])
                     t_win_hi   = float(tw[j - 1])
 
-        if best_len >= MIN_PTS:
+        if best_len >= mp:
             break
         threshold -= 0.005
 
-    if best_len < MIN_PTS:
+    if best_len < mp:
         return np.nan, np.nan, 0, np.nan, np.nan
     return float(best_slope), float(best_r2), int(best_len), t_win_lo, t_win_hi
 
@@ -166,7 +175,7 @@ def main():
     # --- Monophasic isolates ---
     for name, (rows, col) in MONOPHASIC.items():
         tv, ov = get_od(rows, col)
-        mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov)
+        mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov, mode='steepest', min_pts=10)
         plateau = float(np.max(ov))
         rows_out.append({
             "Isolate": name, "Phase": "1",
@@ -193,10 +202,12 @@ def main():
             t_break = np.nan
 
         if len(peaks) >= 2:
+            # Phase 1: 'steepest' + min_pts=10 ensures the window lands on the
+            # early exponential phase for all isolates, not a later slower portion.
             mu_ph1, r2_1, n1, tw1_lo, tw1_hi = loglinear_fit(
-                tv, ov, t_hi=t_break, mode='longest')
-            # Phase 2: use 'steepest' to find the true exponential peak,
-            # not the slow early transition that 'longest' may prefer.
+                tv, ov, t_hi=t_break, mode='steepest', min_pts=10)
+            # Phase 2: 'steepest' + min_pts=5 captures the true exponential peak
+            # above the Phase 1 shoulder (short window is acceptable here).
             mu_ph2, r2_2, n2, tw2_lo, tw2_hi = loglinear_fit(
                 tv, ov, t_lo=t_break, mode='steepest')
             k1 = float(np.interp(t_break, tv, ov))
@@ -223,7 +234,7 @@ def main():
                 "Plateau OD": round(k2, 3),
             })
         else:
-            mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov)
+            mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov, mode='steepest', min_pts=10)
             plateau = float(np.max(ov))
             rows_out.append({
                 "Isolate": name, "Phase": "1 (no boundary)",
@@ -287,7 +298,7 @@ def main():
             ax.legend(fontsize=8, loc='lower right')
 
         fig.suptitle('ST736 — log-linear fit windows\n'
-                     '(Phase 1: longest; Phase 2: steepest)', fontsize=10)
+                     '(Phase 1: steepest ≥10 pts; Phase 2: steepest ≥5 pts)', fontsize=10)
         fig.tight_layout()
         fig.savefig(figpath, dpi=150, bbox_inches='tight')
         plt.close(fig)

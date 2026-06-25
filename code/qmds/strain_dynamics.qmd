@@ -401,4 +401,21 @@ python3 code/scripts/strain_dynamics/mu_ampicillin_comparison.py
 
 ![ST18 vs ST736 — side-by-side comparison of the three-panel μ(t) view across ampicillin concentrations. **Left column**: CP18 (ST18); **right column**: CP30 (ST736). Rows from top to bottom: OD~600~ overlay, μ(t) overlay, μ(t) heatmap. The ST18 heatmap shows a single bright band at t ≈ 0–4 h followed by a uniform pale background — the hallmark of monophasic growth. The ST736 heatmap shows two distinct bands separated by a clear yellow valley (t ≈ 4–6 h), with the second band running consistently across all ampicillin concentrations tested.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png){width=100%}
 
+**Logistic growth parameters at each ampicillin concentration** (four-parameter logistic
+fit to the mean of two biological replicates). *r* = intrinsic growth rate; μ~max~ =
+*r*(1 − y₀/*K*); Max OD~600~ = observed peak. Script:
+`code/scripts/strain_dynamics/dose_response_params.py`; CSV:
+`analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv`.
+At 256 µg/mL, CP18 and CP1 barely grow (Max OD < 0.1) and the *r* estimates are
+logistic-fit artefacts of a near-flat low-plateau curve.
 
+```{r, echo=FALSE, message=FALSE, warning=FALSE}
+library(readr); library(knitr); library(dplyr)
+params_df <- read_csv(
+  "../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv",
+  show_col_types = FALSE
+)
+kable(params_df,
+      col.names = c("Isolate", "Ampicillin (µg/mL)", "r (h⁻¹)", "μ\u2098ₐₓ (h⁻¹)", "Max OD₆₀₀"),
+      digits = 3, align = c("l","r","r","r","r"))
+```

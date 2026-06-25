@@ -178,6 +178,21 @@ OD decline visible after ~t = 18 h, suggesting faster culture acidification or e
 cell lysis. Worth repeating with a fresh colony. ST736 (CP30, CP31) parameters are
 reported per-phase in the [biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
 
+The three strains used in the ampicillin experiment (Experiment 2) are summarised below
+for comparison. μ~max~ is the empirical peak of the smoothed μ(t) = d(ln OD~600~)/dt
+curve; for CP30 (biphasic) this is the Phase 1 peak. The intrinsic growth rate *r* is
+from the Phase 1 logistic fit. Max OD is the highest blank-corrected OD~600~ reached.
+
+| Isolate | ST    | μ~max~ (h⁻¹) | *r* Phase 1 (h⁻¹) | Max OD~600~ |
+|---------|-------|-------------|------------------|------------|
+| CP18    | ST18  | 0.950       | 1.356            | 0.883      |
+| CP30    | ST736 | 0.664       | 0.959            | 0.783      |
+| CP1     | ST17  | 1.125       | 1.776            | 0.786      |
+
+CP30 (ST736) has the lowest μ~max~ and *r* of the three, yet is the most
+ampicillin-resistant (Experiment 2). Both ST18 (CP18) and ST17 (CP1) grow faster and to
+a higher plateau than ST736 in antibiotic-free BHI.
+
 ### Biphasic growth curves (CP30, CP31) {#biphasic-growth-curves-cp30-cp31}
 
 Both ST736 isolates (CP30, CP31) show a pronounced biphasic OD~600~ profile: rapid

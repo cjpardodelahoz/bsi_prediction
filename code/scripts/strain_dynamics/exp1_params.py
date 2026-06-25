@@ -57,10 +57,18 @@ def smooth_mu(tv, ov):
     return tw, mu
 
 
-def loglinear_fit(tv, ov, t_lo=None, t_hi=None):
-    """Longest window with R² >= threshold and slope > SLOPE_MIN.
+def loglinear_fit(tv, ov, t_lo=None, t_hi=None, mode='longest'):
+    """Find the log-linear window in the time interval [t_lo, t_hi].
+
+    mode='longest'  — longest window with R² ≥ threshold and slope > SLOPE_MIN;
+                      ties broken by highest slope.  Good for Phase 1 / monophasic.
+    mode='steepest' — highest-slope window with R² ≥ threshold and length ≥ MIN_PTS;
+                      ties broken by length.  Prevents a slow early transition from
+                      being selected over the true Phase 2 exponential peak.
+
     Threshold starts at R2_START and relaxes to R2_FLOOR in steps of 0.005.
-    Returns (slope, R², n_pts) or (nan, nan, 0).
+    Returns (slope h⁻¹, R², n_pts, t_win_lo, t_win_hi)
+    or (nan, nan, 0, nan, nan) on failure.
     """
     mask = np.ones(len(tv), dtype=bool)
     if t_lo is not None:
@@ -71,7 +79,7 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None):
 
     tw, ow = tv[mask], ov[mask]
     if len(tw) < MIN_PTS:
-        return np.nan, np.nan, 0
+        return np.nan, np.nan, 0, np.nan, np.nan
 
     ln_ow = np.log(np.clip(ow, 1e-6, None))
     n = len(tw)
@@ -82,15 +90,17 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None):
     pTL = np.concatenate([[0], np.cumsum(tw * ln_ow)])
     pL2 = np.concatenate([[0], np.cumsum(ln_ow ** 2)])
 
-    best_len = 0
+    best_len   = 0
     best_slope = np.nan
-    best_r2 = np.nan
-    threshold = R2_START
+    best_r2    = np.nan
+    t_win_lo   = np.nan
+    t_win_hi   = np.nan
+    threshold  = R2_START
 
     while threshold >= R2_FLOOR and best_len < MIN_PTS:
         for i in range(n - MIN_PTS + 1):
             for j in range(i + MIN_PTS, n + 1):
-                m = j - i
+                m   = j - i
                 sT  = pT[j]  - pT[i]
                 sL  = pL[j]  - pL[i]
                 sT2 = pT2[j] - pT2[i]
@@ -105,22 +115,35 @@ def loglinear_fit(tv, ov, t_lo=None, t_hi=None):
                 if slope < SLOPE_MIN:
                     continue
                 r2 = 1.0 if Sll < 1e-12 else Stl ** 2 / (Stt * Sll)
-                if r2 >= threshold and (
-                    m > best_len or (m == best_len and r2 > best_r2)
-                ):
-                    best_len = m
+                if r2 < threshold:
+                    continue
+
+                if mode == 'longest':
+                    better = (m > best_len or (m == best_len and slope > best_slope))
+                else:  # 'steepest'
+                    better = (np.isnan(best_slope) or slope > best_slope or
+                              (abs(slope - best_slope) < 1e-9 and m > best_len))
+                if better:
+                    best_len   = m
                     best_slope = slope
-                    best_r2 = r2
+                    best_r2    = r2
+                    t_win_lo   = float(tw[i])
+                    t_win_hi   = float(tw[j - 1])
+
         if best_len >= MIN_PTS:
             break
         threshold -= 0.005
 
     if best_len < MIN_PTS:
-        return np.nan, np.nan, 0
-    return float(best_slope), float(best_r2), int(best_len)
+        return np.nan, np.nan, 0, np.nan, np.nan
+    return float(best_slope), float(best_r2), int(best_len), t_win_lo, t_win_hi
 
 
 def main():
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
     df    = read_plate_data(XLSX)
     tc    = next(c for c in df.columns if "time" in str(c).lower())
     tarr  = (pd.to_numeric(df[tc], errors="coerce") / 3600).values.astype(float)
@@ -143,7 +166,7 @@ def main():
     # --- Monophasic isolates ---
     for name, (rows, col) in MONOPHASIC.items():
         tv, ov = get_od(rows, col)
-        mu_ll, r2, npts = loglinear_fit(tv, ov)
+        mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov)
         plateau = float(np.max(ov))
         rows_out.append({
             "Isolate": name, "Phase": "1",
@@ -155,6 +178,8 @@ def main():
         })
 
     # --- Biphasic isolates (CP30, CP31) ---
+    biphasic_fits = {}   # store fit results for figure generation
+
     for name, (rows, col) in BIPHASIC.items():
         tv, ov = get_od(rows, col)
         try:
@@ -168,10 +193,19 @@ def main():
             t_break = np.nan
 
         if len(peaks) >= 2:
-            mu_ph1, r2_1, n1 = loglinear_fit(tv, ov, t_hi=t_break)
-            mu_ph2, r2_2, n2 = loglinear_fit(tv, ov, t_lo=t_break)
-            k1 = float(np.interp(t_break, tv, ov))        # Phase 1 plateau = OD at boundary
-            k2 = float(np.max(ov[tv >= t_break]))          # Phase 2 plateau = max OD after break
+            mu_ph1, r2_1, n1, tw1_lo, tw1_hi = loglinear_fit(
+                tv, ov, t_hi=t_break, mode='longest')
+            # Phase 2: use 'steepest' to find the true exponential peak,
+            # not the slow early transition that 'longest' may prefer.
+            mu_ph2, r2_2, n2, tw2_lo, tw2_hi = loglinear_fit(
+                tv, ov, t_lo=t_break, mode='steepest')
+            k1 = float(np.interp(t_break, tv, ov))
+            k2 = float(np.max(ov[tv >= t_break]))
+            biphasic_fits[name] = dict(
+                tv=tv, ov=ov, t_break=t_break,
+                tw1_lo=tw1_lo, tw1_hi=tw1_hi, mu_ph1=mu_ph1,
+                tw2_lo=tw2_lo, tw2_hi=tw2_hi, mu_ph2=mu_ph2,
+            )
             rows_out.append({
                 "Isolate": name, "Phase": "1",
                 "mu_loglin (h-1)": round(mu_ph1, 3) if np.isfinite(mu_ph1) else "—",
@@ -189,7 +223,7 @@ def main():
                 "Plateau OD": round(k2, 3),
             })
         else:
-            mu_ll, r2, npts = loglinear_fit(tv, ov)
+            mu_ll, r2, npts, _, _ = loglinear_fit(tv, ov)
             plateau = float(np.max(ov))
             rows_out.append({
                 "Isolate": name, "Phase": "1 (no boundary)",
@@ -202,6 +236,62 @@ def main():
 
     result = pd.DataFrame(rows_out)
     print(result.to_string(index=False))
+
+    # --- Diagnostic figure: ln(OD) with selected windows highlighted ---
+    if biphasic_fits:
+        outdir = "analyses/strain_dynamics/growth_curves"
+        os.makedirs(outdir, exist_ok=True)
+        figpath = os.path.join(
+            outdir,
+            "Growth_curve_efaecium_20260614_ST736_loglinear_windows.png")
+
+        fig, axes = plt.subplots(1, len(biphasic_fits), figsize=(5 * len(biphasic_fits), 4),
+                                 sharey=False)
+        if len(biphasic_fits) == 1:
+            axes = [axes]
+
+        for ax, (name, fit) in zip(axes, biphasic_fits.items()):
+            tv, ov = fit['tv'], fit['ov']
+            t_break = fit['t_break']
+
+            # All data (log scale)
+            valid = ov > MIN_OD
+            ax.plot(tv[valid], np.log(ov[valid]), 'o', color='#cccccc',
+                    ms=4, zorder=1, label='Data')
+
+            # Phase 1 selected window
+            if np.isfinite(fit['tw1_lo']):
+                w1 = (tv >= fit['tw1_lo']) & (tv <= fit['tw1_hi']) & valid & (tv <= t_break)
+                ax.plot(tv[w1], np.log(ov[w1]), 'o', color='#2166ac',
+                        ms=6, zorder=3, label=f"Ph1 fit (μ={fit['mu_ph1']:.3f} h⁻¹)")
+                if w1.sum() >= 2:
+                    t_fit = np.array([tv[w1].min(), tv[w1].max()])
+                    coef  = np.polyfit(tv[w1], np.log(np.clip(ov[w1], 1e-6, None)), 1)
+                    ax.plot(t_fit, np.polyval(coef, t_fit), '-', color='#2166ac', lw=2, zorder=4)
+
+            # Phase 2 selected window
+            if np.isfinite(fit['tw2_lo']):
+                w2 = (tv >= fit['tw2_lo']) & (tv <= fit['tw2_hi']) & valid & (tv >= t_break)
+                ax.plot(tv[w2], np.log(ov[w2]), 's', color='#d6604d',
+                        ms=6, zorder=3, label=f"Ph2 fit (μ={fit['mu_ph2']:.3f} h⁻¹)")
+                if w2.sum() >= 2:
+                    t_fit = np.array([tv[w2].min(), tv[w2].max()])
+                    coef  = np.polyfit(tv[w2], np.log(np.clip(ov[w2], 1e-6, None)), 1)
+                    ax.plot(t_fit, np.polyval(coef, t_fit), '-', color='#d6604d', lw=2, zorder=4)
+
+            ax.axvline(t_break, color='#888888', ls='--', lw=1,
+                       label=f"t_break = {t_break:.1f} h")
+            ax.set_xlabel('Time (h)')
+            ax.set_ylabel('ln(OD₆₀₀)')
+            ax.set_title(name)
+            ax.legend(fontsize=8, loc='lower right')
+
+        fig.suptitle('ST736 — log-linear fit windows\n'
+                     '(Phase 1: longest; Phase 2: steepest)', fontsize=10)
+        fig.tight_layout()
+        fig.savefig(figpath, dpi=150, bbox_inches='tight')
+        plt.close(fig)
+        print(f"\nDiagnostic figure saved: {figpath}")
 
 
 if __name__ == "__main__":

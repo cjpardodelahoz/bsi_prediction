@@ -272,31 +272,37 @@ clear valley at the detected boundary.
 | Isolate | Phase | t window (h) | Plateau OD~600~ | μ (h⁻¹) | Notes |
 |---------|-------|-------------|-----------------|---------|-------|
 | CP30    | 1     | 0 → 5.8     | 0.543           | 0.573   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
-| CP30    | 2     | 5.8 → end   | 0.782           | 0.108   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope |
+| CP30    | 2     | 5.8 → end   | 0.782           | 0.130   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
 | CP31    | 1     | 0 → 5.8     | 0.570           | 0.659   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope |
-| CP31    | 2     | 5.8 → end   | 0.823           | 0.067   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope |
+| CP31    | 2     | 5.8 → end   | 0.823           | 0.156   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
 
 Phase 1 and Phase 2 have very different specific growth rates.
 
+The figure below shows the data points selected by the algorithm for each phase fit.
+
+![Log-linear fit windows for the two ST736 isolates. Grey circles: all ln(OD~600~) data. Blue circles: the data points included in the Phase 1 log-linear fit (longest window with R² ≥ 0.999, relaxing to R² ≥ 0.980). Orange squares: data points included in the Phase 2 log-linear fit (*steepest* window criterion: highest slope with R² ≥ threshold and n ≥ 5). Lines show the OLS fits through the selected windows. The dashed vertical line marks the phase boundary (t = 5.8 h).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_loglinear_windows.png){width=100%}
+
 ::: {.callout-note}
-**Why the log-linear slope underestimates the true maximum growth rate.**
+**Phase-specific window selection for the log-linear fits.**
 
-The R²-based log-linear slope is the average slope of ln(OD~600~) over the longest
-contiguous interval where the curve is still approximately linear. For a sigmoidal
-growth curve the truly linear interval is narrow, and even within it there is already
-some density-dependent deceleration — so the observed log-linear slope is lower than
-the zero-density (intrinsic) maximum growth rate.
+The R²-based algorithm searches all contiguous sub-windows of ln(OD~600~) vs time
+for windows that are approximately log-linear (R² ≥ threshold) with slope >
+0.05 h⁻¹ and at least 5 points.
 
-For CP30 Phase 1 (μ ≈ 0.57–0.66 h⁻¹) the gap is large because Phase 1 ends at
-OD ≈ 0.54–0.57, meaning the culture is already well into density-dependent
-deceleration throughout the observable growth window. For Phase 2 the slow rate
-(μ ≈ 0.07–0.11 h⁻¹) means the growth from the intermediate shoulder to the final
-plateau is nearly exponential throughout, and the log-linear slope is a good
-approximation of the true maximum Phase 2 rate.
+For **Phase 1** (and monophasic isolates), the algorithm selects the *longest*
+such window — this gives a representative average over the broad exponential phase
+and matches published log-linear μ estimation conventions.
+
+For **Phase 2**, the *longest*-window criterion can inadvertently select the slow
+early transition just above the Phase 1 plateau (where OD changes slowly but
+linearly over many timepoints). Instead, the algorithm selects the *steepest*
+window (highest slope) with R² ≥ threshold and n ≥ 5 — capturing the true Phase 2
+exponential peak. The diagnostic figure above confirms both selected windows sit on
+the steepest log-linear segment of their respective phases.
 :::
 
-Phase 2 growth is therefore **~5–8-fold slower** than Phase 1 in terms of the
-log-linear exponential-window slope (μ₂ ≈ 0.07–0.11 h⁻¹ vs μ₁ ≈ 0.57–0.66 h⁻¹).
+Phase 2 growth is therefore **~4-fold slower** than Phase 1 in terms of the
+log-linear exponential-window slope (μ₂ ≈ 0.13–0.16 h⁻¹ vs μ₁ ≈ 0.57–0.66 h⁻¹).
 The Phase 1 carrying capacity K ≈ 0.61 corresponds to the intermediate shoulder; Phase
 2 resumes from there and extends to an observed plateau of K₂ ≈ 0.77–0.80. The
 biological interpretation of the biphasic pattern — whether it reflects sequential
@@ -431,7 +437,7 @@ measurement performed algorithmically, without requiring a pre-specified OD wind
 
 **Comparison with Experiment 1 (antibiotic-free ctrl):** both experiments use the same
 R²-based log-linear algorithm. CP30 Phase 1 is near-identical: 0.564 (Exp 2) vs
-0.573 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 vs 0.108 h⁻¹. CP18: 1.181 vs 0.876 h⁻¹
+0.573 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 (Exp 2) vs 0.130 (Exp 1) h⁻¹. CP18: 1.181 vs 0.876 h⁻¹
 (~35% higher in Exp 2; plausible inter-experiment variability). CP1: 1.080 vs
 0.930 h⁻¹. The consistent CP30 Phase 1 and Phase 2 values across experiments validate
 the R²-based window search.

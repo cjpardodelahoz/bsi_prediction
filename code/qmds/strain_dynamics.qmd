@@ -482,3 +482,128 @@ valid fit (< 10 consecutive log-linear points above OD 0.02); the Phase 2 rate
 (0.464 h⁻¹) reflects the main exponential growth phase. ‡ CP18 and CP1 at 256 µg/mL:
 growth is severely suppressed (OD~600~ never exceeds 0.05 within the measurement
 window); no 10-point log-linear window with R² ≥ threshold is found.
+
+---
+
+## Experiment 3 (June 24, 2026) — CP18 vs CP30 direct co-culture (Cerillo Duet plates)
+
+### Rationale
+
+Experiments 1 and 2 established the monoculture growth kinetics of CP18 (ST18) and
+CP30 (ST736) and their differential ampicillin resistance. The key ecological question
+is whether ST18 can directly out-compete ST736 in a shared chemical environment — as
+observed in the patient co-colonisation time course, where ST18 was dominant early
+(sample C, ~90%) then displaced by ST736 (sample I, ~97%). Here we test a scenario
+where the two strains compete in adjacent Cerillo Duet chambers that share a
+diffusible-molecule exchange membrane.
+
+### Plate format — Cerillo Duet co-culture plates
+
+Measurements were performed on a Tecan Spark configured for a standard 96-well plate,
+but the physical plate used was a **Cerillo Duet** co-culture plate. This plate occupies
+the same SBS footprint as a 96-well plate but contains a **6×6 grid** (rows A–F,
+6 columns) of wells instead of 8×12. Each adjacent row pair (A+B, C+D, E+F) forms a
+"duet" — two chambers connected by a membrane that allows small-molecule exchange but
+prevents cell transfer, enabling OD tracking of each strain independently.
+
+Because the TECAN scans at 9mm pitch (96-well positions) but the Cerillo rows are
+spaced 12.6mm apart and columns ~19.8mm apart, most 96-well scan positions fall either
+on a Cerillo well centre (valid OD) or on solid plastic (aberrant OD). The coordinate
+mapping is handled by `software/custom/cerillo_duet.py` (see Methods below).
+
+### Plate layout
+
+Three Cerillo columns were used (columns 1–3). Each row pair constitutes one condition:
+
+| Cerillo row | 96-well row | Content | Cerillo column 1 | Cerillo column 2 | Cerillo column 3 |
+|-------------|-------------|---------|-----------------|-----------------|-----------------|
+| A           | A           | CP18 (ST18) | CP18 | CP18 | CP18 |
+| B           | B           | BHI blank (\*) | blank | blank | CP18 (contam.) |
+| C           | D           | BHI blank (\*) | blank | blank | CP30 (contam.) |
+| D           | E           | CP30 (ST736) | CP30 | CP30 | CP30 |
+| E           | G           | CP18 co-culture | CP18 | CP18 | CP18 |
+| F           | H           | CP30 co-culture | CP30 | CP30 | CP30 |
+
+(\*) Rows B and C are the blank partners of the A+B and C+D duets respectively.
+Cerillo wells B3 and C3 were found to be contaminated (show growth); they are excluded
+from blank subtraction but retained in the extracted data with labels
+`CP18_contamination` and `CP30_contamination`.
+
+96-well rows C and F read as all-NaN — they fall on the plastic rim between Cerillo
+row groups and are not used in the analysis.
+
+Raw data: `data/lab_raw/growth/Growth_curve_efaecium_20260624.xlsx`
+
+### Methods
+
+**Coordinate mapping and data extraction** (`software/custom/cerillo_duet.py`):
+
+`cerillo_duet.py` provides the fixed Cerillo→96-well coordinate map (derived from
+SBS plate geometry), a TECAN Spark reader, map validation (checks for the expected
+NaN rows C, F and plastic-wall even columns), and `extract_cerillo_data()` which
+returns a tidy long-format DataFrame. The full 6×6 Cerillo map is:
+
+| Cerillo row | 96-well row | | Cerillo col | 96-well col |
+|---|---|---|---|---|
+| A | A | | 1 | 1 |
+| B | B | | 2 | 3 |
+| C | D | | 3 | 5 |
+| D | E | | 4 | 7 |
+| E | G | | 5 | 9 |
+| F | H | | 6 | 11 |
+
+**Blank subtraction**: mean OD of clean blank wells (Cerillo B1, B2, C1, C2 =
+96-well B1, B3, D1, D3) subtracted from all wells per timepoint; values clipped at 0.
+
+**Plotting**: `code/scripts/strain_dynamics/exp3_coculture.py` calls `cerillo_duet.py`
+for extraction and generates growth curve figures. Three biological replicates
+(Cerillo columns 1–3) per condition.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/exp3_coculture.py
+# Outputs (analyses/strain_dynamics/growth_curves/):
+#   Growth_curve_efaecium_20260624_cerillo_extracted.csv
+#   Growth_curve_efaecium_20260624_coculture_overview.png
+#   Growth_curve_efaecium_20260624_CP18_individual_vs_coculture.png
+#   Growth_curve_efaecium_20260624_CP30_individual_vs_coculture.png
+```
+
+### Results
+
+<!-- Figures generated 2026-06-26 -->
+
+![Overview — CP18 and CP30 individual monocultures and Cerillo Duet co-cultures. Mean ± SE of three technical replicates (Cerillo columns 1–3). Blank-subtracted OD~600~. Deep blue = CP18 individual; light blue = CP18 co-culture; deep red = CP30 individual; salmon = CP30 co-culture.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_coculture_overview.png){width=90%}
+
+![CP30 individual vs co-culture. Left: CP30 monoculture (Cerillo D+C duet, blank side is row C); right: CP30 in the Cerillo Duet with CP18 (E+F duet). Faint traces show individual replicates; bold line = mean ± SE. CP30 plateau OD is reduced from ~1.0 to ~0.42 in co-culture — a ~59% reduction in carrying capacity.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_CP30_individual_vs_coculture.png){width=90%}
+
+![CP18 individual vs co-culture. CP18 monoculture (A+B duet, blank side is row B) vs CP18 in the co-culture duet (E+F duet). CP18 growth is not detectably suppressed by the presence of CP30 in the adjacent chamber.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_CP18_individual_vs_coculture.png){width=90%}
+
+**Summary of co-culture effects:**
+
+| Condition | Plateau OD mean ± SE | Δ vs individual |
+|-----------|----------------------|-----------------|
+| CP18 individual | 1.53 ± 0.05 | — |
+| CP18 co-culture | 1.62 ± 0.05 | +6% (n.s.) |
+| CP30 individual | 1.03 ± 0.03 | — |
+| CP30 co-culture | 0.42 ± 0.01 | **−59%** |
+
+> **Note on absolute OD values.** The Cerillo Duet wells are physically larger than
+> standard 96-well wells, likely producing a longer optical path through the liquid
+> column. Absolute OD~600~ values from this experiment are therefore not directly
+> comparable to Experiments 1 and 2 for the same reason; relative comparisons
+> within this experiment are valid.
+
+**Interpretation.** CP30 (ST736) growth is strongly suppressed in the Cerillo Duet
+co-culture with CP18 (ST18): plateau OD drops ~59% relative to individual culture,
+consistent with competitive exclusion mediated by a diffusible signal or nutrient
+depletion. CP18 is unaffected. The diffusible-exchange Cerillo membrane means this
+suppression is not contact-dependent; it is mediated by secreted compounds, metabolic
+by-products, or nutrient competition alone.
+
+This is the inverse of the clinical observation where ST736 eventually displaces ST18
+in patient 1179. The discrepancy suggests that the *in vivo* competitive advantage of
+ST736 is either (i) contact-dependent (e.g. bacteriocins, colonisation factors not
+active in BHI), (ii) antibiotic-selection–driven (consistent with the greater
+ampicillin resistance of CP30 seen in Experiment 2), or (iii) dependent on host
+immune/microbiome context absent *in vitro*.

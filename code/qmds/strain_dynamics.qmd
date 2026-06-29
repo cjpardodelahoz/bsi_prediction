@@ -607,3 +607,130 @@ ST736 is either (i) contact-dependent (e.g. bacteriocins, colonisation factors n
 active in BHI), (ii) antibiotic-selection–driven (consistent with the greater
 ampicillin resistance of CP30 seen in Experiment 2), or (iii) dependent on host
 immune/microbiome context absent *in vitro*.
+
+---
+
+## Experiment 4 (June 27, 2026) — Growth kinetics of patient 1044 isolates (BHI)
+
+### Rationale
+
+Experiment 1 characterised the monoculture kinetics of patient 1179 isolates.  Here we
+apply the same R²-based log-linear approach to ten isolates recovered from **patient
+1044**, providing a baseline growth parameter set for this patient's strain collection.
+ST assignments are pending MLST and will be added when available.
+
+### Plate layout
+
+Measurements were performed in a 96-well plate on the Tecan Spark (480 cycles,
+~24 h run).  Each isolate occupies one column with four technical replicates in
+rows B–E.  Row F serves as the BHI blank; **well F2 is excluded** from blank
+calculation — it shows an elevated OD at t=0 (0.34 vs ≤0.12 for all other blank
+wells), consistent with a pipetting or carry-over artefact.
+
+| Column | Isolate | Replicate wells |
+|--------|---------|----------------|
+| 2      | CP2     | B2, C2, D2, E2 |
+| 3      | CP4     | B3, C3, D3, E3 |
+| 4      | CP6     | B4, C4, D4, E4 |
+| 5      | CP8     | B5, C5, D5, E5 |
+| 6      | CP10    | B6, C6, D6, E6 |
+| 7      | CP12    | B7, C7, D7, E7 |
+| 8      | CP14s   | B8, C8, D8, E8 |
+| 9      | CP16s   | B9, C9, D9, E9 |
+| 10     | CP14b   | B10, C10, D10, E10 |
+| 11     | CP16b   | B11, C11, D11, E11 |
+| F (3–11) | BHI blank | F3–F11 (F2 excluded) |
+
+Raw data: `data/lab_raw/growth/Growth_curve_efaecium_480_20260628.xlsx`
+
+### Methods
+
+Blank subtraction uses the per-timepoint mean of wells F3–F11.  Growth rate μ is
+estimated **per replicate independently** (not on the mean) using
+`growth_curve_utils.loglinear_fit` (mode=`steepest`, min\_pts=10, same algorithm as
+Experiments 1–3).  This allows assessment of within-isolate replicate consistency.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/exp4_patient1044.py
+# Outputs (analyses/strain_dynamics/growth_curves/):
+#   Growth_curve_efaecium_480_20260628_per_replicate_params.csv
+#   Growth_curve_efaecium_480_20260628_mu_distribution.png
+#   Growth_curve_efaecium_480_20260628_individual_replicates.png
+```
+
+### Results
+
+<!-- Figures generated 2026-06-29 -->
+
+![Growth rate distribution per isolate. Each point is one replicate (B–E); colour identifies the replicate row. Box = IQR + median; whiskers = 1.5×IQR; individual points jittered by replicate for legibility.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_mu_distribution.png){width=100%}
+
+![Individual replicate growth curves for each isolate (separate panels). Thin lines = full blank-subtracted OD~600~; thicker coloured segment = the log-linear window used for the μ estimate. Replicates are colour-coded consistently across panels (blue=B, orange=C, green=D, purple=E).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_individual_replicates.png){width=100%}
+
+**Per-replicate growth parameters:**
+
+| Isolate | Rep | Well | μ (h⁻¹) | R² | n pts | Plateau OD |
+|---------|-----|------|---------|-----|-------|------------|
+| CP2  | B | B2  | 1.152 | 0.999 | 15 | 1.151 |
+| CP2  | C | C2  | 1.788 | 0.995 | 11 | 1.090 |
+| CP2  | D | D2  | 0.451 | 0.995 | 10 | 1.112 |
+| CP2  | E | E2  | 1.185 | 0.999 | 10 | 1.143 |
+| CP4  | B | B3  | 1.116 | 0.999 | 13 | 1.063 |
+| CP4  | C | C3  | 0.909 | 0.999 | 40 | 1.175 |
+| CP4  | D | D3  | 1.626 | 0.994 | 13 | 1.067 |
+| CP4  | E | E3  | 1.070 | 0.999 | 22 | 1.064 |
+| CP6  | B | B4  | 1.539 | 0.999 | 12 | 1.061 |
+| CP6  | C | C4  | 1.437 | 0.999 | 14 | 0.972 |
+| CP6  | D | D4  | 1.454 | 0.999 | 14 | 1.078 |
+| CP6  | E | E4  | 1.374 | 0.999 | 12 | 1.023 |
+| CP8  | B | B5  | 1.050 | 0.999 | 24 | 1.056 |
+| CP8  | C | C5  | 1.070 | 0.999 | 27 | 1.019 |
+| CP8  | D | D5  | 1.048 | 0.999 | 22 | 1.065 |
+| CP8  | E | E5  | 1.094 | 0.999 | 26 | 1.040 |
+| CP10 | B | B6  | 1.064 | 0.999 | 35 | 1.092 |
+| CP10 | C | C6  | 1.121 | 0.999 | 37 | 1.077 |
+| CP10 | D | D6  | 1.062 | 0.999 | 38 | 1.116 |
+| CP10 | E | E6  | 1.144 | 0.999 | 30 | 1.067 |
+| CP12 | B | B7  | 1.067 | 0.999 | 42 | 1.106 |
+| CP12 | C | C7  | 1.097 | 0.999 | 14 | 1.076 |
+| CP12 | D | D7  | 1.050 | 0.999 | 12 | 1.122 |
+| CP12 | E | E7  | 1.085 | 0.999 | 33 | 1.186 |
+| CP14s | B | B8 | 1.048 | 0.999 | 40 | 1.066 |
+| CP14s | C | C8 | 1.063 | 0.999 | 39 | 1.030 |
+| CP14s | D | D8 | 1.007 | 0.999 | 37 | 1.141 |
+| CP14s | E | E8 | 0.817 | 0.999 | 10 | 1.175 |
+| CP16s | B | B9 | 1.038 | 0.999 | 28 | 1.114 |
+| CP16s | C | C9 | 1.102 | 0.999 | 40 | 1.077 |
+| CP16s | D | D9 | 0.876 | 0.999 | 57 | 1.235 |
+| CP16s | E | E9 | 0.833 | 0.999 | 18 | 1.215 |
+| CP14b | B | B10 | 1.022 | 0.999 | 30 | 1.103 |
+| CP14b | C | C10 | 1.105 | 0.999 | 10 | 1.096 |
+| CP14b | D | D10 | 0.987 | 0.999 | 37 | 1.133 |
+| CP14b | E | E10 | 1.043 | 0.999 | 34 | 1.135 |
+| CP16b | B | B11 | 1.034 | 0.999 | 16 | 1.179 |
+| CP16b | C | C11 | 0.994 | 0.999 | 38 | 1.141 |
+| CP16b | D | D11 | 1.035 | 0.999 | 36 | 1.162 |
+| CP16b | E | E11 | 1.102 | 0.999 | 20 | 1.145 |
+
+**Replicate consistency notes:**
+
+- **CP2**: high within-isolate spread (μ range 0.45–1.79 h⁻¹). Replicate D (D2) shows
+  an elevated OD at t=0 (raw 0.21 vs ≤0.12 for others), consistent with a small inoculation
+  irregularity that shifts the loglinear window earlier and yields an artefactually low slope.
+  Replicate C (C2) lands a narrow, steeper early window (μ = 1.79). The three remaining
+  replicates agree at ~1.15–1.19 h⁻¹; D2 should be treated with caution.
+- **CP4**: moderate spread; C3 produces a long flat-slope window (40 pts, μ = 0.91 h⁻¹)
+  while D3 selects a short steep window (μ = 1.63 h⁻¹). The individual replicate figure
+  shows C3 lagging behind the others before catching up.
+- **CP6**: tightest cluster of the set (μ 1.37–1.54 h⁻¹, IQR < 0.08).
+- **CP8 – CP12**: all replicates consistent (IQR ≤ 0.03 h⁻¹).
+- **CP14s / CP16s**: two replicates each show late-phase OD decline after plateau (visible in
+  growth curve panels); the algorithm correctly selects the early exponential window
+  before the decline.
+- **CP16s**: two slower replicates (D, E: 0.83–0.88 h⁻¹) vs two faster (B, C: 1.04–1.10 h⁻¹);
+  worth flagging for repeat if ST assignment reveals an interesting lineage.
+
+Overall, patient 1044 isolates cluster tightly around μ ≈ 1.0–1.1 h⁻¹ in BHI,
+comparable to the ST18 isolates from patient 1179 (CP18 μ = 0.90; Experiment 1).
+ST assignments will be needed to interpret whether the rate spread reflects lineage
+or experimental variability.

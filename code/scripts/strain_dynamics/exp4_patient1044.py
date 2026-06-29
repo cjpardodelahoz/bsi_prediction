@@ -47,7 +47,7 @@ REPLICATE_ROWS = list('BCDE')
 BLANK_WELLS = [f'F{c}' for c in range(3, 12)]
 
 MIN_OD = 0.02      # passed to loglinear_fit
-MIN_PTS = 10       # minimum window points (same as Exp 1 monophasic)
+MIN_PTS = 20       # ~1 h minimum at 3-min sampling intervals (vs 10 pts at 10 min in Exp 1)
 
 # replicate colors (consistent across panels)
 REP_COLORS = {'B': '#1f77b4', 'C': '#ff7f0e', 'D': '#2ca02c', 'E': '#9467bd'}

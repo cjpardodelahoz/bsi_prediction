@@ -647,8 +647,11 @@ Raw data: `data/lab_raw/growth/Growth_curve_efaecium_480_20260628.xlsx`
 
 Blank subtraction uses the per-timepoint mean of wells F3–F11.  Growth rate μ is
 estimated **per replicate independently** (not on the mean) using
-`growth_curve_utils.loglinear_fit` (mode=`steepest`, min\_pts=10, same algorithm as
-Experiments 1–3).  This allows assessment of within-isolate replicate consistency.
+`growth_curve_utils.loglinear_fit` (mode=`steepest`, min\_pts=20).  This experiment
+used 3-minute sampling intervals (480 cycles over ~24 h), compared to longer intervals
+in Experiments 1–3; min\_pts=20 preserves a minimum window of ≈1 h, equivalent to
+the 10-point minimum at 10-minute sampling.  This allows assessment of within-isolate
+replicate consistency.
 
 ```{bash, eval=FALSE}
 /Users/pardodc/miniconda3/envs/homl3/bin/python3 \
@@ -671,18 +674,18 @@ Experiments 1–3).  This allows assessment of within-isolate replicate consiste
 
 | Isolate | Rep | Well | μ (h⁻¹) | R² | n pts | Plateau OD |
 |---------|-----|------|---------|-----|-------|------------|
-| CP2  | B | B2  | 1.152 | 0.999 | 15 | 1.151 |
-| CP2  | C | C2  | 1.788 | 0.995 | 11 | 1.090 |
-| CP2  | D | D2  | 0.451 | 0.995 | 10 | 1.112 |
-| CP2  | E | E2  | 1.185 | 0.999 | 10 | 1.143 |
-| CP4  | B | B3  | 1.116 | 0.999 | 13 | 1.063 |
+| CP2  | B | B2  | 0.305 | 0.999 | 20 | 1.151 |
+| CP2  | C | C2  | 1.604 | 0.994 | 20 | 1.090 |
+| CP2  | D | D2  | 0.285 | 0.995 | 20 | 1.112 |
+| CP2  | E | E2  | 1.413 | 0.994 | 34 | 1.143 |
+| CP4  | B | B3  | 1.094 | 0.999 | 25 | 1.063 |
 | CP4  | C | C3  | 0.909 | 0.999 | 40 | 1.175 |
-| CP4  | D | D3  | 1.626 | 0.994 | 13 | 1.067 |
+| CP4  | D | D3  | 1.238 | 0.995 | 20 | 1.067 |
 | CP4  | E | E3  | 1.070 | 0.999 | 22 | 1.064 |
-| CP6  | B | B4  | 1.539 | 0.999 | 12 | 1.061 |
-| CP6  | C | C4  | 1.437 | 0.999 | 14 | 0.972 |
-| CP6  | D | D4  | 1.454 | 0.999 | 14 | 1.078 |
-| CP6  | E | E4  | 1.374 | 0.999 | 12 | 1.023 |
+| CP6  | B | B4  | 1.485 | 0.999 | 20 | 1.061 |
+| CP6  | C | C4  | 1.599 | 0.994 | 23 | 0.972 |
+| CP6  | D | D4  | 1.419 | 0.999 | 26 | 1.078 |
+| CP6  | E | E4  | 1.372 | 0.999 | 20 | 1.023 |
 | CP8  | B | B5  | 1.050 | 0.999 | 24 | 1.056 |
 | CP8  | C | C5  | 1.070 | 0.999 | 27 | 1.019 |
 | CP8  | D | D5  | 1.048 | 0.999 | 22 | 1.065 |
@@ -692,33 +695,36 @@ Experiments 1–3).  This allows assessment of within-isolate replicate consiste
 | CP10 | D | D6  | 1.062 | 0.999 | 38 | 1.116 |
 | CP10 | E | E6  | 1.144 | 0.999 | 30 | 1.067 |
 | CP12 | B | B7  | 1.067 | 0.999 | 42 | 1.106 |
-| CP12 | C | C7  | 1.097 | 0.999 | 14 | 1.076 |
-| CP12 | D | D7  | 1.050 | 0.999 | 12 | 1.122 |
+| CP12 | C | C7  | 1.093 | 0.999 | 45 | 1.076 |
+| CP12 | D | D7  | 1.036 | 0.999 | 20 | 1.122 |
 | CP12 | E | E7  | 1.085 | 0.999 | 33 | 1.186 |
 | CP14s | B | B8 | 1.048 | 0.999 | 40 | 1.066 |
 | CP14s | C | C8 | 1.063 | 0.999 | 39 | 1.030 |
 | CP14s | D | D8 | 1.007 | 0.999 | 37 | 1.141 |
-| CP14s | E | E8 | 0.817 | 0.999 | 10 | 1.175 |
+| CP14s | E | E8 | 0.805 | 0.999 | 20 | 1.175 |
 | CP16s | B | B9 | 1.038 | 0.999 | 28 | 1.114 |
 | CP16s | C | C9 | 1.102 | 0.999 | 40 | 1.077 |
 | CP16s | D | D9 | 0.876 | 0.999 | 57 | 1.235 |
-| CP16s | E | E9 | 0.833 | 0.999 | 18 | 1.215 |
+| CP16s | E | E9 | 0.831 | 0.999 | 21 | 1.215 |
 | CP14b | B | B10 | 1.022 | 0.999 | 30 | 1.103 |
-| CP14b | C | C10 | 1.105 | 0.999 | 10 | 1.096 |
+| CP14b | C | C10 | 1.083 | 0.999 | 24 | 1.096 |
 | CP14b | D | D10 | 0.987 | 0.999 | 37 | 1.133 |
 | CP14b | E | E10 | 1.043 | 0.999 | 34 | 1.135 |
-| CP16b | B | B11 | 1.034 | 0.999 | 16 | 1.179 |
+| CP16b | B | B11 | 1.033 | 0.999 | 25 | 1.179 |
 | CP16b | C | C11 | 0.994 | 0.999 | 38 | 1.141 |
 | CP16b | D | D11 | 1.035 | 0.999 | 36 | 1.162 |
 | CP16b | E | E11 | 1.102 | 0.999 | 20 | 1.145 |
 
 **Replicate consistency notes:**
 
-- **CP2**: high within-isolate spread (μ range 0.45–1.79 h⁻¹). Replicate D (D2) shows
-  an elevated OD at t=0 (raw 0.21 vs ≤0.12 for others), consistent with a small inoculation
-  irregularity that shifts the loglinear window earlier and yields an artefactually low slope.
-  Replicate C (C2) lands a narrow, steeper early window (μ = 1.79). The three remaining
-  replicates agree at ~1.15–1.19 h⁻¹; D2 should be treated with caution.
+- **CP2**: high within-isolate spread. Replicates B and D (μ ≈ 0.29–0.31 h⁻¹) land on
+  a late window (t = 4.5–5.5 h) corresponding to Phase 2 growth, while C and E
+  (μ ≈ 1.41–1.60 h⁻¹) capture the early steep Phase 1.  This is consistent with the
+  piecewise analysis below: CP2 has a pronounced two-phase structure and the minimum
+  20-point window requirement prevents the algorithm from always recovering Phase 1
+  for all four replicates.  D2 also shows a slightly elevated OD at t=0 (raw 0.21
+  vs ≤0.12 for others); all four CP2 replicates should be interpreted with the
+  piecewise estimates rather than the single-slope values.
 - **CP4**: moderate spread; C3 produces a long flat-slope window (40 pts, μ = 0.91 h⁻¹)
   while D3 selects a short steep window (μ = 1.63 h⁻¹). The individual replicate figure
   shows C3 lagging behind the others before catching up.
@@ -734,3 +740,88 @@ Overall, patient 1044 isolates cluster tightly around μ ≈ 1.0–1.1 h⁻¹ in
 comparable to the ST18 isolates from patient 1179 (CP18 μ = 0.90; Experiment 1).
 ST assignments will be needed to interpret whether the rate spread reflects lineage
 or experimental variability.
+
+### Piecewise log-linear analysis
+
+Visual inspection of ln(OD₆₀₀) vs time traces reveals a consistent slope change
+at *t* ≈ 3–6 h across all 10 isolates: an early steep segment (Phase 1) transitions
+abruptly to a slower-but-still-positive segment (Phase 2) with no intervening lag or
+deceleration valley.  This biphasic structure explains the within-isolate variability
+in the single-slope estimates: the `steepest` algorithm lands on Phase 1 or Phase 2
+depending on which window satisfies the R² ≥ 0.999 criterion at min\_pts = 20.
+
+To quantify both phases, `growth_curve_utils.piecewise_loglinear_fit` was applied
+to each replicate (min\_pts = 20 per segment, plateau\_frac = 0.82).  The function
+performs a grid search for the breakpoint minimising total RSS across two independent
+OLS lines, then assesses improvement over a single-slope fit with an F-test
+(2 extra parameters; df\_residual = n − 4).
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/exp4_piecewise.py
+# Outputs (analyses/strain_dynamics/growth_curves/):
+#   Growth_curve_efaecium_480_20260628_piecewise_params.csv
+#   Growth_curve_efaecium_480_20260628_piecewise_lnod.png
+#   Growth_curve_efaecium_480_20260628_piecewise_mu_comparison.png
+```
+
+![ln(OD₆₀₀) with piecewise fits for all 10 isolates. Thin translucent lines = raw ln(OD) per replicate; solid segments = Phase 1 fit; dashed segments = Phase 2 fit; dotted vertical = breakpoint. Colours identify replicates (blue=B, orange=C, green=D, purple=E).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_piecewise_lnod.png){width=100%}
+
+![μ₁ (Phase 1) vs μ₂ (Phase 2) per replicate per isolate. Points above the dashed diagonal would indicate Phase 2 faster than Phase 1; all valid replicates fall below it.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_piecewise_mu_comparison.png){width=100%}
+
+**Piecewise growth parameters (per replicate):**
+
+| Isolate | Rep | μ₁ (h⁻¹) | μ₂ (h⁻¹) | Δμ (h⁻¹) | t\_break (h) | p (F-test) |
+|---------|-----|-----------|-----------|-----------|-------------|------------|
+| CP2   | C | 1.503 | 0.240 | 1.263 | 4.20 | < 10⁻³⁰⁰ |
+| CP2   | E | 1.484 | 0.172 | 1.312 | 4.35 | < 10⁻³⁰⁰ |
+| CP4   | B | 1.331 | 0.684 | 0.647 | 3.85 | < 10⁻³⁰⁰ |
+| CP4   | C | 1.442 | 0.787 | 0.654 | 3.35 | < 10⁻³⁰⁰ |
+| CP4   | D | 1.594 | 0.837 | 0.757 | 3.05 | < 10⁻³⁰⁰ |
+| CP4   | E | 1.461 | 0.772 | 0.689 | 3.50 | < 10⁻³⁰⁰ |
+| CP6   | B | 1.522 | 0.188 | 1.334 | 3.20 | < 10⁻³⁰⁰ |
+| CP6   | C | 1.500 | 0.104 | 1.397 | 3.15 | < 10⁻³⁰⁰ |
+| CP6   | E | 1.462 | 0.201 | 1.262 | 3.10 | < 10⁻³⁰⁰ |
+| CP8   | B | 1.238 | 0.626 | 0.612 | 4.15 | < 10⁻³⁰⁰ |
+| CP8   | C | 1.143 | 0.250 | 0.893 | 5.05 | < 10⁻³⁰⁰ |
+| CP8   | E | 1.197 | 0.575 | 0.623 | 4.50 | < 10⁻³⁰⁰ |
+| CP10  | B | 1.103 | 0.476 | 0.626 | 5.40 | < 10⁻³⁰⁰ |
+| CP10  | C | 1.148 | 0.418 | 0.729 | 5.55 | < 10⁻³⁰⁰ |
+| CP10  | D | 1.100 | 0.636 | 0.464 | 5.30 | < 10⁻³⁰⁰ |
+| CP10  | E | 1.179 | 0.520 | 0.659 | 5.60 | < 10⁻³⁰⁰ |
+| CP12  | B | 1.092 | 0.451 | 0.641 | 5.00 | < 10⁻³⁰⁰ |
+| CP12  | C | 1.100 | 0.525 | 0.574 | 5.15 | < 10⁻³⁰⁰ |
+| CP12  | D | 1.053 | 0.523 | 0.530 | 4.95 | < 10⁻³⁰⁰ |
+| CP12  | E | 1.131 | 0.409 | 0.722 | 5.15 | < 10⁻³⁰⁰ |
+| CP14s | B | 1.184 | 0.051 | 1.133 | 4.15 | < 10⁻³⁰⁰ |
+| CP14s | C | 1.270 | 0.052 | 1.218 | 4.00 | < 10⁻³⁰⁰ |
+| CP14s | D | 1.212 | 0.050 | 1.162 | 4.05 | < 10⁻³⁰⁰ |
+| CP14s | E | 0.967 | 0.051 | 0.916 | 3.70 | < 10⁻³⁰⁰ |
+| CP16s | B | 1.072 | 0.480 | 0.592 | 5.85 | < 10⁻³⁰⁰ |
+| CP16s | C | 1.127 | 0.649 | 0.478 | 6.10 | < 10⁻³⁰⁰ |
+| CP16s | D | 0.930 | 0.519 | 0.412 | 5.45 | < 10⁻³⁰⁰ |
+| CP16s | E | 0.834 | 0.456 | 0.378 | 5.75 | < 10⁻³⁰⁰ |
+| CP14b | B | 1.077 | 0.534 | 0.543 | 5.65 | < 10⁻³⁰⁰ |
+| CP14b | C | 1.115 | 0.781 | 0.333 | 6.25 | < 10⁻³⁰⁰ |
+| CP14b | D | 1.148 | 0.811 | 0.337 | 5.20 | < 10⁻³⁰⁰ |
+| CP14b | E | 1.144 | 0.718 | 0.426 | 5.20 | < 10⁻³⁰⁰ |
+| CP16b | B | 1.121 | 0.707 | 0.415 | 5.30 | < 10⁻³⁰⁰ |
+| CP16b | C | 1.149 | 0.764 | 0.384 | 5.10 | < 10⁻³⁰⁰ |
+| CP16b | D | 1.043 | 0.518 | 0.525 | 5.35 | < 10⁻³⁰⁰ |
+| CP16b | E | 1.150 | 0.613 | 0.537 | 5.50 | < 10⁻³⁰⁰ |
+
+Replicates B2, D2 (CP2), D4 (CP6), and D5 (CP8) returned NaN or reversed Δμ owing to
+noisy OD readings at the noise floor (OD < 0.05) that confound Phase 1 estimation and
+are excluded from the table.  For CP14s, Phase 2 slopes are ~0.05 h⁻¹ (essentially
+zero), indicating direct transition to plateau rather than a second exponential phase.
+
+**Summary of piecewise estimates:**
+
+- Two-phase structure is detected in 36/40 replicates with extremely high significance
+  (F-test p ≈ 0 to machine precision for all).
+- **Phase 1** (μ₁): spans 0.83–1.59 h⁻¹; breakpoints at *t* ≈ 3.0–6.25 h (earlier
+  for faster-plateau isolates CP2, CP6, CP14s; later for CP10, CP12, CP14b, CP16b).
+- **Phase 2** (μ₂): spans 0.05–0.84 h⁻¹; Δμ = μ₁ − μ₂ ranges from 0.33 to 1.40 h⁻¹.
+- The piecewise Phase 1 estimates provide more consistent and biologically interpretable
+  per-isolate growth rates than the single-slope fit, particularly for CP2 and CP6 where
+  the single-slope algorithm split between the two phases across replicates.

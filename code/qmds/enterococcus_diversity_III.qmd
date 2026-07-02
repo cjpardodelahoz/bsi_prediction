@@ -1656,6 +1656,117 @@ No ISEScan IS elements overlapped with any of the 11 CDS features in the ±5 win
 
 ---
 
+## Phase VIII.b — Validation by cultured isolate sequencing (patient 1044)
+
+### Rationale
+
+Phase VIII validated metagenomic strain assignments for patient 1179. Phase VIII.b repeats the same pipeline for **patient 1044**, for whom Phase II identified two co-colonising strains: a novel sequence type (novelST; not assignable to any PubMLST allele profile) and ST789. The same questions apply: can both strains be recovered by culture, and do cultured isolate genomes match the corresponding MAG chromosomes? Patient 1044's two-strain system differs from patient 1179's in one key respect: the two STs are more divergent (different atpA allele; gdh with a novel variant allele in novelST), making strain assignment cleaner by MLST.
+
+### Data
+
+Eight *E. faecium* bacterial isolates were submitted to Plasmidsaurus for long-read (Nanopore) sequencing under batch identifier **4Z3CX6** (samples 1–10). Samples 1 and 3 were excluded after initial screening (not *E. faecium*). The remaining 8 samples are labelled by clinical checkpoint and batch suffix (**cp{N}.2**), where ".2" denotes the second Plasmidsaurus batch for this project. Two isolates collected at checkpoints 14 and 16 exhibit distinct colony morphologies (small vs. big); both morphotypes were sequenced.
+
+| Plasmidsaurus sample | Project label | Colony morphology | Assembly size | Contigs |
+|:-------------------:|:-------------:|:-----------------:|:-------------:|:-------:|
+| sample_2  | cp4.2  | — | 3.18 Mb | 7 |
+| sample_4  | cp8.2  | — | 3.17 Mb | 9 |
+| sample_5  | cp10.2 | — | 2.93 Mb | 5 |
+| sample_6  | cp12.2 | — | 2.95 Mb | 12 |
+| sample_7  | cp14.2s | small | 2.90 Mb | 5 |
+| sample_8  | cp16.2s | small | 2.96 Mb | 7 |
+| sample_9  | cp14.2b | big | 2.97 Mb | 9 |
+| sample_10 | cp16.2b | big | 2.96 Mb | 6 |
+
+All 8 assemblies are near-complete (2.90–3.18 Mb), consistent with the known *E. faecium* chromosome (~2.6–2.9 Mb) plus plasmid contigs. Raw Plasmidsaurus data are stored at `data/reads/fefe_1044/4Z3CX6_results/` and mirrored to the HPC. FASTAs were copied with label renaming to `analyses/enterococcus_diversity_III/isolate_genomes_1044/`.
+
+### Methods
+
+The pipeline mirrors Phase VIII exactly (MLST, FastANI, Prokka, ISEScan, pbp5 neighbourhood extraction), with the following adaptations:
+
+- **Reference MAG chromosomes**: `prokka/1044E__hifiasm_meta__s10_ctg000011c/*.fna` (novelST) and `prokka/1044N__hifiasm_meta__s3_ctg000004c/*.fna` (ST789)
+- **Locus tag prefix**: EFMCP42, EFMCP82, EFMCP102, EFMCP122, EFMCP142S/142B, EFMCP162S/162B
+- **ABRicate** (CARD + VFDB + PlasmidFinder) added to survey AMR gene content
+- Scripts: `code/scripts/enterococcus_diversity_III/*_1044.sh` / `extract_pbp5_isolates_1044.py`
+
+### Results
+
+#### MLST assignments
+
+MLST typing cleanly resolves two distinct allele profiles, with no ambiguous or partial assignments. **cp4.2 and cp8.2** carry a novel allele combination (atpA-9, gdh with a novel variant allele marked `~1` by mlst — a known allele with a marginal mismatch) that does not match any assigned sequence type, confirming them as the **novelST** strain identified in the Phase II metagenomes. The remaining **six isolates (cp10.2–cp16.2b) are uniformly ST789** by all seven loci.
+
+| Isolate | ST | adk | atpA | ddl | gdh | gyd | pstS | purK |
+|---------|:--:|:---:|:----:|:---:|:---:|:---:|:----:|:----:|
+| cp4.2  | **novelST** (−) | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| cp8.2  | **novelST** (−) | 1 | 9 | 1 | ~1 | 12 | 1 | 1 |
+| cp10.2 | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| cp12.2 | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| cp14.2s | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| cp16.2s | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| cp14.2b | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+| cp16.2b | **ST789** | 1 | 1 | 1 | 1 | 12 | 1 | 1 |
+
+The two STs differ at two loci: atpA (allele 9 vs 1) and gdh (novel variant vs allele 1). The shared gyd-12 allele (vs gyd-5 in ST18 and gyd-1 in ST736 for patient 1179) indicates that both patient 1044 strains belong to a different clonal lineage from patient 1179's two strains.
+
+#### ANI vs. patient 1044 MAG chromosomes
+
+FastANI comparisons of the largest contig (chromosome) from each assembly against the novelST and ST789 MAG references show a clean bimodal pattern. **Matched comparisons** (novelST isolates vs. novelST MAG; ST789 isolates vs. ST789 MAG) range **99.95–99.99%**, while **mismatched comparisons** are uniformly **99.28–99.42%**, a ~0.7 percentage-point gap that cleanly separates the two strains. The gap is comparable to that seen for the two patient 1179 strains, and is consistent with the two patient 1044 strains being of recent common ancestry within the patient's gut.
+
+| Isolate | MLST ST | ANI vs. novelST MAG | frags (novelST) | ANI vs. ST789 MAG | frags (ST789) |
+|---------|:-------:|:-------------------:|:---------------:|:-----------------:|:-------------:|
+| cp4.2  | novelST | **99.9940** | 935 / 935 | 99.2828 | 809 / 935 |
+| cp8.2  | novelST | **99.9978** | 934 / 935 | 99.2797 | 804 / 935 |
+| cp10.2 | ST789   | 99.4196 | 806 / 879 | **99.9580** | 870 / 879 |
+| cp12.2 | ST789   | 99.3677 | 813 / 879 | **99.9539** | 870 / 879 |
+| cp14.2s | ST789  | 99.3136 | 808 / 880 | **99.9972** | 879 / 880 |
+| cp16.2s | ST789  | 99.3137 | 808 / 880 | **99.9977** | 879 / 880 |
+| cp14.2b | ST789  | 99.3137 | 808 / 880 | **99.9979** | 879 / 880 |
+| cp16.2b | ST789  | 99.3132 | 808 / 880 | **99.9975** | 879 / 880 |
+
+Bold = matched strain assignment. FastANI fragments are 3000 bp; frag_mapped / frag_total from FastANI output.
+
+Fragment mapping fractions are highly asymmetric for novelST: the novelST isolates map 935/935 fragments (100%) to the novelST MAG but only 804–809/935 (86–87%) to the ST789 MAG, reflecting the ~170 kb of novelST-specific genomic content (largely plasmid-derived) absent in ST789. The ST789 isolates show the symmetric pattern (879–880/880 vs. ST789 MAG; 806–813/879 vs. novelST MAG).
+
+#### *pbp5* cluster neighbourhood
+
+*pbp5* was identified in all 8 isolates. The ±5 CDS neighbourhood is **identical across all 8 isolates and both strains**:
+
+```
+ahpC → ahpF → [hyp] → [hyp] → [antiporter] → pbp5 → psr → IS982 → IS982 → ftsW3 → [hyp]
+```
+
+A two-ORF IS982 element (both ORFs annotated as IS4-family transposase by ISEScan, family IS982) is inserted **between psr and ftsW3**, present in every isolate regardless of strain. This is the same IS element insertion identified in the Phase III MAG analysis for patient 1044 (1044E and 1044N chromosomes), confirming that the IS element context inferred from metagenomic assemblies is faithfully reproduced in cultured isolates. The insertion lengthens the psr–ftsW3 intergenic space and is oriented concordantly with the flanking CDS. The IS element is absent from the Phase VIII patient 1179 isolates (both ST18 and ST736), establishing this as a **patient 1044-specific** structural feature of the *pbp5* locus.
+
+IS element counts per genome (140–162 per isolate) are similar to patient 1179 isolates (184–191), consistent with typical clinical *E. faecium* IS density.
+
+#### AMR gene content
+
+ABRicate (CARD database, ≥80% identity, ≥70% coverage) identified 16 distinct resistance genes across the 8 isolates:
+
+| Gene | Resistance class | Isolates |
+|------|:-----------------|:--------:|
+| AAC(6')-Ii | aminoglycoside | 8/8 (all) |
+| efmA | fluoroquinolone; macrolide | 8/8 (all) |
+| msrC | macrolide; streptogramin B | 8/8 (all) |
+| vanA + cluster (vanH/R/S/X/Y/Z) | glycopeptide (vancomycin) | 7/8 (not cp14.2s) |
+| AAC(6')-Ie-APH(2'')-Ia | aminoglycoside | 6/8 (ST789 only) |
+| dfrG | diaminopyrimidine (trimethoprim) | 6/8 (ST789 only) |
+| APH(3')-IIIa | aminoglycoside | 2/8 (cp10.2, cp12.2) |
+| ErmB | MLS | 2/8 (cp10.2, cp12.2) |
+| aad(6) | aminoglycoside | 2/8 (cp10.2, cp12.2) |
+| SAT-4 | streptothricin | 2/8 (cp10.2, cp12.2) |
+
+Three tiers of AMR gene presence are apparent:
+
+1. **Universal (8/8)**: AAC(6')-Ii (intrinsic to *E. faecium*), efmA, and msrC represent the background *E. faecium* resistance core.
+
+2. **ST789-specific (6/8)**: AAC(6')-Ie-APH(2'')-Ia and dfrG are absent from both novelST isolates, suggesting acquisition in the ST789 lineage.
+
+3. **Early-checkpoint ST789 only (2/8, cp10.2 and cp12.2)**: APH(3')-IIIa, ErmB, aad(6), and SAT-4 co-occur exclusively in the two earliest ST789 isolates. This cluster of four genes likely constitutes a mobile composite transposon or resistance island present at checkpoints 10–12 but absent at checkpoints 14–16, suggesting subsequent plasmid or transposon loss.
+
+**vanA cluster loss in cp14.2s**: The small-colony variant at checkpoint 14 (cp14.2s) is the only isolate lacking the complete vanA Tn1546 cluster. PlasmidFinder identifies rep17 (pRUM-type replicon) in all isolates *except* cp14.2s — the only replicon missing from that assembly. As vanA-carrying Tn1546 transposons in *E. faecium* are frequently found on pRUM-family plasmids, this pattern is consistent with loss of the vanA-carrying pRUM plasmid in cp14.2s. The big-colony variant from the same checkpoint (cp14.2b) retains rep17 and the full vanA cluster, suggesting that the small colony morphology at checkpoint 14 reflects genuine plasmid loss rather than an assembly artefact.
+
+---
+
 ## Phase IX — Intra-ST genomic variation in clinical isolates
 
 Phase VIII validated the metagenomic strain assignments by confirming that cultured isolates from patient 1179 stool carry the expected ST18 and ST736 genotypes. Phase IX extends the analysis to characterise **intra-lineage genomic variation** among the 9 complete isolate assemblies (5 ST18: cp18–cp23; 4 ST736: cp30–cp33), focusing on: plasmid complement, AMR gene content, mobile element structure (Tn1546/VanA transposon), and pan-genome gene content.

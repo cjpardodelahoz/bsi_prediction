@@ -825,3 +825,79 @@ zero), indicating direct transition to plateau rather than a second exponential 
 - The piecewise Phase 1 estimates provide more consistent and biologically interpretable
   per-isolate growth rates than the single-slope fit, particularly for CP2 and CP6 where
   the single-slope algorithm split between the two phases across replicates.
+
+### Focused kinetics: CP4, CP8, CP10
+
+Whole-genome sequencing (see `enterococcus_diversity_III`) identified the following
+ST assignments for the Experiment 4 isolates:
+
+| Isolate | Species | ST |
+|---------|---------|-----|
+| CP2, CP6 | not *E. faecium* | — |
+| CP4, CP8 | *E. faecium* | novel ST |
+| CP10–CP16b | *E. faecium* | ST789 |
+
+Future experiments will focus on **CP4**, **CP8** (novel ST), and **CP10** (ST789).
+This section deepens the kinetic characterisation of those three isolates using
+replicate-averaged traces, the full piecewise/multi-phase test, and a Savitzky–Golay
+smooth derivative as an orthogonal phase-boundary diagnostic.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/exp4_focused.py
+# Outputs:
+#   Growth_curve_efaecium_480_20260628_focused_params.csv
+#   Growth_curve_efaecium_480_20260628_focused_combined.png
+```
+
+![Replicate-averaged ln(OD₆₀₀) with 2-phase piecewise fit (top) and Savitzky–Golay smooth d ln(OD)/dt (bottom) for CP4, CP8, CP10. In the top panels: thin lines = individual replicates; bold black = replicate mean; green solid segment = Phase 1 fit; red dashed segment = Phase 2 fit; grey dotted vertical = main breakpoint; dash-dot vertical = 3rd-phase sub-split breakpoint (CP8 and CP10). In the bottom panels: horizontal green solid = μ₁, red dashed = μ₂; dotted horizontal lines = sub-phase rates; vertical lines mirror the breakpoints above.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_focused_combined.png){width=100%}
+
+#### Replicate mean piecewise fit results
+
+| Isolate | ST | μ₁ (h⁻¹) | μ₂ (h⁻¹) | Δμ (h⁻¹) | t\* (h) | p (F-test) |
+|---------|-----|-----------|-----------|-----------|---------|------------|
+| CP4  | novel ST | 1.47 | 0.79 | 0.68 | 3.35 | 4.9 × 10⁻²⁸ |
+| CP8  | novel ST | 1.21 | 0.50 | 0.71 | 4.45 | 1.2 × 10⁻³⁴ |
+| CP10 | ST789    | 1.14 | 0.54 | 0.60 | 5.40 | 5.4 × 10⁻⁴¹ |
+
+#### 3-phase recursive test
+
+After finding the optimal 2-phase breakpoint, `piecewise_loglinear_fit` is applied
+recursively to each sub-segment (min\_pts = 15, p < 0.001 and Δμ > 0.1 required).
+
+| Isolate | Sub-segment | μₐ (h⁻¹) | μᵦ (h⁻¹) | Δμ (h⁻¹) | t\* (h) | p |
+|---------|-------------|-----------|-----------|-----------|---------|---|
+| CP8  | Phase 1 sub-split | 1.74 | 1.06 | 0.67 | 2.95 | 4.8 × 10⁻¹⁷ |
+| CP10 | Phase 1 sub-split | 1.42 | 1.08 | 0.34 | 3.55 | 2.8 × 10⁻¹⁶ |
+| CP10 | Phase 2 sub-split | 0.64 | 0.07 | 0.57 | 6.50 | 4.4 × 10⁻⁵⁸ |
+
+CP4: no significant sub-splits in either sub-segment.
+
+#### Interpretation
+
+**CP4 (novel ST)**: Best described by two phases (μ₁ = 1.47 → μ₂ = 0.79 h⁻¹ at
+t* ≈ 3.4 h).  The smooth derivative decreases continuously from an early peak
+(~2.5 h⁻¹) without forming a clear flat plateau, suggesting Phase 1 averages over
+a gradually decelerating early burst rather than a true constant-rate segment.
+
+**CP8 (novel ST)**: Three-phase structure.  Phase 1 itself sub-splits at t* ≈ 2.95 h:
+a very fast early segment (μ₁ₐ ≈ 1.74 h⁻¹) transitions to a mid-rate segment
+(μ₁ᵦ ≈ 1.06 h⁻¹) before the main deceleration to Phase 2 (μ₂ ≈ 0.50 h⁻¹).  The
+derivative shows a quasi-plateau at ~1.0–1.2 h⁻¹ between the two breakpoints,
+consistent with a genuine constant-rate mid-phase.
+
+**CP10 (ST789)**: Most complex — four phases detected.  The derivative has the
+clearest flat regions of the three isolates: a rapid early segment (μ₁ₐ ≈ 1.42 h⁻¹,
+*t* ≈ 1.5–3.6 h), followed by a sustained mid-rate plateau (μ₁ᵦ ≈ 1.08 h⁻¹,
+*t* ≈ 3.6–5.4 h), then a deceleration phase (μ₂ₐ ≈ 0.64 h⁻¹) that transitions
+sharply to near-stasis (μ₂ᵦ ≈ 0.07 h⁻¹) at t ≈ 6.5 h.
+
+**Novel ST vs ST789 growth comparison**: The hypothesis that novel ST isolates are
+inherently slower is not borne out by these data.  CP4 has the highest Phase 1 rate
+(1.47 h⁻¹) but the earliest and sharpest deceleration, consistent with either an
+earlier nutrient/oxygen exhaustion or a metabolic switch at lower density.  The
+sustained core exponential rate (mid-phase μ) is strikingly similar across all three:
+CP8 μ₁ᵦ = 1.06, CP10 μ₁ᵦ = 1.08 h⁻¹.  The principal difference between novel ST
+and ST789 may be **phase duration** rather than intrinsic rate: ST789 (CP10) maintains
+its plateau-rate phase roughly 1.5–2 h longer before decelerating.
+

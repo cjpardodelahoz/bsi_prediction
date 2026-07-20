@@ -65,20 +65,22 @@ echo "[$(date)] DB files after optimize:"
 ls -lh "${DBS}/"
 
 # ── Install StrainFacts ───────────────────────────────────────────────────────
-if [[ ! -d "${SFACTS_ENV}" ]]; then
-    echo "[$(date)] Creating StrainFacts conda env..."
-    mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy
-    conda activate "${SFACTS_ENV}"
-    pip install "jax[cpu]" pyro-ppl StrainFacts
-    echo "[$(date)] StrainFacts installed: $(sfacts --version 2>&1 | head -1)"
+if [[ ! -f "${SFACTS_ENV}/bin/sfacts" ]]; then
+    echo "[$(date)] Installing StrainFacts into ${SFACTS_ENV}..."
+    # Use conda run to target the correct env — conda activate is unreliable
+    # in non-interactive SLURM scripts
+    if [[ ! -d "${SFACTS_ENV}" ]]; then
+        echo "Creating StrainFacts conda env (Python 3.10)..."
+        mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy -c conda-forge
+    fi
+    conda run -p "${SFACTS_ENV}" pip install "jax[cpu]" pyro-ppl StrainFacts
 else
-    echo "[$(date)] StrainFacts env exists, validating..."
-    conda activate "${SFACTS_ENV}"
-    python -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
+    echo "[$(date)] StrainFacts already installed, validating..."
+    conda run -p "${SFACTS_ENV}" python -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
         echo "Reinstalling StrainFacts..."
-        pip install "jax[cpu]" pyro-ppl StrainFacts
+        conda run -p "${SFACTS_ENV}" pip install --force-reinstall "jax[cpu]" pyro-ppl StrainFacts
     }
 fi
 
-sfacts --help | head -5
+conda run -p "${SFACTS_ENV}" sfacts --help | head -5
 echo "[$(date)] Finalize setup complete."

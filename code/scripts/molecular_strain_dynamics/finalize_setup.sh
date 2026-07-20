@@ -65,24 +65,29 @@ echo "[$(date)] DB files after optimize:"
 ls -lh "${DBS}/"
 
 # ── Install StrainFacts ───────────────────────────────────────────────────────
+# We need CPU-only torch for HPC (no GPU). Strategy:
+# 1. Install jax[cpu] + pyro-ppl + StrainFacts (pip pulls GPU torch from PyPI)
+# 2. Force-reinstall torch from the CPU wheel index to replace GPU torch
+# This ensures pyro-ppl's dependencies are resolved against the latest torch,
+# then we swap in the CPU variant before any import happens.
 if [[ ! -f "${SFACTS_ENV}/bin/sfacts" ]]; then
     echo "[$(date)] Installing StrainFacts into ${SFACTS_ENV}..."
-    # Use conda run to target the correct env — conda activate is unreliable
-    # in non-interactive SLURM scripts
     if [[ ! -d "${SFACTS_ENV}" ]]; then
         echo "Creating StrainFacts conda env (Python 3.10)..."
         mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy -c conda-forge
     fi
     # Use full binary path — bypasses PATH contamination from earlier conda activations
-    # Install CPU-only torch first so pyro-ppl doesn't pull the GPU version
-    # (GPU torch fails on CPU-only SLURM nodes: undefined symbol: ncclCommResume)
-    "${SFACTS_ENV}/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
     "${SFACTS_ENV}/bin/pip" install "jax[cpu]" pyro-ppl StrainFacts
+    # Force CPU torch (the above may pull GPU torch from PyPI; replace it)
+    "${SFACTS_ENV}/bin/pip" install --force-reinstall torch \
+        --index-url https://download.pytorch.org/whl/cpu
 else
     echo "[$(date)] StrainFacts already installed, validating..."
     "${SFACTS_ENV}/bin/python" -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
         echo "Reinstalling StrainFacts..."
-        "${SFACTS_ENV}/bin/pip" install --force-reinstall "jax[cpu]" pyro-ppl StrainFacts
+        "${SFACTS_ENV}/bin/pip" install "jax[cpu]" pyro-ppl StrainFacts
+        "${SFACTS_ENV}/bin/pip" install --force-reinstall torch \
+            --index-url https://download.pytorch.org/whl/cpu
     }
 fi
 

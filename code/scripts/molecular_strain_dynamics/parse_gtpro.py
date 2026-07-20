@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """
 Parse GT-Pro output for E. faecium (species 102492), build per-patient
-metagenotype matrices in StrainFacts NetCDF format, and write per-patient
-sample lists for StrainFacts fitting.
+merged GT-Pro metagenotype files, and write per-patient sample lists
+for StrainFacts fitting.
+
+Output format for merged GT-Pro files (no header, TSV):
+  sample_id  species_id  global_pos  contig  local_pos  ref  alt  ref_count  alt_count
+
+This matches the `sfacts load --gtpro-metagenotype` format exactly.
 
 Usage (run after GT-Pro genotyping completes):
     python parse_gtpro.py
 
 Inputs:
-    analyses/molecular_strain_dynamics/gtpro/raw/     -- GT-Pro raw .tsv.lz4 files
+    analyses/molecular_strain_dynamics/gtpro/raw/<sample>.tsv.lz4
     analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv
     /data1/xavierj/carlos/dbs/gtpro/variants_main.covered.hq.snp_dict.tsv
 
 Outputs:
-    analyses/molecular_strain_dynamics/gtpro/parsed/<sample>.tsv    -- per-sample parsed
-    analyses/molecular_strain_dynamics/gtpro/mgen/<patient>.mgen.tsv -- per-patient metagenotype TSV
+    analyses/molecular_strain_dynamics/gtpro/parsed/<sample>.efm.tsv  -- per-sample E. faecium cache
+    analyses/molecular_strain_dynamics/gtpro/merged/<patient>.merged.tsv  -- per-patient merged GT-Pro
     analyses/molecular_strain_dynamics/strainfacts/patients_for_sfacts.tsv
 """
 
@@ -24,130 +29,131 @@ import subprocess
 import glob
 import pandas as pd
 import numpy as np
+from collections import Counter
 
-PROJ     = "/data1/xavierj/carlos/bsi_prediction"
-GTPRO    = "/data1/xavierj/carlos/software/gt-pro/GT_Pro"
-DB       = "/data1/xavierj/carlos/dbs/gtpro/20190723_881species"
-SNP_DICT = "/data1/xavierj/carlos/dbs/gtpro/variants_main.covered.hq.snp_dict.tsv"
-RAW_DIR  = f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/raw"
-PARSED_DIR = f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/parsed"
-MGEN_DIR = f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/mgen"
-SFACTS_DIR = f"{PROJ}/analyses/molecular_strain_dynamics/strainfacts"
+PROJ      = "/data1/xavierj/carlos/bsi_prediction"
+GTPRO_BIN = "/data1/xavierj/carlos/software/gt-pro/GT_Pro"
+SNP_DICT  = "/data1/xavierj/carlos/dbs/gtpro/variants_main.covered.hq.snp_dict.tsv"
+RAW_DIR   = f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/raw"
+PARSED_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/parsed"
+MERGED_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/merged"
+SFACTS_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/strainfacts"
 SAMPLES_TSV = f"{PROJ}/analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv"
 
-# E. faecium species ID in UHGG v1.0
+# E. faecium species ID in GT-Pro DB
 EFAECIUM_SPECIES = "102492"
 
-# SNP filter: minimum total coverage per position across all samples
-MIN_TOTAL_COVERAGE = 3
 # Minimum number of samples per patient for StrainFacts (need ≥2 for deconvolution)
 MIN_SAMPLES_SFACTS = 2
+# Minimum number of SNP positions covered in ≥2 samples per patient
+MIN_POSITIONS = 100
 
-for d in [PARSED_DIR, MGEN_DIR, SFACTS_DIR]:
+for d in [PARSED_DIR, MERGED_DIR, SFACTS_DIR, f"{SFACTS_DIR}/fits", f"{SFACTS_DIR}/results"]:
     os.makedirs(d, exist_ok=True)
 
 
 def parse_gtpro_sample(sample_id):
-    """Parse GT-Pro raw output for one sample, return E. faecium SNPs only."""
+    """
+    Parse GT-Pro raw .tsv.lz4 for one sample, filter to E. faecium,
+    and return a list of raw lines (8 cols, no sample_id prefix).
+    Uses a per-sample cache file to avoid re-running.
+    """
     raw_file = f"{RAW_DIR}/{sample_id}.tsv.lz4"
-    parsed_file = f"{PARSED_DIR}/{sample_id}.efm.tsv"
+    cache_file = f"{PARSED_DIR}/{sample_id}.efm.tsv"
 
     if not os.path.exists(raw_file):
         print(f"  WARNING: missing raw file for {sample_id}")
-        return None
+        return []
 
-    if os.path.exists(parsed_file):
-        print(f"  {sample_id}: already parsed, loading cached")
-        df = pd.read_csv(parsed_file, sep="\t",
-                         names=["species","global_pos","contig","local_pos",
-                                "allele1","allele2","cnt1","cnt2"])
-        return df
+    # Use cache if available
+    if os.path.exists(cache_file):
+        with open(cache_file) as f:
+            lines = [l.rstrip("\n") for l in f if l.strip()]
+        print(f"  {sample_id}: {len(lines)} E. faecium SNPs (cached)")
+        return lines
 
-    # Run GT_Pro parse (decompresses lz4 and formats output)
-    cmd = [GTPRO, "parse", "--dict", SNP_DICT, "--in", raw_file]
-    result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+    # Run GT_Pro parse — accepts .tsv.lz4 input directly
+    cmd = [GTPRO_BIN, "parse", "--dict", SNP_DICT, "--in", raw_file]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True,
+                                timeout=300)
+    except subprocess.TimeoutExpired:
+        print(f"  WARNING: GT_Pro parse timed out for {sample_id}")
+        return []
+    except subprocess.CalledProcessError as e:
+        print(f"  WARNING: GT_Pro parse failed for {sample_id}: {e.stderr[:200]}")
+        return []
 
-    lines = []
+    # Filter to E. faecium lines (col 0 = species_id)
+    efm_lines = []
     for line in result.stdout.strip().split("\n"):
         if not line or line.startswith("#"):
             continue
         parts = line.split("\t")
         if len(parts) < 8:
             continue
-        if parts[0] != EFAECIUM_SPECIES:
-            continue
-        lines.append(parts[:8])
-
-    if not lines:
-        print(f"  {sample_id}: no E. faecium SNPs detected")
-        return None
-
-    df = pd.DataFrame(lines, columns=["species","global_pos","contig","local_pos",
-                                       "allele1","allele2","cnt1","cnt2"])
-    df["cnt1"] = pd.to_numeric(df["cnt1"])
-    df["cnt2"] = pd.to_numeric(df["cnt2"])
-    df["total"] = df["cnt1"] + df["cnt2"]
+        if parts[0] == EFAECIUM_SPECIES:
+            efm_lines.append(line)
 
     # Write cache
-    df.to_csv(parsed_file, sep="\t", index=False, header=False)
-    print(f"  {sample_id}: {len(df)} E. faecium SNPs, median coverage {df['total'].median():.1f}")
-    return df
+    with open(cache_file, "w") as f:
+        f.write("\n".join(efm_lines) + ("\n" if efm_lines else ""))
+
+    print(f"  {sample_id}: {len(efm_lines)} E. faecium SNPs")
+    return efm_lines
 
 
-def build_patient_mgen(patient_id, sample_list, samples_meta):
-    """Build metagenotype matrix for a patient and save as StrainFacts TSV."""
-    mgen_file = f"{MGEN_DIR}/{patient_id}.mgen.tsv"
+def build_patient_merged(patient_id, sample_list):
+    """
+    Build merged GT-Pro metagenotype file for a patient.
+    Format: sample_id TAB <8-col GT_Pro parse output> (no header).
+    Filters to SNP positions present in ≥2 samples with ≥MIN_POSITIONS total.
+    """
+    merged_file = f"{MERGED_DIR}/{patient_id}.merged.tsv"
 
     print(f"Patient {patient_id}: {len(sample_list)} samples")
 
-    per_sample = {}
+    # Collect E. faecium lines per sample
+    per_sample_lines = {}
     for sample_id in sample_list:
-        df = parse_gtpro_sample(sample_id)
-        if df is not None and len(df) > 0:
-            per_sample[sample_id] = df
+        lines = parse_gtpro_sample(sample_id)
+        if lines:
+            per_sample_lines[sample_id] = lines
 
-    if len(per_sample) < MIN_SAMPLES_SFACTS:
-        print(f"  -> Only {len(per_sample)} samples with data, skipping")
+    if len(per_sample_lines) < MIN_SAMPLES_SFACTS:
+        print(f"  -> Only {len(per_sample_lines)} samples with data, skipping")
         return None
 
-    # Get SNP positions present in ≥2 samples
-    all_positions = pd.concat(
-        [df[["global_pos","contig"]].assign(sample=s) for s, df in per_sample.items()]
-    )
-    pos_counts = all_positions.groupby("global_pos")["sample"].nunique()
-    good_positions = set(pos_counts[pos_counts >= 2].index)
+    # Find positions (col 1 = global_pos) present in ≥2 samples
+    pos_counter = Counter()
+    for lines in per_sample_lines.values():
+        sample_positions = set(line.split("\t")[1] for line in lines)
+        pos_counter.update(sample_positions)
+    good_positions = {pos for pos, cnt in pos_counter.items() if cnt >= 2}
+
     print(f"  Positions in ≥2 samples: {len(good_positions)}")
-
-    if len(good_positions) < 100:
-        print(f"  -> Too few informative positions (<100), skipping")
+    if len(good_positions) < MIN_POSITIONS:
+        print(f"  -> Too few informative positions (<{MIN_POSITIONS}), skipping")
         return None
 
-    # Build metagenotype matrix: sample × position, counts (cnt1, cnt2)
-    # StrainFacts TSV format: sample_id, position_id, ref_allele_count, alt_allele_count
-    rows = []
-    pos_list = sorted(good_positions)
-    pos_idx = {p: i for i, p in enumerate(pos_list)}
+    # Write merged file: sample_id prepended to each filtered line
+    sample_order = sorted(per_sample_lines.keys())
+    with open(merged_file, "w") as fout:
+        for sample_id in sample_order:
+            for line in per_sample_lines[sample_id]:
+                global_pos = line.split("\t")[1]
+                if global_pos in good_positions:
+                    fout.write(f"{sample_id}\t{line}\n")
 
-    for sample_id, df in per_sample.items():
-        df_filt = df[df["global_pos"].isin(good_positions)].copy()
-        for _, row in df_filt.iterrows():
-            pos_i = pos_idx[row["global_pos"]]
-            rows.append({
-                "sample_id": sample_id,
-                "position":  pos_i,
-                "ref_count": int(row["cnt1"]),
-                "alt_count": int(row["cnt2"])
-            })
+    n_pos = len(good_positions)
+    print(f"  -> Saved merged file ({len(sample_order)} samples, {n_pos} positions): {merged_file}")
 
-    mgen_df = pd.DataFrame(rows)
-    mgen_df.to_csv(mgen_file, sep="\t", index=False)
-    print(f"  -> Saved {mgen_file} ({len(per_sample)} samples, {len(pos_list)} positions)")
     return {
-        "patient_id": patient_id,
-        "n_samples": len(per_sample),
-        "n_positions": len(pos_list),
-        "mgen_file": mgen_file,
-        "samples": ",".join(per_sample.keys())
+        "patient_id":   patient_id,
+        "n_samples":    len(sample_order),
+        "n_positions":  n_pos,
+        "merged_file":  merged_file,
+        "samples":      ",".join(sample_order)
     }
 
 
@@ -173,19 +179,20 @@ def main():
     print(f"Samples with GT-Pro output: {samples_meta['has_gtpro'].sum()}")
 
     # Process patients with ≥MIN_SAMPLES_SFACTS samples having GT-Pro output
-    patient_counts = samples_meta[samples_meta["has_gtpro"]].groupby("PatientID")["Sample"].nunique()
+    patient_counts = (samples_meta[samples_meta["has_gtpro"]]
+                      .groupby("PatientID")["Sample"].nunique())
     target_patients = patient_counts[patient_counts >= MIN_SAMPLES_SFACTS].index.tolist()
     print(f"Patients with ≥{MIN_SAMPLES_SFACTS} metagenome samples: {len(target_patients)}")
 
-    # Build per-patient metagenotype matrices
+    # Build per-patient merged GT-Pro files
     patient_records = []
     for patient_id in sorted(target_patients):
-        sample_list = samples_meta[
+        sample_list = (samples_meta[
             (samples_meta["PatientID"] == patient_id) &
             (samples_meta["has_gtpro"])
-        ].sort_values("DayRelativeToNearestHCT")["Sample"].tolist()
+        ].sort_values("DayRelativeToNearestHCT")["Sample"].tolist())
 
-        record = build_patient_mgen(patient_id, sample_list, samples_meta)
+        record = build_patient_merged(patient_id, sample_list)
         if record is not None:
             patient_records.append(record)
 
@@ -198,6 +205,7 @@ def main():
     out_file = f"{SFACTS_DIR}/patients_for_sfacts.tsv"
     sfacts_patients.to_csv(out_file, sep="\t", index=False)
     print(f"\nSaved {len(patient_records)} patients to {out_file}")
+    print(sfacts_patients[["patient_id","n_samples","n_positions"]].to_string(index=False))
     print(sfacts_patients[["patient_id","n_samples","n_positions"]].to_string(index=False))
 
 

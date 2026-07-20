@@ -30,6 +30,7 @@ LINE=$(( SLURM_ARRAY_TASK_ID + 1 ))
 ROW=$(sed -n "${LINE}p" "${PATIENTS_TSV}")
 PATIENT=$(echo "${ROW}" | cut -f1)
 N_SAMPLES=$(echo "${ROW}" | cut -f2)
+# Column 4 = merged_file (merged GT-Pro format for sfacts load --gtpro-metagenotype)
 MGEN_FILE=$(echo "${ROW}" | cut -f4)
 
 if [[ -z "${PATIENT}" ]]; then
@@ -53,9 +54,9 @@ echo "  N_strains: ${N_STRAINS}"
 WORLD_NC="${SFACTS_DIR}/fits/${PATIENT}.world.nc"
 MGEN_NC="${SFACTS_DIR}/fits/${PATIENT}.mgen.nc"
 
-# Convert metagenotype TSV to StrainFacts NetCDF
+# Convert merged GT-Pro metagenotype to StrainFacts NetCDF
 if [[ ! -f "${MGEN_NC}" ]]; then
-    sfacts load --metagenotype "${MGEN_FILE}" "${MGEN_NC}"
+    sfacts load --gtpro-metagenotype "${MGEN_FILE}" "${MGEN_NC}"
     echo "  Converted metagenotype to NetCDF"
 fi
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-Parse GT-Pro output for E. faecium (species 102492), build per-patient
-merged GT-Pro metagenotype files, and write per-patient sample lists
-for StrainFacts fitting.
+Parse GT-Pro output for E. faecium (species 102320 = Enterococcus_B faecium_A
+in GT-Pro's 20190723 GTDB-based taxonomy), build per-patient merged GT-Pro
+metagenotype files, and write per-patient sample lists for StrainFacts fitting.
 
 Output format for merged GT-Pro files (no header, TSV):
   sample_id  species_id  global_pos  contig  local_pos  ref  alt  ref_count  alt_count
@@ -13,7 +13,7 @@ Usage (run after GT-Pro genotyping completes):
     python parse_gtpro.py
 
 Inputs:
-    analyses/molecular_strain_dynamics/gtpro/raw/<sample>.tsv.lz4
+    analyses/molecular_strain_dynamics/gtpro/raw/<sample>.tsv.gz
     analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv
     /data1/xavierj/carlos/dbs/gtpro/variants_main.covered.hq.snp_dict.tsv
 
@@ -25,14 +25,13 @@ Outputs:
 
 import os
 import sys
-import subprocess
 import glob
+import gzip
 import pandas as pd
 import numpy as np
-from collections import Counter
+from collections import Counter, defaultdict
 
 PROJ      = "/data1/xavierj/carlos/bsi_prediction"
-GTPRO_BIN = "/data1/xavierj/carlos/software/gt-pro/GT_Pro"
 SNP_DICT  = "/data1/xavierj/carlos/dbs/gtpro/variants_main.covered.hq.snp_dict.tsv"
 RAW_DIR   = f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/raw"
 PARSED_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/parsed"
@@ -40,25 +39,55 @@ MERGED_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/gtpro/merged"
 SFACTS_DIR= f"{PROJ}/analyses/molecular_strain_dynamics/strainfacts"
 SAMPLES_TSV = f"{PROJ}/analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv"
 
-# E. faecium species ID in GT-Pro DB
-EFAECIUM_SPECIES = "102492"
+# E. faecium species ID in GT-Pro DB (20190723 GTDB taxonomy = Enterococcus_B faecium_A)
+# NOTE: species 102353 (Enterococcus_B faecium) has 0 SNPs in this DB;
+#       species 102320 has 36 SNP positions.
+EFAECIUM_SPECIES = "102320"
 
 # Minimum number of samples per patient for StrainFacts (need ≥2 for deconvolution)
 MIN_SAMPLES_SFACTS = 2
 # Minimum number of SNP positions covered in ≥2 samples per patient
-MIN_POSITIONS = 100
+# NOTE: GT-Pro DB 20190723 has only 36 E. faecium positions total; set low threshold
+MIN_POSITIONS = 5
 
 for d in [PARSED_DIR, MERGED_DIR, SFACTS_DIR, f"{SFACTS_DIR}/fits", f"{SFACTS_DIR}/results"]:
     os.makedirs(d, exist_ok=True)
 
 
-def parse_gtpro_sample(sample_id):
+def load_snp_dict_efm():
     """
-    Parse GT-Pro raw .tsv.lz4 for one sample, filter to E. faecium,
-    and return a list of raw lines (8 cols, no sample_id prefix).
+    Load SNP dictionary entries for E. faecium (species 102320).
+    Returns: dict of {global_pos_int: (contig, local_pos_str, ref, alt)}
+    """
+    d = {}
+    with open(SNP_DICT) as f:
+        for line in f:
+            if not line.strip() or line.startswith('#'):
+                continue
+            parts = line.strip().split('\t')
+            if parts[0] != EFAECIUM_SPECIES:
+                continue
+            pos = int(parts[1])
+            contig = parts[2]
+            local_pos = parts[3]
+            ref = parts[4]
+            alt = parts[5]
+            d[pos] = (contig, local_pos, ref, alt)
+    print(f"Loaded {len(d)} SNP positions for E. faecium (species {EFAECIUM_SPECIES})")
+    return d
+
+
+def parse_gtpro_sample(sample_id, snp_dict_efm):
+    """
+    Parse GT-Pro raw .tsv.gz for one sample, filter to E. faecium (102320),
+    and return a list of 8-col lines (no sample_id prefix).
+    Reads the gzip file natively (GT_Pro parse doesn't support .tsv.gz).
     Uses a per-sample cache file to avoid re-running.
+
+    kmer_id encoding: sp(6 chars) + allele(1 char: 0=ref, 1=alt) + pos(rest)
+    Output cols: species_id, global_pos, contig, local_pos, ref, alt, ref_count, alt_count
     """
-    raw_file = f"{RAW_DIR}/{sample_id}.tsv.lz4"
+    raw_file = f"{RAW_DIR}/{sample_id}.tsv.gz"
     cache_file = f"{PARSED_DIR}/{sample_id}.efm.tsv"
 
     if not os.path.exists(raw_file):
@@ -72,38 +101,49 @@ def parse_gtpro_sample(sample_id):
         print(f"  {sample_id}: {len(lines)} E. faecium SNPs (cached)")
         return lines
 
-    # Run GT_Pro parse — accepts .tsv.lz4 input directly
-    cmd = [GTPRO_BIN, "parse", "--dict", SNP_DICT, "--in", raw_file]
+    # Read gzip file and aggregate kmer counts per position per allele
+    pos_counts = defaultdict(lambda: [0, 0])  # {pos_int: [ref_count, alt_count]}
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True,
-                                timeout=300)
-    except subprocess.TimeoutExpired:
-        print(f"  WARNING: GT_Pro parse timed out for {sample_id}")
-        return []
-    except subprocess.CalledProcessError as e:
-        print(f"  WARNING: GT_Pro parse failed for {sample_id}: {e.stderr[:200]}")
+        with gzip.open(raw_file, 'rt') as fh:
+            for line in fh:
+                line = line.strip()
+                if not line:
+                    continue
+                parts = line.split('\t')
+                if len(parts) < 2:
+                    continue
+                kmer_id = parts[0]
+                if len(kmer_id) < 8:
+                    continue
+                if kmer_id[0:6] != EFAECIUM_SPECIES:
+                    continue
+                allele = int(kmer_id[6])
+                pos = int(kmer_id[7:])
+                count = int(parts[1])
+                if allele == 0:
+                    pos_counts[pos][0] += count
+                elif allele == 1:
+                    pos_counts[pos][1] += count
+    except Exception as e:
+        print(f"  WARNING: Error reading {raw_file}: {e}")
         return []
 
-    # Filter to E. faecium lines (col 0 = species_id)
+    # Join with SNP dict — only emit positions that are in the dict
     efm_lines = []
-    for line in result.stdout.strip().split("\n"):
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split("\t")
-        if len(parts) < 8:
-            continue
-        if parts[0] == EFAECIUM_SPECIES:
-            efm_lines.append(line)
+    for pos, (contig, local_pos, ref, alt) in snp_dict_efm.items():
+        ref_count, alt_count = pos_counts.get(pos, [0, 0])
+        if ref_count + alt_count > 0:
+            efm_lines.append(f"{EFAECIUM_SPECIES}\t{pos}\t{contig}\t{local_pos}\t{ref}\t{alt}\t{ref_count}\t{alt_count}")
 
     # Write cache
     with open(cache_file, "w") as f:
         f.write("\n".join(efm_lines) + ("\n" if efm_lines else ""))
 
-    print(f"  {sample_id}: {len(efm_lines)} E. faecium SNPs")
+    print(f"  {sample_id}: {len(efm_lines)} E. faecium SNP positions covered")
     return efm_lines
 
 
-def build_patient_merged(patient_id, sample_list):
+def build_patient_merged(patient_id, sample_list, snp_dict_efm):
     """
     Build merged GT-Pro metagenotype file for a patient.
     Format: sample_id TAB <8-col GT_Pro parse output> (no header).
@@ -116,7 +156,7 @@ def build_patient_merged(patient_id, sample_list):
     # Collect E. faecium lines per sample
     per_sample_lines = {}
     for sample_id in sample_list:
-        lines = parse_gtpro_sample(sample_id)
+        lines = parse_gtpro_sample(sample_id, snp_dict_efm)
         if lines:
             per_sample_lines[sample_id] = lines
 
@@ -158,13 +198,16 @@ def build_patient_merged(patient_id, sample_list):
 
 
 def main():
+    # Load SNP dict for E. faecium at startup (shared across all sample parses)
+    snp_dict_efm = load_snp_dict_efm()
+
     # Load sample manifest
     samples_meta = pd.read_csv(SAMPLES_TSV, sep="\t")
     print(f"Total samples in manifest: {len(samples_meta)}")
     print(f"Total patients: {samples_meta['PatientID'].nunique()}")
 
     # Check how many GT-Pro outputs exist
-    raw_files = glob.glob(f"{RAW_DIR}/*.tsv.lz4")
+    raw_files = glob.glob(f"{RAW_DIR}/*.tsv.gz")
     print(f"GT-Pro raw output files found: {len(raw_files)}")
 
     if len(raw_files) == 0:
@@ -173,7 +216,7 @@ def main():
 
     # Map filenames to sample IDs
     available_samples = set(
-        os.path.basename(f).replace(".tsv.lz4", "") for f in raw_files
+        os.path.basename(f).replace(".tsv.gz", "") for f in raw_files
     )
     samples_meta["has_gtpro"] = samples_meta["Sample"].isin(available_samples)
     print(f"Samples with GT-Pro output: {samples_meta['has_gtpro'].sum()}")
@@ -192,7 +235,7 @@ def main():
             (samples_meta["has_gtpro"])
         ].sort_values("DayRelativeToNearestHCT")["Sample"].tolist())
 
-        record = build_patient_merged(patient_id, sample_list)
+        record = build_patient_merged(patient_id, sample_list, snp_dict_efm)
         if record is not None:
             patient_records.append(record)
 
@@ -205,7 +248,6 @@ def main():
     out_file = f"{SFACTS_DIR}/patients_for_sfacts.tsv"
     sfacts_patients.to_csv(out_file, sep="\t", index=False)
     print(f"\nSaved {len(patient_records)} patients to {out_file}")
-    print(sfacts_patients[["patient_id","n_samples","n_positions"]].to_string(index=False))
     print(sfacts_patients[["patient_id","n_samples","n_positions"]].to_string(index=False))
 
 

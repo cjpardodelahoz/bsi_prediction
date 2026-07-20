@@ -1,0 +1,352 @@
+---
+title: "Molecular strain dynamics of *E. faecium* during gut domination"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+## Overview
+
+During allo-HCT, *E. faecium* frequently reaches high relative abundance (≥30%,
+"domination") in the gut microbiome, coinciding with the neutropenic window. A
+key unresolved question is whether the infecting BSI strain is the dominant gut
+strain — and whether multiple strains co-dominate or one strain is replaced by
+another over time.
+
+This document examines:
+
+1. **How often do gut-dominating patients carry multiple *E. faecium* strains?**
+   (assessed by MLST of metagenome-assembled genomes)
+2. **Do strain proportions shift over time during domination?**
+   (assessed by GT-Pro metagenotyping + StrainFacts deconvolution)
+3. **Benchmark against long-read isolate data** from patients 1044 and 1179, where
+   the ground-truth ST composition is known from Plasmidsaurus assemblies.
+
+```{r setup, message=FALSE}
+suppressMessages(library(tidyverse))
+source("code/rfunctions/data_helpers.r")
+
+# Common theme
+custom_theme <- theme(
+    panel.grid = element_blank(),
+    panel.background = element_blank(),
+    panel.border = element_rect(color = "black", fill = NA, linewidth = 0.75),
+    axis.text = element_text(color = "black", size = 10)
+)
+```
+
+---
+
+## Phase A — Enterococcus domination landscape
+
+### Patient and sample universe
+
+```{r phase-a-load}
+# Load domination manifest (built by build_domination_manifest.R)
+domination_manifest <- read_csv(
+    "analyses/molecular_strain_dynamics/domination_manifest.csv",
+    show_col_types = FALSE
+)
+patient_summary <- read_csv(
+    "analyses/molecular_strain_dynamics/patient_summary.csv",
+    show_col_types = FALSE
+)
+mgen_samples <- read_tsv(
+    "analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv",
+    show_col_types = FALSE
+)
+
+cat("Dominated samples (Enterococcus ≥30%, day −2 to +30):", nrow(domination_manifest), "\n")
+cat("Dominated patients:", n_distinct(domination_manifest$PatientID), "\n")
+cat("  - in neutropenia window:", sum(domination_manifest$in_neutropenia), "samples |",
+    n_distinct(domination_manifest$PatientID[domination_manifest$in_neutropenia]), "patients\n")
+cat("Patients with ≥1 metagenome sample:", n_distinct(mgen_samples$PatientID), "\n")
+cat("  - with ≥2 metagenome samples:",
+    mgen_samples %>% count(PatientID) %>% filter(n >= 2) %>% nrow(), "\n")
+cat("Total metagenome samples for GT-Pro:", nrow(mgen_samples), "\n")
+```
+
+### Timeline overview
+
+```{r phase-a-plot, fig.height=4, fig.width=7}
+# Summary: samples per patient and peak Enterococcus abundance
+per_patient <- domination_manifest %>%
+    group_by(PatientID) %>%
+    summarise(
+        n_dominated_samples = n(),
+        max_abund = max(Enterococcus_abund),
+        any_infected = any(Enterococcus_infection, na.rm = TRUE),
+        .groups = "drop"
+    ) %>%
+    arrange(desc(n_dominated_samples))
+
+ggplot(per_patient, aes(x = n_dominated_samples, y = max_abund,
+                        color = any_infected)) +
+    geom_point(alpha = 0.7, size = 2) +
+    scale_color_manual(
+        values = c("TRUE" = "#C0392B", "FALSE" = "gray50"),
+        labels = c("TRUE" = "BSI", "FALSE" = "No BSI"),
+        name = NULL
+    ) +
+    scale_x_log10() +
+    labs(
+        x = "Number of dominated 16S samples",
+        y = "Peak Enterococcus relative abundance",
+        title = paste0(n_distinct(domination_manifest$PatientID),
+                       " patients with Enterococcus domination ≥30%")
+    ) +
+    custom_theme
+```
+
+---
+
+## Phase B — Multi-strain detection by MAG MLST
+
+### MAG quality and MLST yield
+
+```{r phase-b-load}
+mag_strain_table <- read_csv(
+    "analyses/molecular_strain_dynamics/mag_strain_table.csv",
+    show_col_types = FALSE
+)
+patient_st_inventory <- read_csv(
+    "analyses/molecular_strain_dynamics/patient_st_inventory.csv",
+    show_col_types = FALSE
+)
+
+# Dominated patients with ≥1 resolved E. faecium ST
+efm_dominated <- mag_strain_table %>%
+    filter(species == "efaecium", str_detect(ST, "^\\d+$"),
+           PatientID %in% unique(domination_manifest$PatientID))
+
+cat("Total QC-passing MAGs:", nrow(mag_strain_table), "\n")
+cat("  E. faecium:", sum(mag_strain_table$species == "efaecium", na.rm = TRUE), "\n")
+cat("  E. faecalis:", sum(mag_strain_table$species == "efaecalis", na.rm = TRUE), "\n")
+cat("Dominated patients with ≥1 resolved E. faecium ST:",
+    n_distinct(efm_dominated$PatientID), "\n")
+
+st_counts <- patient_st_inventory %>%
+    count(n_STs) %>%
+    mutate(label = ifelse(n_STs == 1, "Single ST", paste0(n_STs, " STs")))
+cat("ST distribution among dominated patients with MAGs:\n")
+print(st_counts)
+```
+
+### ST distribution across dominated patients
+
+```{r phase-b-st-bar, fig.height=3.5, fig.width=5}
+ggplot(st_counts, aes(x = factor(n_STs), y = n, fill = factor(n_STs))) +
+    geom_col(width = 0.6) +
+    geom_text(aes(label = n), vjust = -0.3, size = 3.5) +
+    scale_fill_manual(
+        values = c("1" = "gray75", "2" = "#2980B9", "3" = "#C0392B"),
+        guide = "none"
+    ) +
+    labs(
+        x = "Number of distinct E. faecium STs per patient",
+        y = "Number of patients",
+        title = "Multi-strain carriage among dominated HCT patients"
+    ) +
+    custom_theme
+```
+
+### Multi-strain patients
+
+```{r phase-b-multistrain-table}
+multi_strain_patients <- patient_st_inventory %>%
+    filter(multi_strain) %>%
+    select(PatientID, n_mags, n_samples, STs, n_STs) %>%
+    arrange(desc(n_STs), desc(n_mags))
+
+knitr::kable(
+    multi_strain_patients,
+    col.names = c("Patient", "N MAGs", "N samples", "STs (resolved)", "N STs"),
+    caption = "Dominated patients carrying multiple E. faecium STs"
+)
+```
+
+### ST heatmap — dominated patients with ≥3 metagenome samples
+
+```{r phase-b-heatmap, fig.height=6, fig.width=9}
+# Get STs per patient-sample for patients with ≥3 samples
+patients_3plus <- patient_st_inventory %>%
+    filter(n_samples >= 3) %>%
+    pull(PatientID)
+
+heatmap_data <- efm_dominated %>%
+    filter(PatientID %in% patients_3plus) %>%
+    count(PatientID, ST) %>%
+    group_by(PatientID) %>%
+    mutate(pct = n / sum(n)) %>%
+    ungroup()
+
+# Order patients by total MAGs
+patient_order <- heatmap_data %>%
+    group_by(PatientID) %>%
+    summarise(total = sum(n)) %>%
+    arrange(desc(total)) %>%
+    pull(PatientID)
+
+ggplot(heatmap_data,
+       aes(x = ST, y = factor(PatientID, levels = rev(patient_order)), fill = pct)) +
+    geom_tile(color = "white") +
+    geom_text(aes(label = n), size = 2.5, color = "black") +
+    scale_fill_gradient(low = "white", high = "#1A5276", name = "Fraction\nof MAGs") +
+    labs(
+        x = "E. faecium ST",
+        y = "Patient ID",
+        title = "ST composition of E. faecium MAGs\n(dominated patients, ≥3 metagenome samples)"
+    ) +
+    custom_theme +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+---
+
+## Phase C — Temporal strain dynamics (GT-Pro + StrainFacts)
+
+```{r phase-c-check}
+sfacts_file <- "analyses/molecular_strain_dynamics/strain_dynamics_combined.csv"
+sfacts_done <- file.exists(sfacts_file)
+cat("StrainFacts results available:", sfacts_done, "\n")
+```
+
+```{r phase-c-load, eval=sfacts_done}
+strain_dynamics <- read_csv(sfacts_file, show_col_types = FALSE)
+strain_switch <- read_csv(
+    "analyses/molecular_strain_dynamics/strain_switch_summary.csv",
+    show_col_types = FALSE
+)
+
+cat("Patients analyzed by StrainFacts:", n_distinct(strain_dynamics$PatientID), "\n")
+cat("Patients with strain switching (dominant strain change):",
+    sum(strain_switch$strain_switch, na.rm = TRUE), "\n")
+```
+
+```{r phase-c-dynamics, eval=sfacts_done, fig.height=8, fig.width=10}
+# Plot strain proportions over time for patients with strain switching
+switching_patients <- strain_switch %>%
+    filter(strain_switch) %>%
+    pull(PatientID)
+
+if (length(switching_patients) > 0) {
+    plot_data <- strain_dynamics %>%
+        filter(PatientID %in% switching_patients) %>%
+        mutate(strain = factor(strain))
+
+    ggplot(plot_data,
+           aes(x = DayRelativeToNearestHCT, y = strain_proportion,
+               color = strain, group = strain)) +
+        geom_line(linewidth = 1) +
+        geom_point(size = 2, aes(shape = dominated)) +
+        facet_wrap(~ PatientID, ncol = 3, scales = "free_x") +
+        scale_color_brewer(palette = "Set1", name = "Strain") +
+        scale_shape_manual(values = c("TRUE" = 16, "FALSE" = 1),
+                           labels = c("TRUE" = "Dominated", "FALSE" = "Not dominated"),
+                           name = NULL) +
+        geom_vline(xintercept = 0, linetype = "dashed", color = "gray60") +
+        labs(
+            x = "Days relative to HCT",
+            y = "Strain proportion",
+            title = "StrainFacts: temporal E. faecium strain dynamics\n(patients with strain switching)"
+        ) +
+        custom_theme +
+        theme(legend.position = "bottom")
+}
+```
+
+```{r phase-c-all-patients, eval=sfacts_done, fig.height=5, fig.width=6}
+# Summary: how many patients show ≥2 strains above 10% threshold?
+coexistence_summary <- strain_dynamics %>%
+    filter(in_neutropenia) %>%
+    group_by(PatientID, DayRelativeToNearestHCT) %>%
+    summarise(n_strains_above10 = sum(strain_proportion > 0.10), .groups = "drop") %>%
+    group_by(PatientID) %>%
+    summarise(max_coexisting = max(n_strains_above10), .groups = "drop") %>%
+    count(max_coexisting)
+
+ggplot(coexistence_summary, aes(x = factor(max_coexisting), y = n)) +
+    geom_col(fill = "#2980B9", width = 0.6) +
+    geom_text(aes(label = n), vjust = -0.3) +
+    labs(
+        x = "Max. co-existing strains (>10%) during neutropenia",
+        y = "Number of patients",
+        title = "StrainFacts: strain co-existence during neutropenia"
+    ) +
+    custom_theme
+```
+
+---
+
+## Phase D — Benchmark: StrainFacts vs. long-read data
+
+For patients 1044 and 1179, ground-truth strain composition was established by
+Plasmidsaurus long-read sequencing of clinical isolates (see
+`enterococcus_diversity_III.qmd` Phase VIII.b):
+
+- **Patient 1044**: isolates cp4.2 + cp8.2 = **novelST** (atpA-9, gdh~1);
+  cp10.2 – cp16.2b = **ST789** (uniform)
+- **Patient 1179**: all isolates = **ST736** (from stool and blood)
+
+```{r phase-d-benchmark, eval=sfacts_done}
+# Extract StrainFacts predictions for patients 1044 and 1179 during domination
+benchmark_patients <- c("1044", "1179")
+benchmark_data <- strain_dynamics %>%
+    filter(PatientID %in% benchmark_patients, dominated) %>%
+    arrange(PatientID, DayRelativeToNearestHCT, desc(strain_proportion))
+
+if (nrow(benchmark_data) > 0) {
+    cat("StrainFacts predictions for benchmark patients:\n")
+    print(
+        benchmark_data %>%
+            group_by(PatientID, DayRelativeToNearestHCT) %>%
+            slice_max(strain_proportion, n = 3) %>%
+            select(PatientID, DayRelativeToNearestHCT, strain, strain_proportion),
+        n = 30
+    )
+} else {
+    cat("Benchmark patients not in StrainFacts output — check GT-Pro coverage.\n")
+}
+```
+
+```{r phase-d-plot, eval=sfacts_done && nrow(benchmark_data) > 0, fig.height=4, fig.width=8}
+ggplot(benchmark_data,
+       aes(x = DayRelativeToNearestHCT, y = strain_proportion,
+           color = strain, group = strain)) +
+    geom_line(linewidth = 1.2) +
+    geom_point(size = 2.5) +
+    facet_wrap(~ PatientID, ncol = 2) +
+    geom_vline(xintercept = 0, linetype = "dashed", color = "gray60") +
+    labs(
+        x = "Days relative to HCT",
+        y = "Strain proportion (StrainFacts)",
+        title = "StrainFacts predictions for benchmark patients\n(ground truth: long-read isolate sequencing)",
+        color = "Inferred strain"
+    ) +
+    custom_theme +
+    theme(legend.position = "right")
+```
+
+---
+
+## Summary
+
+```{r summary-table}
+# Build a combined summary per patient
+summary_table <- patient_st_inventory %>%
+    left_join(
+        patient_summary %>% select(PatientID, n_metagenomes, n_dominated),
+        by = "PatientID"
+    ) %>%
+    arrange(desc(n_STs), desc(n_mags)) %>%
+    select(PatientID, n_metagenomes, n_dominated, n_mags, n_samples, STs, n_STs, multi_strain)
+
+knitr::kable(
+    head(summary_table, 30),
+    col.names = c("Patient", "Metagenomes", "Dominated days", "N MAGs",
+                  "Samples w/ MAG", "STs", "N STs", "Multi-strain"),
+    caption = "Summary of dominated patients with E. faecium MAG data"
+)
+```

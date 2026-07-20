@@ -37,6 +37,9 @@ echo "kmer_index.bin size OK: $(numfmt --to=iec ${KMER_SIZE})"
 # Activate python env with numpy for the optimize script
 conda activate /data1/xavierj/carlos/conda_envs/python3
 
+# Install biopython — required by optimize.py → extract_kmers.py
+pip install biopython --quiet
+
 # Check if already optimized (lmer_index files exist)
 if ls "${DBS}"/*lmer_index*.bin >/dev/null 2>&1; then
     echo "[$(date)] GT-Pro already optimized, skipping"

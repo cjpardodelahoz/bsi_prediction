@@ -45,8 +45,12 @@ else
     # Get a test FASTQ from the metagenome catalog
     TEST_FASTQ=$(awk 'NR==2 {print $3}' "${PROJ}/misc_files/enterococcus_diversity/all_target_samples_paths.txt")
     echo "  Using test file: ${TEST_FASTQ}"
-    # Use -o to direct output files to DBS directory
-    "${GTPRO}" optimize -d "${DB_PREFIX}" -i "${TEST_FASTQ}" -o "${DBS}/"
+    # Prepend python3 env bin so GT_Pro's optimize.py uses the right Python/numpy
+    export PATH="/data1/xavierj/carlos/conda_envs/python3/bin:${PATH}"
+    # cd to DBS dir so optimized files land next to the DB files
+    cd "${DBS}"
+    "${GTPRO}" optimize -d "${DB_PREFIX}" -i "${TEST_FASTQ}"
+    cd "${PROJ}"
     echo "[$(date)] GT-Pro optimized"
 fi
 

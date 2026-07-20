@@ -16,6 +16,9 @@ DB=/data1/xavierj/carlos/dbs/gtpro/20190723_881species
 SAMPLES="${PROJ}/analyses/molecular_strain_dynamics/metagenome_samples_gtpro.tsv"
 OUTDIR="${PROJ}/analyses/molecular_strain_dynamics/gtpro/raw"
 
+# Ensure correct Python for any GT-Pro Python helpers
+export PATH="/data1/xavierj/carlos/conda_envs/python3/bin:${PATH}"
+
 mkdir -p "${OUTDIR}"
 
 # Get sample for this array task (skip header: row 1 = header, row 2 = first sample)

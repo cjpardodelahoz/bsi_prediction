@@ -73,14 +73,15 @@ if [[ ! -f "${SFACTS_ENV}/bin/sfacts" ]]; then
         echo "Creating StrainFacts conda env (Python 3.10)..."
         mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy -c conda-forge
     fi
-    conda run -p "${SFACTS_ENV}" pip install "jax[cpu]" pyro-ppl StrainFacts
+    # Use full binary path — bypasses PATH contamination from earlier conda activations
+    "${SFACTS_ENV}/bin/pip" install "jax[cpu]" pyro-ppl StrainFacts
 else
     echo "[$(date)] StrainFacts already installed, validating..."
-    conda run -p "${SFACTS_ENV}" python -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
+    "${SFACTS_ENV}/bin/python" -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
         echo "Reinstalling StrainFacts..."
-        conda run -p "${SFACTS_ENV}" pip install --force-reinstall "jax[cpu]" pyro-ppl StrainFacts
+        "${SFACTS_ENV}/bin/pip" install --force-reinstall "jax[cpu]" pyro-ppl StrainFacts
     }
 fi
 
-conda run -p "${SFACTS_ENV}" sfacts --help | head -5
+"${SFACTS_ENV}/bin/sfacts" --help | head -5
 echo "[$(date)] Finalize setup complete."

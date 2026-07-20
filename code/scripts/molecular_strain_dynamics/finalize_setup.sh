@@ -34,27 +34,31 @@ fi
 echo "kmer_index.bin size OK: $(numfmt --to=iec ${KMER_SIZE})"
 
 # ── Optimize GT-Pro ───────────────────────────────────────────────────────────
-# Activate python env with numpy for the optimize script
-conda activate /data1/xavierj/carlos/conda_envs/python3
-
-# Install biopython — required by optimize.py → extract_kmers.py
-pip install biopython --quiet
+# Use conservative -l 28 -m 30 to avoid OOM (lmer=1GB, mmer=128MB).
+# The Python optimize.py selects l/m automatically based on RAM and requires
+# biopython, but gt_pro binary itself accepts -l/-m directly.
+GTPRO_BIN="/data1/xavierj/carlos/software/gt-pro/bin/gt_pro"
+export PATH="/data1/xavierj/carlos/conda_envs/python3/bin:/data1/xavierj/carlos/software/gt-pro/bin:${PATH}"
 
 # Check if already optimized (lmer_index files exist)
 if ls "${DBS}"/*lmer_index*.bin >/dev/null 2>&1; then
     echo "[$(date)] GT-Pro already optimized, skipping"
 else
-    echo "[$(date)] Running GT_Pro optimize..."
-    # Get a test FASTQ from the metagenome catalog
-    TEST_FASTQ=$(awk 'NR==2 {print $3}' "${PROJ}/misc_files/enterococcus_diversity/all_target_samples_paths.txt")
-    echo "  Using test file: ${TEST_FASTQ}"
-    # Prepend python3 env bin so GT_Pro's optimize.py uses the right Python/numpy
-    export PATH="/data1/xavierj/carlos/conda_envs/python3/bin:${PATH}"
-    # cd to DBS dir so optimized files land next to the DB files
+    echo "[$(date)] Running GT-Pro index init (l=28, m=30)..."
+    # Initialize index with conservative parameters (1GB + 128MB vs >16GB at l=32, m=36)
+    # Feeds empty stdin to trigger init mode without genotyping
     cd "${DBS}"
-    "${GTPRO}" optimize -d "${DB_PREFIX}" -i "${TEST_FASTQ}"
+    "${GTPRO_BIN}" -d "${DB_PREFIX}" -l 28 -m 30 -t 8 < /dev/null || true
     cd "${PROJ}"
-    echo "[$(date)] GT-Pro optimized"
+
+    # Verify lmer/mmer files were created
+    if ls "${DBS}"/*lmer_index*.bin >/dev/null 2>&1; then
+        echo "[$(date)] GT-Pro index files created:"
+        ls -lh "${DBS}"/*lmer_index*.bin "${DBS}"/*mmer_bloom*.bin 2>/dev/null
+    else
+        echo "ERROR: lmer_index files not created"
+        exit 1
+    fi
 fi
 
 echo "[$(date)] DB files after optimize:"

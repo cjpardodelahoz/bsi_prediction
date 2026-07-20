@@ -58,7 +58,7 @@ all_comm_meta <- all_comm %>%
     left_join(mgen_meta %>% select(Sample, DayRelativeToNearestHCT,
                                     Enterococcus_abund, dominated, in_neutropenia),
               by = "Sample") %>%
-    rename(strain_proportion = communities)
+    rename(strain_proportion = community)
 
 # ── 4. Save combined results ──────────────────────────────────────────────────
 out <- all_comm_meta %>%

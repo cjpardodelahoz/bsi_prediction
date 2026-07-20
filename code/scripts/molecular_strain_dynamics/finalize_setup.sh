@@ -62,14 +62,14 @@ if [[ ! -d "${SFACTS_ENV}" ]]; then
     echo "[$(date)] Creating StrainFacts conda env..."
     mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy
     conda activate "${SFACTS_ENV}"
-    pip install StrainFacts jax jaxlib
+    pip install "jax[cpu]" pyro-ppl StrainFacts
     echo "[$(date)] StrainFacts installed: $(sfacts --version 2>&1 | head -1)"
 else
     echo "[$(date)] StrainFacts env exists, validating..."
     conda activate "${SFACTS_ENV}"
     python -c "import strainfacts; print('StrainFacts OK:', strainfacts.__version__)" || {
         echo "Reinstalling StrainFacts..."
-        pip install StrainFacts jax jaxlib
+        pip install "jax[cpu]" pyro-ppl StrainFacts
     }
 fi
 

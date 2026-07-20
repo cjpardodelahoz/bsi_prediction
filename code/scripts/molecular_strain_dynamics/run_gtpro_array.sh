@@ -26,6 +26,8 @@ LINE=$(( SLURM_ARRAY_TASK_ID + 1 ))
 ROW=$(sed -n "${LINE}p" "${SAMPLES}")
 SAMPLE=$(echo "${ROW}" | cut -f2)
 FQ1=$(echo "${ROW}"    | cut -f7)
+# Translate isabl data path: manifest has /data/brinkvd/ but actual location is /data1/collab004/
+FQ1=$(echo "${FQ1}" | sed 's|/data/brinkvd/|/data1/collab004/|')
 
 echo "[$(date)] Processing sample: ${SAMPLE}"
 echo "  R1: ${FQ1}"

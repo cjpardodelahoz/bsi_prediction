@@ -74,6 +74,9 @@ if [[ ! -f "${SFACTS_ENV}/bin/sfacts" ]]; then
         mamba create -y -p "${SFACTS_ENV}" python=3.10 pip numpy scipy -c conda-forge
     fi
     # Use full binary path — bypasses PATH contamination from earlier conda activations
+    # Install CPU-only torch first so pyro-ppl doesn't pull the GPU version
+    # (GPU torch fails on CPU-only SLURM nodes: undefined symbol: ncclCommResume)
+    "${SFACTS_ENV}/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
     "${SFACTS_ENV}/bin/pip" install "jax[cpu]" pyro-ppl StrainFacts
 else
     echo "[$(date)] StrainFacts already installed, validating..."

@@ -91,5 +91,7 @@ else
     }
 fi
 
+# Set LD_LIBRARY_PATH so sfacts uses the conda env's libstdc++ (system libstdc++ is too old)
+export LD_LIBRARY_PATH="${SFACTS_ENV}/lib:${LD_LIBRARY_PATH:-}"
 "${SFACTS_ENV}/bin/sfacts" --help | head -5
 echo "[$(date)] Finalize setup complete."

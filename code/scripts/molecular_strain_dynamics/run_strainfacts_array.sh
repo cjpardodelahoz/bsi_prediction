@@ -21,7 +21,11 @@ ST_INVENTORY="${PROJ}/analyses/molecular_strain_dynamics/patient_st_inventory.cs
 PATIENTS_TSV="${SFACTS_DIR}/patients_for_sfacts.tsv"
 
 source /admin/software/miniforge3/etc/profile.d/conda.sh
+# Set LD_LIBRARY_PATH before conda activate so conda env's libstdc++ is preferred
+# (system libstdc++ lacks GLIBCXX_3.4.29 required by scipy/torch)
+export LD_LIBRARY_PATH="${SFACTS_ENV}/lib:${LD_LIBRARY_PATH:-}"
 conda activate "${SFACTS_ENV}"
+export PATH="${SFACTS_ENV}/bin:${PATH}"
 
 mkdir -p "${SFACTS_DIR}/fits" "${SFACTS_DIR}/results"
 

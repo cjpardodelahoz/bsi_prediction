@@ -68,8 +68,6 @@ sfacts fit \
     --precision 32 \
     --random-seed 42 \
     --num-strains "${N_STRAINS}" \
-    --num-positions 5000 \
-    --strains-per-sample 0.3 \
     --hyperparameters gamma_hyper=1e-10 \
     --hyperparameters pi_hyper=0.3 \
     --hyperparameters rho_hyper=0.5 \

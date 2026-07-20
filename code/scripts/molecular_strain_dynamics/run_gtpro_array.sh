@@ -43,9 +43,12 @@ if [[ ! -f "${FQ1}" ]]; then
 fi
 
 # Run GT-Pro genotype using R1 only
+# -l 28 -m 30: use the pre-built small index files (lmer_index_28.bin, mmer_bloom_30.bin)
+# Without this, gt_pro auto-selects l=32,m=36 for 32GB RAM, tries to CREATE 16+8GB files → OOM
 "${GTPRO}" genotype \
     -d "${DB}" \
     -t "${SLURM_CPUS_PER_TASK}" \
+    -l 28 -m 30 \
     -o "${OUTDIR}/${SAMPLE}" \
     "${FQ1}"
 

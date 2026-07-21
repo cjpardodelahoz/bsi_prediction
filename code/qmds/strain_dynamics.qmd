@@ -547,3 +547,143 @@ and the ST789 isolates (CP10–CP16b: μ = 1.07–1.25 h⁻¹) overlap substanti
 ST trending slightly faster on average — the hypothesis that novel-ST isolates are
 inherently slower growers is not supported by this monophasic-rate summary.
 
+---
+
+## Experiment 5 (July 4, 2026) — CP18 vs CP30 co-culture crossed with ampicillin (Cerillo Duet)
+
+### Rationale
+
+Experiment 3 established that CP18 (ST18) suppresses CP30 (ST736) in direct Cerillo
+Duet co-culture in antibiotic-free BHI, while Experiment 2 showed that CP30 is far
+more ampicillin-resistant than CP18 in monoculture. Here we cross these two factors in
+a single experiment: CP18 and CP30 are grown individually and in co-culture, each at
+three ampicillin concentrations (0, 64, 128 µg/mL), to test whether the competitive
+suppression of CP30 seen in antibiotic-free co-culture persists, weakens, or reverses
+once ampicillin is present — a scenario more directly relevant to the antibiotic
+exposure this patient's strains encountered *in vivo*.
+
+### Plate format
+
+Same Cerillo Duet co-culture plate format as Experiment 3 above (see Experiment 3
+for the full Cerillo→96-well coordinate mapping and TECAN-scan-artifact background).
+This run used all 6 Cerillo columns and a 3-minute sampling interval (480 cycles over
+~24 h, matching Experiment 4's `_480_` reader configuration).
+
+### Plate layout
+
+| Cerillo row | Content            | Cerillo columns |
+|-------------|---------------------|-----------------|
+| A           | CP18 individual      | 1–6 |
+| B           | BHI blank            | 1–6 |
+| C           | BHI blank            | 1–6 |
+| D           | CP30 individual      | 1–6 |
+| E           | CP18 co-culture      | 1–6 |
+| F           | CP30 co-culture      | 1–6 |
+
+Ampicillin concentration is set by Cerillo column, independent of row/content:
+
+| Cerillo columns | Ampicillin (µg/mL) |
+|------------------|--------------------|
+| 1–2              | 0 (no ampicillin)  |
+| 3–4              | 64                 |
+| 5–6              | 128                |
+
+Each isolate × culture-type × concentration combination therefore has 2 replicate
+Cerillo wells (one per column in its pair).
+
+Raw data: `data/lab_raw/growth/Growth_curve_efaecium_480_20260704.xlsx`
+
+### Well exclusions (raw-OD QC)
+
+Individual wells were screened by plotting raw OD~600~ grouped by BHI/CP18/CP30, before
+any blank subtraction or fitting (see `/tmp/exp5_qc_plots.py`; figures not retained in
+the repo, screening only). Four wells were excluded:
+
+| Well | Group | Reason |
+|------|-------|--------|
+| C1   | BHI blank | Clear contamination — rises smoothly from ~0.13 to ~0.75 OD over the run, unlike the other 11 blank wells (flat, ~0.11–0.15 OD) |
+| B1   | BHI blank | Mild anomalous drift/noise in the second half of the run relative to the other blank wells |
+| C4   | BHI blank | Becomes noisy, scattering ~0.15–0.27 OD after ~t = 18 h |
+| E1   | CP18 co-culture, 0 µg/mL | Highly erratic/noisy trace for the first ~2.5 h (likely a transient reader/bubble artefact) before settling into an otherwise-normal trajectory; excluded out of caution since the early time points are unreliable |
+
+C1, B1, and C4 are excluded from the blank-mean calculation only; E1 is excluded
+entirely (both replicate wells at CP18/co-culture/0 µg/mL would otherwise be
+available, so this condition is fit from n = 1 well).
+
+### Methods
+
+Same AMiGA GP pipeline as Experiments 1–4 (plain `amiga fit`, per-well baseline;
+the group-shared-baseline variant explored for Exp1–4 — `amiga_fit_wrapper.py`,
+retained in the repo for reference — was evaluated and not adopted for production
+fitting). Replicates are pooled jointly by isolate, culture type, and ampicillin
+concentration (`--pool-by "Isolate,CultureType,Amp"`), giving 12 fitted growth
+trajectories (2 isolates × 2 culture types × 3 concentrations). As in Experiment 4,
+this run's 3-minute sampling interval must be passed explicitly (`--interval 180`).
+
+```{bash, eval=FALSE}
+# 1. Convert to AMiGA format (blank-subtracted OD, Cerillo Duet layout crossed
+#    with ampicillin concentration by column; excludes wells B1/C1/C4 from the
+#    blank mean and well E1 entirely — see Well exclusions above)
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp5_convert.py
+
+# 2. Fit growth curves, pooling by isolate, culture type, AND ampicillin
+#    concentration jointly (explicit --interval required, 3-min sampling)
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp5 -o Exp5 \
+    --pool-by "Isolate,CultureType,Amp" --interval 180 \
+    --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table + plateau OD summary
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp5_plots.py
+```
+
+### Results
+
+<!-- Figures generated with AMiGA, 2026-07-21 -->
+
+![Raw OD~600~ (blank-subtracted), individual (solid) vs co-culture (dashed), one panel per isolate, coloured by ampicillin concentration, with AMiGA GP fit overlay.](../../analyses/strain_dynamics/amiga/exp5/figures/exp5_raw_od.png){width=100%}
+
+![ln(OD/OD₀), individual vs co-culture, one panel per isolate, coloured by ampicillin concentration.](../../analyses/strain_dynamics/amiga/exp5/figures/exp5_ln_od.png){width=100%}
+
+![Specific growth rate μ(t), individual vs co-culture, one panel per isolate, coloured by ampicillin concentration, with detected phase peaks marked.](../../analyses/strain_dynamics/amiga/exp5/figures/exp5_growth_rate.png){width=100%}
+
+**Plateau OD~600~ by isolate, culture type, and ampicillin concentration (AMiGA GP fit; `exp5_plateau_od.csv`):**
+
+| Isolate | Culture type | 0 µg/mL | 64 µg/mL | 128 µg/mL |
+|---------|--------------|--------:|---------:|----------:|
+| CP18    | individual   | 1.501   | 1.243    | 0.576     |
+| CP18    | co-culture   | 1.072   | 0.871    | 0.483     |
+| CP30    | individual   | 1.109   | 0.993    | 0.953     |
+| CP30    | co-culture   | 0.484   | 0.475    | 0.561     |
+
+**Interpretation.** The Experiment 3 finding — CP30 strongly suppressed by CP18 in
+co-culture, CP18 largely unaffected — reproduces at 0 µg/mL (CP30: 1.109 → 0.484,
+**−56%**; CP18: 1.501 → 1.072, −29%) and persists at every ampicillin concentration
+tested. CP18 shows a clear dose-dependent yield reduction in both culture types
+(individual: 1.501 → 1.243 → 0.576; co-culture: 1.072 → 0.871 → 0.483), consistent
+with its Experiment 2 dose-response. CP30, consistent with its Experiment 2
+pan-resistant phenotype, shows only a modest, non-monotonic change in *individual*
+culture across the concentration series (1.109 → 0.993 → 0.953) — but in *co-culture*,
+CP30's plateau OD is compressed into a narrow, ampicillin-insensitive band (0.484,
+0.475, 0.561) that sits well below its individual-culture values at every
+concentration. In other words, ampicillin does not rescue CP30 from co-culture
+suppression, nor does co-culture suppression add further to ampicillin's effect on
+CP30 — the two pressures do not appear to combine additively, and competitive
+suppression by CP18 dominates CP30's yield regardless of ampicillin exposure.
+
+CP18's growth-rate peaks (`exp5_phase_parameters.csv`) are only modestly affected by
+co-culture at each concentration (e.g. 0 µg/mL: μ 0.979 → 0.999; 128 µg/mL: 0.896 →
+0.764), unlike the pronounced rate suppression seen for CP18 in Experiment 3's
+antibiotic-free co-culture. CP30's growth rate is more variably affected by co-culture
+across concentrations (e.g. 0 µg/mL: 0.741 → 0.543; 64 µg/mL: 0.620 → 0.381; 128 µg/mL:
+0.600 → 0.511), broadly in line with the yield-based suppression pattern above.
+`detect_phases()` resolves all 12 isolate × culture-type × concentration combinations
+as monophasic, as in Experiments 2 and 4.
+
+> **Caveat on the 0 µg/mL CP18 co-culture condition.** This condition is fit from a
+> single replicate well (E2; well E1 excluded, see Well exclusions above), so its
+> growth-rate and plateau-OD estimates lack the within-condition replicate check
+> available for all other conditions in this experiment.
+

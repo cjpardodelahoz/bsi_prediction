@@ -612,10 +612,8 @@ available, so this condition is fit from n = 1 well).
 
 ### Methods
 
-Same AMiGA GP pipeline as Experiments 1–4 (plain `amiga fit`, per-well baseline;
-the group-shared-baseline variant explored for Exp1–4 — `amiga_fit_wrapper.py`,
-retained in the repo for reference — was evaluated and not adopted for production
-fitting). Replicates are pooled jointly by isolate, culture type, and ampicillin
+Same AMiGA GP pipeline as Experiments 1–4 (plain `amiga fit`, per-well baseline).
+Replicates are pooled jointly by isolate, culture type, and ampicillin
 concentration (`--pool-by "Isolate,CultureType,Amp"`), giving 12 fitted growth
 trajectories (2 isolates × 2 culture types × 3 concentrations). As in Experiment 4,
 this run's 3-minute sampling interval must be passed explicitly (`--interval 180`).

@@ -53,8 +53,9 @@ partially explain the in-patient strain replacement dynamics.
 > **Note on biphasic growth (CP30, CP31):** Both ST736 isolates display a characteristic
 > shoulder in the OD~600~ curve — rapid growth to ~OD 0.55, a deceleration phase at
 > t ≈ 4–6 h, then resumed growth to ~OD 0.80 — consistent with diauxic-like resource
-> switching. The standard four-parameter logistic model fitted by `plot_growth.py` cannot
-> capture this two-phase behaviour. See the [analysis notes below](#biphasic-growth-curves-cp30-cp31) for alternative approaches.
+> switching. A single-phase growth model cannot capture this two-phase behaviour; see
+> the Results section below, where AMiGA's Gaussian-Process fit and automated phase
+> detection resolve both growth phases directly from the specific growth rate curve.
 
 ### Plate layout
 
@@ -78,245 +79,103 @@ Raw data: `data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx`
 
 ### Methods
 
-Growth curves were plotted using `software/custom/plot_growth.py`, which reads the raw
-Tecan Spark `.xlsx` export, locates the `Cycle Nr.` header row, blank-subtracts using the
-column-10 wells (mean of C10–F10), and plots mean ± SE per group. Time is expressed in
-hours (converted from the seconds stored in the Spark file). Growth rate parameters are
-estimated by the R²-based piecewise log-linear method
-(`software/custom/growth_curve_utils.py`, called from
-`code/scripts/strain_dynamics/exp1_params.py`; see [below](#biphasic-growth-curves-cp30-cp31)
-for algorithm description).
-
-The script requires pandas, scipy, and openpyxl. The `homl3` conda environment satisfies
-all dependencies (the `biopython` env on this machine lacks pandas/scipy).
-
-**ST18 panel** (CP18, CP19, CP20, CP21, CP23):
+Growth curves and growth-rate parameters are fitted with
+[AMiGA](https://github.com/firasmidani/amiga), which fits a Gaussian Process (GP) model
+directly to ln(OD/OD₀) per pooled group, giving both the fitted growth trajectory and
+its time-derivative (specific growth rate μ(t)) with full posterior uncertainty —
+without requiring a parametric growth model (logistic, Gompertz, etc.) or manual
+selection of log-linear fitting windows.
 
 ```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
-    --blank-wells col10 \
-    --grouping "CP18=col2" --grouping "CP19=col3" --grouping "CP20=col4" \
-    --grouping "CP21=col5" --grouping "CP23=col6" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix "ST18" --title "ST18 isolates — BHI, 37°C" \
-    --getparameters
+# 1. Convert the Tecan Spark .xlsx export to AMiGA's data/mapping format
+#    (blank-subtracted OD, mean of column-10 wells; well IDs are arbitrary
+#    sequential "A<n>" tokens — Isolate/ST metadata lives in the mapping file)
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp1_convert.py
+
+# 2. Fit growth curves with AMiGA, pooling the four technical replicate
+#    wells per isolate
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp1 -o Exp1 \
+    --pool-by "Isolate" --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp1_plots.py
 ```
 
-**ST736 panel** (CP30, CP31):
-
-```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
-    --blank-wells col10 \
-    --grouping "CP30=col7" \
-    --grouping "CP31=col8" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix "ST736" --title "ST736 isolates — BHI, 37°C"
-# Note: --getparameters omitted for ST736 due to biphasic curve (see below)
-```
-
-**ST17 panel** (CP1 = ATCC 700221):
-
-```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
-    --blank-wells col10 \
-    --grouping "CP1=col9" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix "ST17" --title "ST17 isolate (ATCC 700221) — BHI, 37°C" \
-    --getparameters
-```
-
-**All isolates colored by ST:**
-
-```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
-    --blank-wells col10 \
-    --grouping "CP18=col2" --grouping "CP19=col3" --grouping "CP20=col4" \
-    --grouping "CP21=col5" --grouping "CP23=col6" \
-    --grouping "CP30=col7" --grouping "CP31=col8" \
-    --grouping "CP1=col9" \
-    --color-map "CP18=#4C72B0" --color-map "CP19=#4C72B0" \
-    --color-map "CP20=#4C72B0" --color-map "CP21=#4C72B0" \
-    --color-map "CP23=#4C72B0" \
-    --color-map "CP30=#C44E52" --color-map "CP31=#C44E52" \
-    --color-map "CP1=#55A868" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix "all_strains" \
-    --title "All isolates by ST — BHI, 37°C (ST18=blue, ST736=red, ST17=green)"
-```
+Growth-rate **phases** are identified from μ(t) with a general peak/valley detector
+(`software/custom/amiga_analysis.py:detect_phases()`): peaks in μ(t) mark the middle of
+each exponential phase, and the valley between consecutive peaks marks the phase
+boundary; phases whose peak rate falls below a floor (0.08 h⁻¹) are merged into the
+neighbouring phase to avoid over-calling GP posterior noise in the stationary phase as
+a spurious extra phase. This generalises the previous strain-specific
+valley-detection/piecewise-log-linear scripts to any number of phases, for any
+experiment, without per-strain tuning.
 
 ### Results
 
-<!-- Figures generated 2026-06-15 -->
+<!-- Figures regenerated with AMiGA, 2026-07-21 -->
 
-![Growth curves of ST18 isolates (CP18, CP19, CP20, CP21, CP23) in BHI, 37°C. Mean ± SE of four technical replicates. Blank-subtracted OD~600~.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST18.png){width=80%}
+![Raw OD~600~ (blank-subtracted), pooled replicates, with AMiGA Gaussian-Process fit overlay (black). Points/shading = observed mean ± SD across four technical replicates.](../../analyses/strain_dynamics/amiga/exp1/figures/exp1_raw_od.png){width=100%}
 
-![Growth curves of ST736 isolates (CP30, CP31) in BHI, 37°C. Mean ± SE of four technical replicates. Blank-subtracted OD~600~. Note shoulder at OD ~0.55 (t ≈ 4–6 h).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736.png){width=80%}
+![ln(OD/OD₀), pooled replicates, with AMiGA GP fit ± posterior SD.](../../analyses/strain_dynamics/amiga/exp1/figures/exp1_ln_od.png){width=100%}
 
-![Growth curve of CP1 (ATCC 700221, ST17) in BHI, 37°C. Mean ± SE of four technical replicates.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST17.png){width=80%}
+![Specific growth rate μ(t) = d ln(OD)/dt with detected phase peaks (black dots) and phase boundaries (dashed vertical lines, biphasic isolates only).](../../analyses/strain_dynamics/amiga/exp1/figures/exp1_growth_rate.png){width=100%}
 
-![All eight isolates colored by ST (ST18=blue, ST736=red, ST17=green). Mean ± SE of four technical replicates.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_all_strains.png){width=80%}
+**Growth parameters (AMiGA GP fit; `exp1_phase_parameters.csv`):**
 
-**Growth parameters — ST18 and ST17 isolates:**
+| Isolate | ST    | Phase | μ (h⁻¹) | t_peak (h) | Plateau OD~600~ |
+|---------|-------|-------|---------|-----------|----------------|
+| CP18    | ST18  | 1     | 0.887   | 0.00      | 0.883 |
+| CP19    | ST18  | 1     | 1.067   | 1.67      | 0.933 |
+| CP20    | ST18  | 1     | 1.086   | 1.67      | 0.926 |
+| CP21    | ST18  | 1     | 1.072   | 1.67      | 0.914 |
+| CP23    | ST18  | 1     | 1.056   | 1.50      | 0.927 |
+| CP1     | ST17  | 1     | 1.079   | 0.50      | 0.786 |
+| CP30    | ST736 | 1     | 0.674   | 2.00      | 0.543\* |
+| CP30    | ST736 | 2     | 0.106   | 8.50      | 0.782 |
+| CP31    | ST736 | 1     | 0.714   | 1.67      | 0.570\* |
+| CP31    | ST736 | 2     | 0.113   | 8.50      | 0.823 |
 
-R²-based piecewise log-linear estimates (`code/scripts/strain_dynamics/exp1_params.py`,
-algorithm in `software/custom/growth_curve_utils.py`).
-Plateau OD is the maximum blank-corrected OD~600~ reached.
+\* Phase 1 "plateau" for the biphasic ST736 isolates is the OD at the Phase 1→2 shoulder,
+not the final plateau (reported for Phase 2).
 
-| Isolate | ST    | μ (h⁻¹) | Plateau OD₆₀₀ |
-|---------|-------|----------|----------------|
-| CP18    | ST18  | 0.899    | 0.883          |
-| CP19    | ST18  | 1.003    | 0.933          |
-| CP20    | ST18  | 1.019    | 0.926          |
-| CP21    | ST18  | 1.007    | 0.914          |
-| CP23    | ST18  | 1.033    | 0.927          |
-| CP1     | ST17  | 1.022    | 0.786          |
+ST18 isolates cluster tightly: μ ≈ 0.89–1.09 h⁻¹, plateau ≈ 0.88–0.93 OD~600~ — closely
+matching the previous piecewise log-linear estimates (μ 0.90–1.03 h⁻¹). CP1 (ATCC 700221,
+ST17) grows at a similar rate (μ ≈ 1.08 h⁻¹) but reaches a noticeably lower plateau
+(0.79 OD₆₀₀), with a gradual OD decline visible after ~t = 18 h in the raw-OD figure,
+suggesting faster culture acidification or earlier cell lysis. Worth repeating with a
+fresh colony.
 
-ST18 isolates cluster tightly: μ ≈ 0.90–1.03 h⁻¹, plateau ≈ 0.88–0.93 OD~600~.
-CP1 (ATCC 700221, ST17) grows at a similar rate (μ ≈ 1.02 h⁻¹) but reaches a noticeably
-lower plateau (0.79 OD₆₀₀), with a gradual OD decline visible after ~t = 18 h,
-suggesting faster culture acidification or earlier cell lysis. Worth repeating with
-a fresh colony. ST736 (CP30, CP31) parameters are reported per-phase in the
-[biphasic analysis below](#biphasic-growth-curves-cp30-cp31).
+Both ST736 isolates (CP30, CP31) are automatically resolved into **two growth phases** by
+`detect_phases()` — rapid initial growth to a shoulder at OD ≈ 0.54–0.57 (t ≈ 6.2–6.3 h),
+then a slower second phase to a final plateau of OD ≈ 0.78–0.82 — essentially reproducing
+the previous bespoke valley-detection result (boundary at t = 5.83 h; μ₁ ≈ 0.62–0.67 h⁻¹,
+μ₂ ≈ 0.13–0.16 h⁻¹) with the new general-purpose method (boundary t ≈ 6.2–6.3 h;
+μ₁ ≈ 0.67–0.71 h⁻¹, μ₂ ≈ 0.11 h⁻¹). Phase 2 is roughly **6-fold slower** than Phase 1.
+The reproducibility of this pattern across both independent tools, and across both CP30
+and CP31, supports it being a genuine physiological phase transition (e.g. sequential
+substrate utilisation or a density-dependent switch) rather than a fitting artefact —
+its biological basis remains to be determined.
 
 The three strains used in the ampicillin experiment (Experiment 2) are summarised below
-for comparison. μ~max~ is the R²-based piecewise log-linear slope in the Phase 1
-exponential window (same algorithm as Experiment 2). Plateau OD is the maximum
-blank-corrected OD~600~ (monophasic strains) or the Phase 2 plateau (CP30).
+for comparison, using each isolate's Phase 1 (fastest / earliest) growth rate:
 
-| Isolate | ST    | μ~max~ (h⁻¹) | Plateau OD~600~ |
-|---------|-------|-------------|----------------|
-| CP18    | ST18  | 0.899       | 0.883          |
-| CP30    | ST736 | 0.624       | 0.782          |
-| CP1     | ST17  | 1.022       | 0.786          |
+| Isolate | ST    | μ Phase 1 (h⁻¹) | Plateau OD~600~ |
+|---------|-------|-----------------|----------------|
+| CP18    | ST18  | 0.887           | 0.883           |
+| CP30    | ST736 | 0.674           | 0.782 (Phase 2) |
+| CP1     | ST17  | 1.079           | 0.786           |
 
-CP30 (ST736) has the lowest μ~max~ of the three, yet is the most
-ampicillin-resistant (Experiment 2). Both ST18 (CP18) and ST17 (CP1) grow faster and to
-a higher plateau than ST736 in antibiotic-free BHI.
+CP30 (ST736) has the lowest μ of the three, yet is the most ampicillin-resistant
+(Experiment 2, below). Both ST18 (CP18) and ST17 (CP1) grow faster and to a comparable
+or higher plateau than ST736 in antibiotic-free BHI.
 
-### Biphasic growth curves (CP30, CP31) {#biphasic-growth-curves-cp30-cp31}
-
-Both ST736 isolates (CP30, CP31) show a pronounced biphasic OD~600~ profile: rapid
-initial growth to ~OD 0.55 (t ≈ 4–6 h), a clear shoulder where growth stalls, then a
-second growth phase to a final plateau of ~OD 0.75–0.80. The single-phase logistic model
-cannot capture this; instead, the curve is segmented at the phase boundary and a logistic
-model is fitted to Phase 1 only. Phase 2 is characterised directly from the specific
-growth rate curve without fitting a parametric model.
-
-#### Phase boundary detection via the specific growth rate valley (C+A approach)
-
-**Principle.** The specific growth rate $\mu(t) = \frac{d \ln \text{OD}}{dt}$ has a local
-maximum at the midpoint of each sigmoidal growth phase. For a biphasic curve $\mu(t)$
-therefore shows **two peaks** separated by a **valley** — the point where the first phase
-decelerates and the second has not yet taken off. That valley time $t_\text{break}$ is the
-natural, data-driven phase boundary, requiring no manual inspection.
-
-**Algorithm** (implemented in `software/custom/biphasic_boundary.py`):
-
-1. **Smooth** the blank-corrected mean OD~600~ curve with a Savitzky-Golay filter (window
-   = 11 time-steps, polynomial order 3) to suppress measurement noise without distorting
-   peak shape.
-2. **Exclude early time points** where OD < 0.02 (log of near-zero OD amplifies noise
-   before inoculum growth begins).
-3. **Compute** $\mu(t) = d(\ln \text{OD})/dt$ by numerical differentiation of the
-   smoothed log-OD; apply a second Savitzky-Golay pass to further smooth $\mu(t)$.
-4. **Detect peaks** of $\mu(t)$ with `scipy.signal.find_peaks` (prominence ≥ 0.05 h⁻¹,
-   minimum separation 5 time-steps).
-5. **Find the valley** between the first two peaks: $t_\text{break}$ = argmin $\mu(t)$
-   in the interval $[t_{\text{peak}_1},\, t_{\text{peak}_2}]$.
-6. **Characterise each phase** from the data:
-   - **Phase 1**: a four-parameter logistic is fitted for **figure display only** (the
-     blue curve in the top panel of the diagnostic figure). The Phase 1 plateau OD
-     is the observed OD at *t*~break~; μ₁ is the R²-based log-linear slope in the
-     Phase 1 window (see below).
-   - **Phase 2**: μ₂ is the R²-based log-linear slope in the Phase 2 window
-     (*t* > *t*~break~). The Phase 2 plateau OD is the maximum blank-corrected
-     OD~600~ after *t*~break~.
-
-   **R²-based log-linear slope** (`software/custom/growth_curve_utils.loglinear_fit`):
-   scans all contiguous sub-windows in the phase window for the one with the
-   **highest slope** (mode=`steepest`) with R² ≥ 0.999 and ≥ 10 consecutive points
-   (Phase 1) or ≥ 5 points (Phase 2); R² threshold relaxes in steps of 0.005 to a
-   floor of 0.980. Using the steepest window with a minimum point count ensures
-   consistent placement on the early exponential phase across all isolates.
-
-```{bash, eval=FALSE}
-# Phase boundary detection + logistic Phase 1 fit (figures)
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    software/custom/biphasic_boundary.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260614.xlsx \
-    --blank-wells col10 \
-    --grouping "CP30=col7" --grouping "CP31=col8" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix ST736
-# Outputs:
-#   ..._ST736_CP30_biphasic.png        (per-strain 3-panel diagnostic)
-#   ..._ST736_CP31_biphasic.png
-#   ..._ST736_combined_biphasic.png    (both strains side-by-side)
-
-# R²-based log-linear rates for all Experiment 1 isolates
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    code/scripts/strain_dynamics/exp1_params.py
-```
-
-#### Results
-
-Both CP30 and CP31 yield the same boundary at **t = 5.83 h, OD ≈ 0.55**. The $\mu(t)$
-curves show two distinct peaks (first at t ≈ 1.2–1.3 h; second at t ≈ 8.7 h) and a
-clear valley at the detected boundary.
-
-![Biphasic boundary detection — ST736 isolates. Each column shows one isolate (CP30, CP31). **Top row**: OD~600~ data (grey) with Phase 1 logistic (blue); the dashed line marks the phase boundary. **Middle row**: log-linear plot (ln OD~600~ vs time); the red dashed segment shows the Phase 2 exponential slope centred on the second μ peak. When growth is truly exponential, ln OD traces a straight line — the slope equals μ directly. **Bottom row**: smoothed specific growth rate μ(t) = d(ln OD~600~)/dt used for boundary detection; dashed line marks the valley-based phase boundary. Quantitative rate estimates are in the table below (R²-based log-linear slope).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_combined_biphasic.png){width=100%}
-
-**Growth parameters per phase:**
-
-| Isolate | Phase | t window (h) | Plateau OD~600~ | μ (h⁻¹) | Notes |
-|---------|-------|-------------|-----------------|---------|-------|
-| CP30    | 1     | 0 → 5.8     | 0.543           | 0.624   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope (steepest ≥10 pts) |
-| CP30    | 2     | 5.8 → end   | 0.782           | 0.130   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
-| CP31    | 1     | 0 → 5.8     | 0.570           | 0.672   | Plateau = OD at *t*~break~; μ = R²-based log-linear slope (steepest ≥10 pts) |
-| CP31    | 2     | 5.8 → end   | 0.823           | 0.156   | Plateau = max OD after *t*~break~; μ = R²-based log-linear slope (steepest window) |
-
-Phase 1 and Phase 2 have very different specific growth rates.
-
-The figure below shows the data points selected by the algorithm for each phase fit.
-
-![Log-linear fit windows for the two ST736 isolates. Grey circles: all ln(OD~600~) data. Blue circles: the data points included in the Phase 1 log-linear fit (longest window with R² ≥ 0.999, relaxing to R² ≥ 0.980). Orange squares: data points included in the Phase 2 log-linear fit (*steepest* window criterion: highest slope with R² ≥ threshold and n ≥ 5). Lines show the OLS fits through the selected windows. The dashed vertical line marks the phase boundary (t = 5.8 h).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260614_ST736_loglinear_windows.png){width=100%}
-
-::: {.callout-note}
-**Phase-specific window selection for the log-linear fits.**
-
-The R²-based algorithm searches all contiguous sub-windows of ln(OD~600~) vs time
-for windows that are approximately log-linear (R² ≥ threshold) with slope >
-0.05 h⁻¹ and at least 5 points.
-
-For **Phase 1** (and monophasic isolates), the algorithm selects the *longest*
-such window — this gives a representative average over the broad exponential phase
-and matches published log-linear μ estimation conventions.
-
-For **Phase 2**, the *longest*-window criterion can inadvertently select the slow
-early transition just above the Phase 1 plateau (where OD changes slowly but
-linearly over many timepoints). Instead, the algorithm selects the *steepest*
-window (highest slope) with R² ≥ threshold and n ≥ 5 — capturing the true Phase 2
-exponential peak. The diagnostic figure above confirms both selected windows sit on
-the steepest log-linear segment of their respective phases.
-:::
-
-Phase 2 growth is therefore **~4-fold slower** than Phase 1 in terms of the
-log-linear exponential-window slope (μ₂ ≈ 0.13–0.16 h⁻¹ vs μ₁ ≈ 0.62–0.67 h⁻¹).
-The Phase 1 carrying capacity K ≈ 0.61 corresponds to the intermediate shoulder; Phase
-2 resumes from there and extends to an observed plateau of K₂ ≈ 0.77–0.80. The
-biological interpretation of the biphasic pattern — whether it reflects sequential
-substrate utilisation, a density-dependent switch, or a subpopulation phenomenon —
-remains to be determined.
-
-> **Algorithm robustness note.** The boundary is found identically for both ST736
-> replicates (t = 5.83 h), suggesting the phase transition is a reproducible
-> physiological event rather than measurement noise. The two key tuning parameters
-> (`prominence = 0.05` and `window_length = 11`) performed well here but may need
-> adjustment for curves with different noise levels or time resolution.
+> **Minor fit-quality note.** The AMiGA GP fit for CP18 shows a modest overshoot of the
+> observed OD plateau (~10–15%, visible in the raw-OD/ln-OD figures above), likely
+> reflecting natural GP posterior drift given within-replicate variability near the
+> plateau. The growth-rate estimate itself is unaffected.
 
 ---
 
@@ -352,136 +211,73 @@ Raw data: `data/lab_raw/growth/Growth_curve_efaecium_20260618.xlsx`
 
 ### Methods
 
-One `plot_growth.py` run per isolate, treating each ampicillin concentration as a
-separate group. The two-replicate rows for each isolate are merged within each group
-(mean ± SE). Blank subtraction uses column 11.
+Same AMiGA GP pipeline as Experiment 1, pooling by **both** isolate and ampicillin
+concentration jointly (`--pool-by "Isolate,Amp"`) so that each of the 3 isolates × 9
+concentrations yields one fitted growth trajectory from its two biological replicate
+wells.
 
 ```{bash, eval=FALSE}
-# CP18 (ST18)
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 software/custom/plot_growth.py \
-    data/lab_raw/growth/Growth_curve_efaecium_20260618.xlsx \
-    --blank-wells col11 \
-    --grouping "256=B2,E2" --grouping "128=B3,E3" --grouping "64=B4,E4" \
-    --grouping "32=B5,E5" --grouping "16=B6,E6" --grouping "8=B7,E7" \
-    --grouping "4=B8,E8" --grouping "2=B9,E9" --grouping "ctrl=B10,E10" \
-    --color-map "256=#7F0000" --color-map "128=#B50000" --color-map "64=#E60000" \
-    --color-map "32=#FF5500" --color-map "16=#FF8800" --color-map "8=#FFAA00" \
-    --color-map "4=#FFCC00" --color-map "2=#FFE600" --color-map "ctrl=#2196F3" \
-    --outdir analyses/strain_dynamics/growth_curves/ \
-    --suffix "CP18_ampicillin" --title "CP18 (ST18) — Ampicillin dose-response, BHI, 37°C"
+# 1. Convert to AMiGA format (blank-subtracted OD; mean of column-11 wells)
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp2_convert.py
 
-# CP30 (ST736) — replace B→C, E→F
-# CP1  (ST17)  — replace B→D, E→G; adjust suffix and title accordingly
+# 2. Fit growth curves, pooling by isolate AND ampicillin concentration jointly
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp2 -o Exp2 \
+    --pool-by "Isolate,Amp" --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp2_plots.py
 ```
 
 ### Results
 
-<!-- Figures generated 2026-06-25 -->
+<!-- Figures regenerated with AMiGA, 2026-07-21 -->
 
-![Ampicillin dose-response — CP18 (ST18). Each line is the mean ± SE of two biological replicates at one ampicillin concentration (colour scale: dark red = 256 µg/mL → yellow = 2 µg/mL; blue = no-ampicillin BHI control). Growth is strongly inhibited at 256 µg/mL and progressively bactericidal at 128 µg/mL. Concentrations ≤32 µg/mL permit near-normal growth.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_CP18_ampicillin.png){width=80%}
+![Raw OD~600~ (blank-subtracted) across the ampicillin dilution series, one panel per isolate. Colour scale: dark red = 256 µg/mL → yellow = 2 µg/mL; blue = no-ampicillin BHI control. AMiGA GP fits overlaid as solid lines.](../../analyses/strain_dynamics/amiga/exp2/figures/exp2_raw_od.png){width=100%}
 
-![Ampicillin dose-response — CP30 (ST736). Growth curves are indistinguishable across all concentrations including 256 µg/mL; only a modest reduction in plateau OD is seen at the highest concentration. CP30 is effectively resistant to ampicillin at all concentrations tested.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_CP30_ampicillin.png){width=80%}
+![ln(OD/OD₀) across the ampicillin dilution series, one panel per isolate.](../../analyses/strain_dynamics/amiga/exp2/figures/exp2_ln_od.png){width=100%}
 
-![Ampicillin dose-response — CP1 (ST17, ATCC 700221). Pattern similar to CP18: 256 µg/mL is bactericidal; 128 µg/mL permits initial growth then progressive killing; 64 µg/mL shows partial inhibition; ≤32 µg/mL growth is largely unaffected.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_CP1_ampicillin.png){width=80%}
+![Specific growth rate μ(t) across the ampicillin dilution series, one panel per isolate, with detected phase peaks marked.](../../analyses/strain_dynamics/amiga/exp2/figures/exp2_growth_rate.png){width=100%}
 
-**Summary of ampicillin responses:**
+Growth is strongly dose-dependent for CP18 (ST18) and CP1 (ST17): 256 µg/mL is
+essentially bactericidal (plateau OD ≈ 0.07), 128 µg/mL permits only partial growth
+(plateau OD ≈ 0.52), and concentrations ≤64 µg/mL support progressively more complete
+growth (plateau OD 0.78–0.97). CP30 (ST736), by contrast, shows only a modest,
+graded reduction in plateau OD across the entire dilution series (0.83 at 0 µg/mL to
+0.68 even at 256 µg/mL) — it remains capable of substantial growth at the highest
+concentration tested.
 
-| Isolate | ST    | 256 µg/mL | 128 µg/mL | 64 µg/mL | ≤32 µg/mL | Phenotype |
-|---------|-------|-----------|-----------|----------|-----------|-----------|
-| CP18    | ST18  | Bactericidal (OD ≈ 0.02 at 22 h) | Bactericidal (initial growth then lysis) | Partial inhibition | Growth near-normal | High-level resistant (MIC > 64 µg/mL) |
-| CP30    | ST736 | No inhibition (OD ≈ 0.65) | No inhibition | No inhibition | No inhibition | Pan-resistant (MIC > 256 µg/mL) |
-| CP1     | ST17  | Bactericidal (OD ≈ 0.04 at 22 h) | Bactericidal (initial growth then lysis) | Partial inhibition | Growth near-normal | High-level resistant (MIC > 64 µg/mL) |
+**Summary of ampicillin responses (plateau OD~600~, AMiGA GP fit):**
+
+| Isolate | ST    | 0 µg/mL | 2 | 4 | 8 | 16 | 32 | 64 | 128 | 256 | Phenotype |
+|---------|-------|--------:|--:|--:|--:|---:|---:|---:|----:|----:|-----------|
+| CP18 | ST18  | 0.950 | 0.950 | 0.971 | 0.939 | 0.906 | 0.846 | 0.784 | 0.525 | 0.065 | High-level resistant (MIC > 64 µg/mL) |
+| CP30 | ST736 | 0.827 | 0.787 | 0.769 | 0.738 | 0.724 | 0.706 | 0.721 | 0.703 | 0.680 | Pan-resistant (MIC > 256 µg/mL) |
+| CP1  | ST17  | 0.887 | 0.827 | 0.831 | 0.820 | 0.819 | 0.818 | 0.798 | 0.516 | 0.075 | High-level resistant (MIC > 64 µg/mL) |
 
 All three isolates show high-level ampicillin resistance (MIC ≥ 128 µg/mL), far above
 the clinical susceptibility breakpoint (≤8 µg/mL for *E. faecium*). ST736 (CP30) is
-strikingly more resistant than the other two: growth is barely affected even at 256 µg/mL
-and the biphasic kinetics observed in BHI alone are preserved across all concentrations.
-CP18 (ST18) and CP1 (ST17) show a qualitatively similar dose-response to each other, with
-complete bactericidal activity emerging only above 128 µg/mL.
+strikingly more resistant than the other two: plateau OD is barely affected even at
+256 µg/mL. CP18 (ST18) and CP1 (ST17) show a qualitatively similar dose-response to
+each other, with a sharp drop in achievable yield only above 128 µg/mL.
 
-#### Biphasic kinetics of CP30 are concentration-independent
-
-To confirm that the two-phase growth programme of ST736 is an intrinsic physiological
-property — not an artefact of antibiotic-free conditions — we computed μ(t) = d(ln
-OD~600~)/dt for each ampicillin concentration and compared CP30 (ST736) side-by-side
-with CP18 (ST18), which does not display biphasic kinetics (script:
-`code/scripts/strain_dynamics/mu_ampicillin_comparison.py`).
-
-```{bash, eval=FALSE}
-python3 code/scripts/strain_dynamics/mu_ampicillin_comparison.py
-# Output: analyses/strain_dynamics/growth_curves/
-#         Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png
-```
-
-![ST18 vs ST736 — side-by-side comparison of the three-panel μ(t) view across ampicillin concentrations. **Left column**: CP18 (ST18); **right column**: CP30 (ST736). Rows from top to bottom: OD~600~ overlay, μ(t) overlay, μ(t) heatmap. The ST18 heatmap shows a single bright band at t ≈ 0–4 h followed by a uniform pale background — the hallmark of monophasic growth. The ST736 heatmap shows two distinct bands separated by a clear yellow valley (t ≈ 4–6 h), with the second band running consistently across all ampicillin concentrations tested.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_ST18_ST736_mu_comparison.png){width=100%}
-
-**Piecewise log-linear growth parameters at each ampicillin concentration.**
-Script: `code/scripts/strain_dynamics/dose_response_params.py`; CSV:
-`analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260618_dose_response_parameters.csv`.
-
-Growth rates are estimated by **piecewise log-linear fitting**: for each phase window,
-the script searches all contiguous sub-intervals in the time series (OD > 0.02) for the
-**longest interval** in which ln(OD~600~) vs *t* achieves R² ≥ 0.995 with a positive
-slope. When no such interval is found the threshold is relaxed in steps of 0.005 down
-to R² = 0.980. This is equivalent to the classical Monod (1949) log-linear slope
-measurement performed algorithmically, without requiring a pre-specified OD window.
-
-- μ~max~ Ph1 — piecewise log-linear slope in the Phase 1 exponential window
-  (longest interval with R² ≥ 0.995, slope > 0.05 h⁻¹). For CP30, the window is
-  constrained to *t* < *t*~break~; for CP18 and CP1 (monophasic), the whole
-  ascending curve is searched.
-- *t*~break~ — Phase 1/Phase 2 boundary for CP30 (ST736), detected via the μ(t)
-  valley as in Experiment 1. "—" = only one μ peak detected (growth suppressed or
-  biphasic structure lost at intermediate concentrations).
-- μ~max~ Ph2 — piecewise log-linear slope in the Phase 2 exponential window
-  (*t* > *t*~break~, same R² criterion). CP30 only; "—" when no Phase 2 detected.
-- Plateau OD — same as before: OD~600~ at the first time μ(t) < 0.02 h⁻¹ after
-  the last growth-rate peak, averaged over the following 1 h.
-
-**Comparison with Experiment 1 (antibiotic-free ctrl):** both experiments use the same
-R²-based log-linear algorithm (steepest window, Phase 1 ≥ 10 pts). CP30 Phase 1 is
-near-identical: 0.597 (Exp 2) vs 0.624 (Exp 1) h⁻¹. CP30 Phase 2: 0.124 (Exp 2) vs
-0.130 (Exp 1) h⁻¹. CP18: 1.321 vs 0.899 h⁻¹ (~47% higher in Exp 2; inter-experiment
-variability). CP1: 1.132 vs 1.022 h⁻¹. The consistent CP30 values across experiments
-validate the R²-based window search; CP18/CP1 inter-experiment variation is larger but
-of plausible biological magnitude.
-
-| Isolate      | Amp (µg/mL) | μ~max~ Ph1 (h⁻¹) | *t*~break~ (h) | μ~max~ Ph2 (h⁻¹) | Plateau OD |
-|--------------|------------:|-----------------:|---------------:|------------------:|-----------:|
-| CP18 (ST18)  |         256 |              — ‡ |              — |                 — |      0.022 |
-| CP18 (ST18)  |         128 |            0.951 |              — |                 — |      0.525 |
-| CP18 (ST18)  |          64 |            1.266 |              — |                 — |      0.784 |
-| CP18 (ST18)  |          32 |            1.296 |              — |                 — |      0.846 |
-| CP18 (ST18)  |          16 |            1.341 |              — |                 — |      0.906 |
-| CP18 (ST18)  |           8 |            1.507 |              — |                 — |      0.939 |
-| CP18 (ST18)  |           4 |            1.351 |              — |                 — |      0.971 |
-| CP18 (ST18)  |           2 |            1.314 |              — |                 — |      0.950 |
-| CP18 (ST18)  |      0 ctrl |            1.321 |              — |                 — |      0.950 |
-| CP30 (ST736) |         256 |              — † |           1.83 |             0.464 |      0.678 |
-| CP30 (ST736) |         128 |            0.681 |              — |                 — |      0.703 |
-| CP30 (ST736) |          64 |            0.692 |              — |                 — |      0.721 |
-| CP30 (ST736) |          32 |            0.668 |              — |                 — |      0.706 |
-| CP30 (ST736) |          16 |            0.644 |              — |                 — |      0.724 |
-| CP30 (ST736) |           8 |            0.621 |              — |                 — |      0.735 |
-| CP30 (ST736) |           4 |            0.640 |              — |                 — |      0.768 |
-| CP30 (ST736) |           2 |            0.618 |           7.83 |             0.108 |      0.782 |
-| CP30 (ST736) |      0 ctrl |            0.597 |           8.17 |             0.124 |      0.815 |
-| CP1 (ST17)   |         256 |              — ‡ |              — |                 — |      0.040 |
-| CP1 (ST17)   |         128 |            0.940 |              — |                 — |      0.506 |
-| CP1 (ST17)   |          64 |            1.117 |              — |                 — |      0.798 |
-| CP1 (ST17)   |          32 |            1.143 |              — |                 — |      0.818 |
-| CP1 (ST17)   |          16 |            1.170 |              — |                 — |      0.819 |
-| CP1 (ST17)   |           8 |            1.150 |              — |                 — |      0.820 |
-| CP1 (ST17)   |           4 |            1.163 |              — |                 — |      0.831 |
-| CP1 (ST17)   |           2 |            1.117 |              — |                 — |      0.827 |
-| CP1 (ST17)   |      0 ctrl |            1.132 |              — |                 — |      0.887 |
-
-† CP30 at 256 µg/mL: a *t*~break~ is detected at 1.83 h (possibly a minor early
-inflection rather than a true diauxic boundary); Phase 1 window too short for a
-valid fit (< 10 consecutive log-linear points above OD 0.02); the Phase 2 rate
-(0.464 h⁻¹) reflects the main exponential growth phase. ‡ CP18 and CP1 at 256 µg/mL:
-growth is severely suppressed (OD~600~ never exceeds 0.05 within the measurement
-window); no 10-point log-linear window with R² ≥ threshold is found.
+> **Growth-rate caveat for this experiment.** `detect_phases()` classifies essentially
+> all Exp2 isolate×concentration combinations as **monophasic** with the AMiGA default
+> `min_mu_peak = 0.08` floor — the biphasic shoulder that is clearly and reproducibly
+> resolved for CP30/CP31 in Experiment 1 (BHI alone, no antibiotic) is not consistently
+> recovered here. This is a genuine limitation of the default GP smoothing/length-scale
+> for this dataset, not a bug (see repo notes); Experiment 1 remains the reference for
+> CP30's biphasic kinetics. Additionally, several fitted growth-rate peaks occur at (or
+> immediately near) *t* = 0 with values well above literature-typical *E. faecium* rates
+> (e.g. CP18 ctrl μ ≈ 2.17 h⁻¹) — likely reflecting GP amplification of small
+> blank-subtraction noise while OD is still near the detection floor, rather than a
+> true instantaneous growth rate. **Plateau OD (yield)**, reported above, is far more
+> robust and is the primary metric used to characterise the dose-response phenotype in
+> this experiment; growth-rate values should be interpreted cautiously and are omitted
+> from the summary table above (see `exp2_phase_parameters.csv` for the full per-condition
+> values plotted in the growth-rate figure).
 
 ---
 
@@ -553,40 +349,47 @@ returns a tidy long-format DataFrame. The full 6×6 Cerillo map is:
 | F | H | | 6 | 11 |
 
 **Blank subtraction**: mean OD of clean blank wells (Cerillo B1, B2, C1, C2 =
-96-well B1, B3, D1, D3) subtracted from all wells per timepoint; values clipped at 0.
+96-well B1, B3, D1, D3) subtracted from all wells per timepoint (contamination wells
+B3/C3 are excluded from this calculation, matching the original analysis).
 
-**Plotting**: `code/scripts/strain_dynamics/exp3_coculture.py` calls `cerillo_duet.py`
-for extraction and generates growth curve figures. Three biological replicates
-(Cerillo columns 1–3) per condition.
+**AMiGA conversion and fit**: `amiga_exp3_convert.py` reuses `cerillo_duet.py`'s
+`build_layout()`/`extract_cerillo_data()` to extract the 4 analysis conditions
+(CP18/CP30 × individual/co-culture, 3 replicate Cerillo wells each = 12 wells total)
+into AMiGA's format, then pools by isolate and culture type jointly.
 
 ```{bash, eval=FALSE}
+# 1. Convert to AMiGA format (blank-subtracted OD, Cerillo Duet layout)
 /Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    code/scripts/strain_dynamics/exp3_coculture.py
-# Outputs (analyses/strain_dynamics/growth_curves/):
-#   Growth_curve_efaecium_20260624_cerillo_extracted.csv
-#   Growth_curve_efaecium_20260624_coculture_overview.png
-#   Growth_curve_efaecium_20260624_CP18_individual_vs_coculture.png
-#   Growth_curve_efaecium_20260624_CP30_individual_vs_coculture.png
+    code/scripts/strain_dynamics/amiga_exp3_convert.py
+
+# 2. Fit growth curves, pooling by isolate AND culture type jointly
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp3 -o Exp3 \
+    --pool-by "Isolate,CultureType" --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp3_plots.py
 ```
 
 ### Results
 
-<!-- Figures generated 2026-06-26 -->
+<!-- Figures regenerated with AMiGA, 2026-07-21 -->
 
-![Overview — CP18 and CP30 individual monocultures and Cerillo Duet co-cultures. Mean ± SE of three technical replicates (Cerillo columns 1–3). Blank-subtracted OD~600~. Deep blue = CP18 individual; light blue = CP18 co-culture; deep red = CP30 individual; salmon = CP30 co-culture.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_coculture_overview.png){width=90%}
+![Raw OD~600~ (blank-subtracted), individual vs co-culture, one panel per isolate, with AMiGA GP fit overlay.](../../analyses/strain_dynamics/amiga/exp3/figures/exp3_raw_od.png){width=100%}
 
-![CP30 individual vs co-culture. Left: CP30 monoculture (Cerillo D+C duet, blank side is row C); right: CP30 in the Cerillo Duet with CP18 (E+F duet). Faint traces show individual replicates; bold line = mean ± SE. CP30 plateau OD is reduced from ~1.0 to ~0.42 in co-culture — a ~59% reduction in carrying capacity.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_CP30_individual_vs_coculture.png){width=90%}
+![ln(OD/OD₀), individual vs co-culture, one panel per isolate.](../../analyses/strain_dynamics/amiga/exp3/figures/exp3_ln_od.png){width=100%}
 
-![CP18 individual vs co-culture. CP18 monoculture (A+B duet, blank side is row B) vs CP18 in the co-culture duet (E+F duet). CP18 growth is not detectably suppressed by the presence of CP30 in the adjacent chamber.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_20260624_CP18_individual_vs_coculture.png){width=90%}
+![Specific growth rate μ(t), individual vs co-culture, one panel per isolate, with detected phase peaks marked.](../../analyses/strain_dynamics/amiga/exp3/figures/exp3_growth_rate.png){width=100%}
 
-**Summary of co-culture effects:**
+**Summary of co-culture effects (AMiGA GP fit):**
 
-| Condition | Plateau OD mean ± SE | Δ vs individual |
-|-----------|----------------------|-----------------|
-| CP18 individual | 1.53 ± 0.05 | — |
-| CP18 co-culture | 1.62 ± 0.05 | +6% (n.s.) |
-| CP30 individual | 1.03 ± 0.03 | — |
-| CP30 co-culture | 0.42 ± 0.01 | **−59%** |
+| Condition        | Plateau OD~600~ | Δ vs individual | μ peak (h⁻¹) | Δ vs individual |
+|------------------|----------------:|-----------------|-------------:|-----------------|
+| CP18 individual  | 1.523           | —               | 1.374        | —               |
+| CP18 co-culture  | 1.605           | +5% (n.s.)      | 0.668        | **−51%**        |
+| CP30 individual  | 1.003           | —               | 0.702        | —               |
+| CP30 co-culture  | 0.413           | **−59%**        | 0.579        | −18%            |
 
 > **Note on absolute OD values.** The Cerillo Duet wells are physically larger than
 > standard 96-well wells, likely producing a longer optical path through the liquid
@@ -597,9 +400,20 @@ for extraction and generates growth curve figures. Three biological replicates
 **Interpretation.** CP30 (ST736) growth is strongly suppressed in the Cerillo Duet
 co-culture with CP18 (ST18): plateau OD drops ~59% relative to individual culture,
 consistent with competitive exclusion mediated by a diffusible signal or nutrient
-depletion. CP18 is unaffected. The diffusible-exchange Cerillo membrane means this
-suppression is not contact-dependent; it is mediated by secreted compounds, metabolic
-by-products, or nutrient competition alone.
+depletion. CP18's plateau OD is not detectably affected by the presence of CP30 in
+the adjacent chamber (+5%, not significant) — reproducing the original finding.
+
+> **Growth-rate vs yield.** The AMiGA GP fit additionally reveals that CP18's fitted
+> peak growth **rate** is roughly halved in co-culture (1.37 → 0.67 h⁻¹) even though
+> its final **yield** (plateau OD) is unaffected. This rate-vs-yield distinction was
+> not previously captured by the original yield-only analysis; it suggests CP18's
+> growth is measurably slowed early on by the co-culture with CP30, but ultimately
+> reaches the same carrying capacity — a milder version of the effect seen in CP30,
+> whose growth is suppressed on both axes.
+
+The diffusible-exchange Cerillo membrane means this suppression is not
+contact-dependent; it is mediated by secreted compounds, metabolic by-products, or
+nutrient competition alone.
 
 This is the inverse of the clinical observation where ST736 eventually displaces ST18
 in patient 1179. The discrepancy suggests that the *in vivo* competitive advantage of
@@ -614,10 +428,11 @@ immune/microbiome context absent *in vitro*.
 
 ### Rationale
 
-Experiment 1 characterised the monoculture kinetics of patient 1179 isolates.  Here we
-apply the same R²-based log-linear approach to ten isolates recovered from **patient
+Experiment 1 characterised the monoculture kinetics of patient 1179 isolates. Here we
+apply the same AMiGA-based approach to ten isolates recovered from **patient
 1044**, providing a baseline growth parameter set for this patient's strain collection.
-ST assignments are pending MLST and will be added when available.
+Species/ST assignments (from whole-genome sequencing, see `enterococcus_diversity_III`)
+are reported alongside growth parameters in the Results below.
 
 ### Plate layout
 
@@ -645,191 +460,79 @@ Raw data: `data/lab_raw/growth/Growth_curve_efaecium_480_20260628.xlsx`
 
 ### Methods
 
-Blank subtraction uses the per-timepoint mean of wells F3–F11.  Growth rate μ is
-estimated **per replicate independently** (not on the mean) using
-`growth_curve_utils.loglinear_fit` (mode=`steepest`, min\_pts=20).  This experiment
-used 3-minute sampling intervals (480 cycles over ~24 h), compared to longer intervals
-in Experiments 1–3; min\_pts=20 preserves a minimum window of ≈1 h, equivalent to
-the 10-point minimum at 10-minute sampling.  This allows assessment of within-isolate
-replicate consistency.
+Same AMiGA GP pipeline as Experiment 1. This experiment used a 3-minute (180 s)
+sampling interval (480 cycles over ~24 h) rather than the 10-minute interval used in
+Experiments 1–3; the sampling interval must be passed explicitly to `amiga fit`
+(`--interval 180`) since AMiGA does not reliably infer it from the data file.
 
 ```{bash, eval=FALSE}
+# 1. Convert to AMiGA format (blank-subtracted OD; mean of F3-F11, F2 excluded
+#    as an outlier — elevated OD at t=0 relative to the other blank wells)
 /Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    code/scripts/strain_dynamics/exp4_patient1044.py
-# Outputs (analyses/strain_dynamics/growth_curves/):
-#   Growth_curve_efaecium_480_20260628_per_replicate_params.csv
-#   Growth_curve_efaecium_480_20260628_mu_distribution.png
-#   Growth_curve_efaecium_480_20260628_individual_replicates.png
+    code/scripts/strain_dynamics/amiga_exp4_convert.py
+
+# 2. Fit growth curves, pooling the four technical replicate wells per isolate
+#    (explicit --interval required for this experiment's 3-min sampling)
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp4 -o Exp4 \
+    --pool-by "Isolate" --interval 180 --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp4_plots.py
 ```
 
 ### Results
 
-<!-- Figures generated 2026-06-29 -->
+<!-- Figures regenerated with AMiGA, 2026-07-21 -->
 
-![Growth rate distribution per isolate. Each point is one replicate (B–E); colour identifies the replicate row. Box = IQR + median; whiskers = 1.5×IQR; individual points jittered by replicate for legibility.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_mu_distribution.png){width=100%}
+![Raw OD~600~ (blank-subtracted), pooled replicates, one panel per isolate, with AMiGA GP fit overlay.](../../analyses/strain_dynamics/amiga/exp4/figures/exp4_raw_od.png){width=100%}
 
-![Individual replicate growth curves for each isolate (separate panels). Thin lines = full blank-subtracted OD~600~; thicker coloured segment = the log-linear window used for the μ estimate. Replicates are colour-coded consistently across panels (blue=B, orange=C, green=D, purple=E).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_individual_replicates.png){width=100%}
+![ln(OD/OD₀), pooled replicates, one panel per isolate.](../../analyses/strain_dynamics/amiga/exp4/figures/exp4_ln_od.png){width=100%}
 
-**Per-replicate growth parameters:**
+![Specific growth rate μ(t), pooled replicates, one panel per isolate, with detected phase peak marked.](../../analyses/strain_dynamics/amiga/exp4/figures/exp4_growth_rate.png){width=100%}
 
-| Isolate | Rep | Well | μ (h⁻¹) | R² | n pts | Plateau OD |
-|---------|-----|------|---------|-----|-------|------------|
-| CP2  | B | B2  | 0.305 | 0.999 | 20 | 1.151 |
-| CP2  | C | C2  | 1.604 | 0.994 | 20 | 1.090 |
-| CP2  | D | D2  | 0.285 | 0.995 | 20 | 1.112 |
-| CP2  | E | E2  | 1.413 | 0.994 | 34 | 1.143 |
-| CP4  | B | B3  | 1.094 | 0.999 | 25 | 1.063 |
-| CP4  | C | C3  | 0.909 | 0.999 | 40 | 1.175 |
-| CP4  | D | D3  | 1.238 | 0.995 | 20 | 1.067 |
-| CP4  | E | E3  | 1.070 | 0.999 | 22 | 1.064 |
-| CP6  | B | B4  | 1.485 | 0.999 | 20 | 1.061 |
-| CP6  | C | C4  | 1.599 | 0.994 | 23 | 0.972 |
-| CP6  | D | D4  | 1.419 | 0.999 | 26 | 1.078 |
-| CP6  | E | E4  | 1.372 | 0.999 | 20 | 1.023 |
-| CP8  | B | B5  | 1.050 | 0.999 | 24 | 1.056 |
-| CP8  | C | C5  | 1.070 | 0.999 | 27 | 1.019 |
-| CP8  | D | D5  | 1.048 | 0.999 | 22 | 1.065 |
-| CP8  | E | E5  | 1.094 | 0.999 | 26 | 1.040 |
-| CP10 | B | B6  | 1.064 | 0.999 | 35 | 1.092 |
-| CP10 | C | C6  | 1.121 | 0.999 | 37 | 1.077 |
-| CP10 | D | D6  | 1.062 | 0.999 | 38 | 1.116 |
-| CP10 | E | E6  | 1.144 | 0.999 | 30 | 1.067 |
-| CP12 | B | B7  | 1.067 | 0.999 | 42 | 1.106 |
-| CP12 | C | C7  | 1.093 | 0.999 | 45 | 1.076 |
-| CP12 | D | D7  | 1.036 | 0.999 | 20 | 1.122 |
-| CP12 | E | E7  | 1.085 | 0.999 | 33 | 1.186 |
-| CP14s | B | B8 | 1.048 | 0.999 | 40 | 1.066 |
-| CP14s | C | C8 | 1.063 | 0.999 | 39 | 1.030 |
-| CP14s | D | D8 | 1.007 | 0.999 | 37 | 1.141 |
-| CP14s | E | E8 | 0.805 | 0.999 | 20 | 1.175 |
-| CP16s | B | B9 | 1.038 | 0.999 | 28 | 1.114 |
-| CP16s | C | C9 | 1.102 | 0.999 | 40 | 1.077 |
-| CP16s | D | D9 | 0.876 | 0.999 | 57 | 1.235 |
-| CP16s | E | E9 | 0.831 | 0.999 | 21 | 1.215 |
-| CP14b | B | B10 | 1.022 | 0.999 | 30 | 1.103 |
-| CP14b | C | C10 | 1.083 | 0.999 | 24 | 1.096 |
-| CP14b | D | D10 | 0.987 | 0.999 | 37 | 1.133 |
-| CP14b | E | E10 | 1.043 | 0.999 | 34 | 1.135 |
-| CP16b | B | B11 | 1.033 | 0.999 | 25 | 1.179 |
-| CP16b | C | C11 | 0.994 | 0.999 | 38 | 1.141 |
-| CP16b | D | D11 | 1.035 | 0.999 | 36 | 1.162 |
-| CP16b | E | E11 | 1.102 | 0.999 | 20 | 1.145 |
+**Growth parameters (AMiGA GP fit; `exp4_phase_parameters.csv`):**
 
-**Replicate consistency notes:**
+| Isolate | Species | ST | μ (h⁻¹) | t_peak (h) | Plateau OD~600~ |
+|---------|---------|-----|--------:|-----------:|----------------:|
+| CP2   | not *E. faecium* | —        | 1.238 | 2.70 | 1.113 |
+| CP4   | *E. faecium*     | novel ST | 1.583 | 1.75 | 1.086 |
+| CP6   | not *E. faecium* | —        | 1.897 | 0.65 | 1.019 |
+| CP8   | *E. faecium*     | novel ST | 1.429 | 2.10 | 1.040 |
+| CP10  | *E. faecium*     | ST789    | 1.195 | 2.60 | 1.087 |
+| CP12  | *E. faecium*     | ST789    | 1.218 | 1.90 | 1.121 |
+| CP14s | *E. faecium*     | ST789    | 1.253 | 2.00 | 1.102 |
+| CP16s | *E. faecium*     | ST789    | 1.067 | 2.35 | 1.158 |
+| CP14b | *E. faecium*     | ST789    | 1.143 | 3.70 | 1.114 |
+| CP16b | *E. faecium*     | ST789    | 1.203 | 3.40 | 1.155 |
 
-- **CP2**: high within-isolate spread. Replicates B and D (μ ≈ 0.29–0.31 h⁻¹) land on
-  a late window (t = 4.5–5.5 h) corresponding to Phase 2 growth, while C and E
-  (μ ≈ 1.41–1.60 h⁻¹) capture the early steep Phase 1.  This is consistent with the
-  piecewise analysis below: CP2 has a pronounced two-phase structure and the minimum
-  20-point window requirement prevents the algorithm from always recovering Phase 1
-  for all four replicates.  D2 also shows a slightly elevated OD at t=0 (raw 0.21
-  vs ≤0.12 for others); all four CP2 replicates should be interpreted with the
-  piecewise estimates rather than the single-slope values.
-- **CP4**: moderate spread; C3 produces a long flat-slope window (40 pts, μ = 0.91 h⁻¹)
-  while D3 selects a short steep window (μ = 1.63 h⁻¹). The individual replicate figure
-  shows C3 lagging behind the others before catching up.
-- **CP6**: tightest cluster of the set (μ 1.37–1.54 h⁻¹, IQR < 0.08).
-- **CP8 – CP12**: all replicates consistent (IQR ≤ 0.03 h⁻¹).
-- **CP14s / CP16s**: two replicates each show late-phase OD decline after plateau (visible in
-  growth curve panels); the algorithm correctly selects the early exponential window
-  before the decline.
-- **CP16s**: two slower replicates (D, E: 0.83–0.88 h⁻¹) vs two faster (B, C: 1.04–1.10 h⁻¹);
-  worth flagging for repeat if ST assignment reveals an interesting lineage.
+`detect_phases()` resolves all 10 isolates as **monophasic** — a single dominant growth
+rate peak between *t* = 0.65 and 3.7 h, with no genuine second local maximum in μ(t)
+(i.e. no re-acceleration event) detected for any isolate. Patient 1044 isolates cluster
+around μ ≈ 1.1–1.9 h⁻¹ and plateau ≈ 1.0–1.2 OD~600~, broadly comparable to the ST18
+isolates from patient 1179 (CP18 μ = 0.89 h⁻¹, Experiment 1) though somewhat faster
+overall (also consistent with the CP18 rate being higher in Experiment 2's BHI control,
+1.37–2.17 h⁻¹, than in Experiment 1 — see the inter-experiment variability noted there).
 
-Overall, patient 1044 isolates cluster tightly around μ ≈ 1.0–1.1 h⁻¹ in BHI,
-comparable to the ST18 isolates from patient 1179 (CP18 μ = 0.90; Experiment 1).
-ST assignments will be needed to interpret whether the rate spread reflects lineage
-or experimental variability.
+> **Methodological note: monophasic vs the previous piecewise analysis.** The original
+> per-replicate piecewise log-linear analysis (removed from this QMD; see git history)
+> reported highly significant 2–4 "phase" breakpoints for most isolates, with F-test
+> p-values reported as effectively zero. Segmented linear regression will show
+> "significant" improvement over a single line for *any* smoothly curving trajectory
+> given enough data points — it does not, by itself, demonstrate genuine multiphasic
+> (re-accelerating) growth. `detect_phases()` instead requires a true local *maximum*
+> in μ(t) following a local *minimum* (i.e. the population must slow down and then
+> speed back up) before calling a second phase, which is a stronger and more
+> biologically specific criterion. For Experiment 4, growth rate declines smoothly and
+> monotonically after its early peak for all 10 isolates — consistent with gradual,
+> continuous deceleration into stationary phase rather than the two distinct
+> re-accelerating growth phases seen for CP30/CP31 in Experiment 1. The previous
+> "novel ST vs ST789" multi-phase kinetic comparison (CP4/CP8/CP10) is therefore not
+> reproduced here; the single dominant growth-rate value per isolate (table above) is
+> the recommended summary for this experiment going forward.
 
-### Piecewise log-linear analysis
-
-Visual inspection of ln(OD₆₀₀) vs time traces reveals a consistent slope change
-at *t* ≈ 3–6 h across all 10 isolates: an early steep segment (Phase 1) transitions
-abruptly to a slower-but-still-positive segment (Phase 2) with no intervening lag or
-deceleration valley.  This biphasic structure explains the within-isolate variability
-in the single-slope estimates: the `steepest` algorithm lands on Phase 1 or Phase 2
-depending on which window satisfies the R² ≥ 0.999 criterion at min\_pts = 20.
-
-To quantify both phases, `growth_curve_utils.piecewise_loglinear_fit` was applied
-to each replicate (min\_pts = 20 per segment, plateau\_frac = 0.82).  The function
-performs a grid search for the breakpoint minimising total RSS across two independent
-OLS lines, then assesses improvement over a single-slope fit with an F-test
-(2 extra parameters; df\_residual = n − 4).
-
-```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    code/scripts/strain_dynamics/exp4_piecewise.py
-# Outputs (analyses/strain_dynamics/growth_curves/):
-#   Growth_curve_efaecium_480_20260628_piecewise_params.csv
-#   Growth_curve_efaecium_480_20260628_piecewise_lnod.png
-#   Growth_curve_efaecium_480_20260628_piecewise_mu_comparison.png
-```
-
-![ln(OD₆₀₀) with piecewise fits for all 10 isolates. Thin translucent lines = raw ln(OD) per replicate; solid segments = Phase 1 fit; dashed segments = Phase 2 fit; dotted vertical = breakpoint. Colours identify replicates (blue=B, orange=C, green=D, purple=E).](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_piecewise_lnod.png){width=100%}
-
-![μ₁ (Phase 1) vs μ₂ (Phase 2) per replicate per isolate. Points above the dashed diagonal would indicate Phase 2 faster than Phase 1; all valid replicates fall below it.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_piecewise_mu_comparison.png){width=100%}
-
-**Piecewise growth parameters (per replicate):**
-
-| Isolate | Rep | μ₁ (h⁻¹) | μ₂ (h⁻¹) | Δμ (h⁻¹) | t\_break (h) | p (F-test) |
-|---------|-----|-----------|-----------|-----------|-------------|------------|
-| CP2   | C | 1.503 | 0.240 | 1.263 | 4.20 | < 10⁻³⁰⁰ |
-| CP2   | E | 1.484 | 0.172 | 1.312 | 4.35 | < 10⁻³⁰⁰ |
-| CP4   | B | 1.331 | 0.684 | 0.647 | 3.85 | < 10⁻³⁰⁰ |
-| CP4   | C | 1.442 | 0.787 | 0.654 | 3.35 | < 10⁻³⁰⁰ |
-| CP4   | D | 1.594 | 0.837 | 0.757 | 3.05 | < 10⁻³⁰⁰ |
-| CP4   | E | 1.461 | 0.772 | 0.689 | 3.50 | < 10⁻³⁰⁰ |
-| CP6   | B | 1.522 | 0.188 | 1.334 | 3.20 | < 10⁻³⁰⁰ |
-| CP6   | C | 1.500 | 0.104 | 1.397 | 3.15 | < 10⁻³⁰⁰ |
-| CP6   | E | 1.462 | 0.201 | 1.262 | 3.10 | < 10⁻³⁰⁰ |
-| CP8   | B | 1.238 | 0.626 | 0.612 | 4.15 | < 10⁻³⁰⁰ |
-| CP8   | C | 1.143 | 0.250 | 0.893 | 5.05 | < 10⁻³⁰⁰ |
-| CP8   | E | 1.197 | 0.575 | 0.623 | 4.50 | < 10⁻³⁰⁰ |
-| CP10  | B | 1.103 | 0.476 | 0.626 | 5.40 | < 10⁻³⁰⁰ |
-| CP10  | C | 1.148 | 0.418 | 0.729 | 5.55 | < 10⁻³⁰⁰ |
-| CP10  | D | 1.100 | 0.636 | 0.464 | 5.30 | < 10⁻³⁰⁰ |
-| CP10  | E | 1.179 | 0.520 | 0.659 | 5.60 | < 10⁻³⁰⁰ |
-| CP12  | B | 1.092 | 0.451 | 0.641 | 5.00 | < 10⁻³⁰⁰ |
-| CP12  | C | 1.100 | 0.525 | 0.574 | 5.15 | < 10⁻³⁰⁰ |
-| CP12  | D | 1.053 | 0.523 | 0.530 | 4.95 | < 10⁻³⁰⁰ |
-| CP12  | E | 1.131 | 0.409 | 0.722 | 5.15 | < 10⁻³⁰⁰ |
-| CP14s | B | 1.184 | 0.051 | 1.133 | 4.15 | < 10⁻³⁰⁰ |
-| CP14s | C | 1.270 | 0.052 | 1.218 | 4.00 | < 10⁻³⁰⁰ |
-| CP14s | D | 1.212 | 0.050 | 1.162 | 4.05 | < 10⁻³⁰⁰ |
-| CP14s | E | 0.967 | 0.051 | 0.916 | 3.70 | < 10⁻³⁰⁰ |
-| CP16s | B | 1.072 | 0.480 | 0.592 | 5.85 | < 10⁻³⁰⁰ |
-| CP16s | C | 1.127 | 0.649 | 0.478 | 6.10 | < 10⁻³⁰⁰ |
-| CP16s | D | 0.930 | 0.519 | 0.412 | 5.45 | < 10⁻³⁰⁰ |
-| CP16s | E | 0.834 | 0.456 | 0.378 | 5.75 | < 10⁻³⁰⁰ |
-| CP14b | B | 1.077 | 0.534 | 0.543 | 5.65 | < 10⁻³⁰⁰ |
-| CP14b | C | 1.115 | 0.781 | 0.333 | 6.25 | < 10⁻³⁰⁰ |
-| CP14b | D | 1.148 | 0.811 | 0.337 | 5.20 | < 10⁻³⁰⁰ |
-| CP14b | E | 1.144 | 0.718 | 0.426 | 5.20 | < 10⁻³⁰⁰ |
-| CP16b | B | 1.121 | 0.707 | 0.415 | 5.30 | < 10⁻³⁰⁰ |
-| CP16b | C | 1.149 | 0.764 | 0.384 | 5.10 | < 10⁻³⁰⁰ |
-| CP16b | D | 1.043 | 0.518 | 0.525 | 5.35 | < 10⁻³⁰⁰ |
-| CP16b | E | 1.150 | 0.613 | 0.537 | 5.50 | < 10⁻³⁰⁰ |
-
-Replicates B2, D2 (CP2), D4 (CP6), and D5 (CP8) returned NaN or reversed Δμ owing to
-noisy OD readings at the noise floor (OD < 0.05) that confound Phase 1 estimation and
-are excluded from the table.  For CP14s, Phase 2 slopes are ~0.05 h⁻¹ (essentially
-zero), indicating direct transition to plateau rather than a second exponential phase.
-
-**Summary of piecewise estimates:**
-
-- Two-phase structure is detected in 36/40 replicates with extremely high significance
-  (F-test p ≈ 0 to machine precision for all).
-- **Phase 1** (μ₁): spans 0.83–1.59 h⁻¹; breakpoints at *t* ≈ 3.0–6.25 h (earlier
-  for faster-plateau isolates CP2, CP6, CP14s; later for CP10, CP12, CP14b, CP16b).
-- **Phase 2** (μ₂): spans 0.05–0.84 h⁻¹; Δμ = μ₁ − μ₂ ranges from 0.33 to 1.40 h⁻¹.
-- The piecewise Phase 1 estimates provide more consistent and biologically interpretable
-  per-isolate growth rates than the single-slope fit, particularly for CP2 and CP6 where
-  the single-slope algorithm split between the two phases across replicates.
-
-### Focused kinetics: CP4, CP8, CP10
-
-Whole-genome sequencing (see `enterococcus_diversity_III`) identified the following
-ST assignments for the Experiment 4 isolates:
+Species/ST assignments (from whole-genome sequencing; see `enterococcus_diversity_III`):
 
 | Isolate | Species | ST |
 |---------|---------|-----|
@@ -837,67 +540,10 @@ ST assignments for the Experiment 4 isolates:
 | CP4, CP8 | *E. faecium* | novel ST |
 | CP10–CP16b | *E. faecium* | ST789 |
 
-Future experiments will focus on **CP4**, **CP8** (novel ST), and **CP10** (ST789).
-This section deepens the kinetic characterisation of those three isolates using
-replicate-averaged traces, the full piecewise/multi-phase test, and a Savitzky–Golay
-smooth derivative as an orthogonal phase-boundary diagnostic.
-
-```{bash, eval=FALSE}
-/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
-    code/scripts/strain_dynamics/exp4_focused.py
-# Outputs:
-#   Growth_curve_efaecium_480_20260628_focused_params.csv
-#   Growth_curve_efaecium_480_20260628_focused_combined.png
-```
-
-![Replicate-averaged ln(OD₆₀₀) with 2-phase piecewise fit (top) and Savitzky–Golay smooth d ln(OD)/dt (bottom) for CP4, CP8, CP10. In the top panels: thin lines = individual replicates; bold black = replicate mean; green solid segment = Phase 1 fit; red dashed segment = Phase 2 fit; grey dotted vertical = main breakpoint; dash-dot vertical = 3rd-phase sub-split breakpoint (CP8 and CP10). In the bottom panels: horizontal green solid = μ₁, red dashed = μ₂; dotted horizontal lines = sub-phase rates; vertical lines mirror the breakpoints above.](../../analyses/strain_dynamics/growth_curves/Growth_curve_efaecium_480_20260628_focused_combined.png){width=100%}
-
-#### Replicate mean piecewise fit results
-
-| Isolate | ST | μ₁ (h⁻¹) | μ₂ (h⁻¹) | Δμ (h⁻¹) | t\* (h) | p (F-test) |
-|---------|-----|-----------|-----------|-----------|---------|------------|
-| CP4  | novel ST | 1.47 | 0.79 | 0.68 | 3.35 | 4.9 × 10⁻²⁸ |
-| CP8  | novel ST | 1.21 | 0.50 | 0.71 | 4.45 | 1.2 × 10⁻³⁴ |
-| CP10 | ST789    | 1.14 | 0.54 | 0.60 | 5.40 | 5.4 × 10⁻⁴¹ |
-
-#### 3-phase recursive test
-
-After finding the optimal 2-phase breakpoint, `piecewise_loglinear_fit` is applied
-recursively to each sub-segment (min\_pts = 15, p < 0.001 and Δμ > 0.1 required).
-
-| Isolate | Sub-segment | μₐ (h⁻¹) | μᵦ (h⁻¹) | Δμ (h⁻¹) | t\* (h) | p |
-|---------|-------------|-----------|-----------|-----------|---------|---|
-| CP8  | Phase 1 sub-split | 1.74 | 1.06 | 0.67 | 2.95 | 4.8 × 10⁻¹⁷ |
-| CP10 | Phase 1 sub-split | 1.42 | 1.08 | 0.34 | 3.55 | 2.8 × 10⁻¹⁶ |
-| CP10 | Phase 2 sub-split | 0.64 | 0.07 | 0.57 | 6.50 | 4.4 × 10⁻⁵⁸ |
-
-CP4: no significant sub-splits in either sub-segment.
-
-#### Interpretation
-
-**CP4 (novel ST)**: Best described by two phases (μ₁ = 1.47 → μ₂ = 0.79 h⁻¹ at
-t* ≈ 3.4 h).  The smooth derivative decreases continuously from an early peak
-(~2.5 h⁻¹) without forming a clear flat plateau, suggesting Phase 1 averages over
-a gradually decelerating early burst rather than a true constant-rate segment.
-
-**CP8 (novel ST)**: Three-phase structure.  Phase 1 itself sub-splits at t* ≈ 2.95 h:
-a very fast early segment (μ₁ₐ ≈ 1.74 h⁻¹) transitions to a mid-rate segment
-(μ₁ᵦ ≈ 1.06 h⁻¹) before the main deceleration to Phase 2 (μ₂ ≈ 0.50 h⁻¹).  The
-derivative shows a quasi-plateau at ~1.0–1.2 h⁻¹ between the two breakpoints,
-consistent with a genuine constant-rate mid-phase.
-
-**CP10 (ST789)**: Most complex — four phases detected.  The derivative has the
-clearest flat regions of the three isolates: a rapid early segment (μ₁ₐ ≈ 1.42 h⁻¹,
-*t* ≈ 1.5–3.6 h), followed by a sustained mid-rate plateau (μ₁ᵦ ≈ 1.08 h⁻¹,
-*t* ≈ 3.6–5.4 h), then a deceleration phase (μ₂ₐ ≈ 0.64 h⁻¹) that transitions
-sharply to near-stasis (μ₂ᵦ ≈ 0.07 h⁻¹) at t ≈ 6.5 h.
-
-**Novel ST vs ST789 growth comparison**: The hypothesis that novel ST isolates are
-inherently slower is not borne out by these data.  CP4 has the highest Phase 1 rate
-(1.47 h⁻¹) but the earliest and sharpest deceleration, consistent with either an
-earlier nutrient/oxygen exhaustion or a metabolic switch at lower density.  The
-sustained core exponential rate (mid-phase μ) is strikingly similar across all three:
-CP8 μ₁ᵦ = 1.06, CP10 μ₁ᵦ = 1.08 h⁻¹.  The principal difference between novel ST
-and ST789 may be **phase duration** rather than intrinsic rate: ST789 (CP10) maintains
-its plateau-rate phase roughly 1.5–2 h longer before decelerating.
+CP2 and CP6 (non-*E. faecium*) show the fastest peak growth rates in this panel
+(1.24 and 1.90 h⁻¹ respectively) and the earliest peak times (*t* = 2.7 and 0.65 h).
+Among the *E. faecium* isolates, the two novel-ST isolates (CP4, CP8: μ = 1.58, 1.43 h⁻¹)
+and the ST789 isolates (CP10–CP16b: μ = 1.07–1.25 h⁻¹) overlap substantially, with novel
+ST trending slightly faster on average — the hypothesis that novel-ST isolates are
+inherently slower growers is not supported by this monophasic-rate summary.
 

@@ -72,7 +72,9 @@ def process_jsonl(input_file, output_file):
                     "isolation_source": next(
                         (attr.get("value") for attr in entry.get("assemblyInfo", {}).get("biosample", {}).get("attributes", [])
                          if attr.get("name") == "isolation_source"), None
-                    )
+                    ),
+                    "collection_date": entry.get("assemblyInfo", {}).get("biosample", {}).get("collectionDate"),
+                    "country": entry.get("assemblyInfo", {}).get("biosample", {}).get("geoLocName")
                 })
     except FileNotFoundError:
         print(f"Error: The file '{input_file}' was not found.")

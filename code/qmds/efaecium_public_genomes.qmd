@@ -15,24 +15,43 @@ execute:
 
 ## Overview
 
-This document builds a curated reference library of publicly available
-*Enterococcus faecium* genomes from RefSeq, filtered for quality and
-restricted to human-associated isolates. The resulting library is used in
-Phase IV of the BSI prediction analysis to provide population-level context
-for pbp5 cluster architecture across known STs.
+This document builds a reference collection of public *Enterococcus*
+genomes, compiled from three sources, for population-level comparative
+genomics in the BSI prediction analysis:
+
+1. **RefSeq *E. faecium* download** — bulk taxon-wide download from NCBI RefSeq.
+2. **Mills et al.** (*Nat Microbiol*) — VREfm genomes compiled from NCBI in a
+   prior genomic epidemiology study; cross-checked against (1) by BioSample
+   accession and the missing ones downloaded.
+3. **Grieshop/Behr et al.** (*Nature*) — locally-provided complete assemblies
+   of bloodstream-infection *Enterococcus* isolates from Stanford Hospital
+   (2020–2023; some isolates are not *E. faecium*).
+
+All genomes are retained regardless of QC, host, or species — a unified
+**genome manifest** (Step 9) records per-genome metadata (ST, collection
+year, country, sample source, assembly status/contiguity) so that downstream
+analyses can filter to whatever subset they need. The raw `sample_source`
+field is further homogenized (Step 10) into a controlled vocabulary plus
+inferred host origin, pathogenicity, and hospital association, since it is
+free text pooled from hundreds of distinct NCBI/BioSample strings.
 
 ### Pipeline summary
 
 1. Download all *E. faecium* RefSeq genomes (dehydrated) via NCBI Datasets CLI
 2. Parse assembly metadata to CSV
-3. Filter to human-associated isolates and apply quality thresholds from NCBI metadata (`checkm_completeness` ≥90, `checkm_contamination` ≤5)
-4. MLST typing with `mlst` (Torsten Seemann)
-5. Extract pbp5 ±20 CDS neighborhood with Prokka + ISEScan
-6. Visualise with `plot_pbp5_public.R`
+3. Filter to human-associated isolates
+4. Apply quality thresholds from NCBI metadata (`checkm_completeness` ≥90, `checkm_contamination` ≤5) — defines the curated "core" subset
+5. MLST typing of the core subset with `mlst` (Torsten Seemann)
+6. Crosscheck Mills et al. VREfm genomes against the core collection (by BioSample) and download the missing accessions
+7. Incorporate Grieshop/Behr et al. local complete assemblies; compute assembly status/contiguity directly from contig structure
+8. Auto-scheme MLST (species + ST) for the Grieshop/Behr assemblies
+9. Compile the unified genome manifest across all three sources
+10. Homogenize `sample_source` into `host_origin`, `sample_source_std`, `pathogenicity`, and `hospital_associated`
 
 ### Output root
 
-All outputs under `analyses/efaecium_public/`.
+All outputs under `analyses/efaecium_public/`. Final manifest under
+`document/tables/`.
 
 ### Tools
 
@@ -41,8 +60,7 @@ All outputs under `analyses/efaecium_public/`.
 | ncbi-datasets-cli | ≥18.0.1 | `ncbi` |
 | ncbi_jsonl_to_csv.py | custom | `python3` |
 | mlst | ≥2.23 | `mlst` |
-| prokka | ≥1.14 | `prokka` |
-| isescan | latest | `isescan` |
+| pandas / openpyxl | any | `r-4.4.2` (used for local snippets) / `python3` |
 
 ---
 
@@ -170,85 +188,237 @@ print(count(final_meta, st, sort = TRUE) |> head(10))
 write_csv(final_meta, "analyses/efaecium_public/final_genome_metadata.csv")
 ```
 
-## Step 6 — pbp5 neighborhood annotation
+## Step 6 — Crosscheck and download Mills et al. genomes
 
-### 6a — Prokka annotation of filtered genomes
+`data/efaecium_public_genomes/mills_et_al_natmicro/41564_2025_1958_MOESM3_ESM.xlsx`
+("Supplementary Dataset 7") lists 15,631 VREfm genome assemblies compiled from
+NCBI (GenBank/`GCA_` accessions), with ST, vanA/B operon and bacteriocin T8
+presence, collection year, country and continent. Mills et al. report
+GenBank accessions while our core collection was downloaded as RefSeq
+(`GCF_`), so genomes are matched by **BioSample accession** (the stable
+identifier shared by both), not by assembly accession directly.
 
-Run on HPC. Large array job; `--array` limit is determined by the number of
-lines in `qc_pass_accessions.txt`. Patch before submitting:
-
-Script: [code/scripts/efaecium_public/prokka_efaecium_pub.sh](../scripts/efaecium_public/prokka_efaecium_pub.sh)
+Script: [code/scripts/efaecium_public/parse_mills_metadata.py](../scripts/efaecium_public/parse_mills_metadata.py)
 
 ```{bash}
-# Determine array size and submit
-N=$(ssh pardodc@islogin01.mskcc.org \
-    "wc -l < /data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/qc_pass_accessions.txt")
+python3 code/scripts/efaecium_public/parse_mills_metadata.py
+```
+
+Outputs:
+- `analyses/efaecium_public/mills/mills_ncbi_metadata.csv` — all 15,631 parsed records
+- `analyses/efaecium_public/mills/missing_mills_metadata.csv` — records not yet in our core collection (15,305 of 15,631; core collection is RefSeq-only, so the large majority are new)
+- `analyses/efaecium_public/mills/missing_mills_accessions.txt` — accession list for download
+
+The missing accessions are downloaded on HPC (large job — ~15,300 genomes):
+
+Script: [code/scripts/efaecium_public/download_mills_missing.sh](../scripts/efaecium_public/download_mills_missing.sh)
+
+```{bash}
+ssh pardodc@islogin01.mskcc.org \
+    "mkdir -p /data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mills"
+rsync -avz analyses/efaecium_public/mills/missing_mills_accessions.txt \
+    analyses/efaecium_public/mills/mills_ncbi_metadata.csv \
+    analyses/efaecium_public/mills/missing_mills_metadata.csv \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mills/
 
 source hpc_helpers.sh
-hpc-sync-submit code/scripts/efaecium_public/prokka_efaecium_pub.sh
-# Then manually sbatch with --array=1-${N} if hpc-sync-submit doesn't auto-patch
+hpc-sync-submit code/scripts/efaecium_public/download_mills_missing.sh
 ```
 
-### 6b — ISEScan on all genomes
+After job completes:
 
-Run on HPC after Prokka completes.
+```{bash}
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mills/ncbi/assembly_metadata.csv \
+    analyses/efaecium_public/mills/ncbi/assembly_metadata.csv
+```
 
-Script: [code/scripts/efaecium_public/isescan_efaecium_pub.sh](../scripts/efaecium_public/isescan_efaecium_pub.sh)
+Output: `analyses/efaecium_public/mills/ncbi/assembly_metadata.csv` (assembly
+level, CheckM QC, host/isolation source, etc. for the newly downloaded genomes).
+
+## Step 7 — Incorporate Grieshop/Behr et al. local complete assemblies
+
+`data/efaecium_public_genomes/grieshop_behr_et_al_nature/` holds 282 locally
+provided FASTA assemblies (no NCBI accession, no metadata table) of
+bloodstream-infection *Enterococcus* isolates collected at Stanford Hospital,
+2020–2023. Filenames occasionally carry an explicit species suffix (e.g.
+`TW8STJ_1_A0623_Ente_avium.fna`); most (`EF*`, `EF_B*`, `FM*`, `FM_B*`) do not
+and are resolved by MLST auto-scheme detection in Step 8 (empirically, `EF*`
+turned out to be *E. faecalis* and `FM*` *E. faecium* — the opposite of what
+the prefixes might suggest, so species is never inferred from filename alone).
+
+FASTA headers only carry a coverage tag (`>contig_1 coverage=99.7x`) with no
+explicit `circular=true/false` flag, so assembly status/contiguity is
+inferred directly from contig count and size: a genome is called `complete`
+with a "circular chromosome" when exactly one contig is ≥2 Mb (consistent
+with a closed Enterococcus chromosome); everything else is `draft`.
+
+Script: [code/scripts/efaecium_public/build_grieshop_behr_metadata.py](../scripts/efaecium_public/build_grieshop_behr_metadata.py)
+
+```{bash}
+python3 code/scripts/efaecium_public/build_grieshop_behr_metadata.py
+```
+
+Output: `analyses/efaecium_public/grieshop_behr/genome_metadata.csv`
+(224/282 genomes closed to a single chromosome-sized contig; 58 draft/fragmented).
+
+FASTAs are synced to HPC once for downstream MLST:
+
+```{bash}
+ssh pardodc@islogin01.mskcc.org \
+    "mkdir -p /data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/grieshop_behr/fastas"
+rsync -avz data/efaecium_public_genomes/grieshop_behr_et_al_nature/ \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/grieshop_behr/fastas/
+rsync -avz analyses/efaecium_public/grieshop_behr/genome_metadata.csv \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/grieshop_behr/genome_metadata.csv
+```
+
+## Step 8 — Auto-scheme MLST for Grieshop/Behr assemblies
+
+Since this collection spans multiple *Enterococcus* species, `mlst` is run
+without a fixed `--scheme` (unlike Step 4, which forces `efaecium`): it BLASTs
+against all PubMLST schemes and reports the best-matching scheme per genome,
+which doubles as a lightweight species call alongside the ST.
+
+Script: [code/scripts/efaecium_public/mlst_grieshop_behr.sh](../scripts/efaecium_public/mlst_grieshop_behr.sh)
 
 ```{bash}
 source hpc_helpers.sh
-hpc-sync-submit code/scripts/efaecium_public/isescan_efaecium_pub.sh
-# Patch --array=1-N as for Prokka
+hpc-sync-submit code/scripts/efaecium_public/mlst_grieshop_behr.sh
 ```
 
-### 6c — Extract pbp5 neighborhood (local)
-
-After rsyncing `analyses/efaecium_public/prokka/` and `analyses/efaecium_public/isescan/`:
+After job completes:
 
 ```{bash}
 rsync -avz --progress \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/prokka/ \
-    analyses/efaecium_public/prokka/
-rsync -avz --progress \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/isescan/ \
-    analyses/efaecium_public/isescan/
-rsync -avz --progress \
-    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/mlst/ \
-    analyses/efaecium_public/mlst/
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/grieshop_behr/mlst/ \
+    analyses/efaecium_public/grieshop_behr/mlst/
 ```
 
-Script: [code/scripts/efaecium_public/extract_pbp5_neighborhood_public.py](../scripts/efaecium_public/extract_pbp5_neighborhood_public.py)
+Output: `analyses/efaecium_public/grieshop_behr/mlst/grieshop_behr_mlst.tsv`
 
-```{bash}
-conda activate biopython
-python3 code/scripts/efaecium_public/extract_pbp5_neighborhood_public.py
-```
+## Step 9 — Compile the unified genome manifest
 
-Output: `analyses/efaecium_public/pbp5_neighborhood/neighborhood.tsv`
+Merges metadata from all three sources (core RefSeq collection, Mills et al.
+additions, Grieshop/Behr assemblies) into a single manifest with harmonised
+columns: `accession`, `source_collection`, `species`, `st`, `collection_year`,
+`country`, `sample_source`, `assembly_status`, `assembly_contiguity`, plus
+`biosample`/`bioproject`/`checkm_completeness`/`checkm_contamination` for
+traceability and downstream filtering. All genomes are kept regardless of
+species/host/QC — filtering happens per-analysis against this table, not at
+ingestion.
 
-## Step 7 — Visualise pbp5 cluster
+For NCBI-derived genomes (core + Mills), `assembly_status`/`assembly_contiguity`
+are derived from the NCBI `assembly_level` field (`Complete Genome`/
+`Chromosome` → complete/circular; `Scaffold`/`Contig` → draft/fragmented).
+For Mills genomes, `sample_source` falls back to `"blood"` when NCBI does not
+report an isolation source, per the VREfm bacteremia focus of that cohort.
 
-After extraction completes locally:
+Script: [code/scripts/efaecium_public/build_genome_manifest.R](../scripts/efaecium_public/build_genome_manifest.R)
 
 ```{bash}
 conda activate r-4.4.2
-Rscript code/scripts/efaecium_public/plot_pbp5_public.R
+Rscript code/scripts/efaecium_public/build_genome_manifest.R
 ```
 
-Saved to `document/plots/pbp5_cluster_public.{pdf,png}`.
+Output: `document/tables/efaecium_public_genome_manifest.csv`
+
+## Step 10 — Homogenize sample_source metadata
+
+The raw `sample_source` column is free text pooled from NCBI BioSample
+`isolation_source`/`host` attributes (core + Mills) and Grieshop/Behr's
+hardcoded `"blood"` — roughly 400 distinct strings once casing/synonyms are
+accounted for (`Rectal swab` vs `rectal swab` vs `Rectal Swab`; `feces` vs
+`stool` vs `faecal`; hospital facility codes like `Facility 4`; food, animal,
+and environmental terms; etc.). Rather than collapsing this into a single
+opaque score, `build_genome_manifest.R` now derives four rule-based columns
+from `sample_source` (implemented as an ordered, auditable set of regex
+tiers — first match wins — inside `classify_sample_source()`):
+
+- **`host_origin`**: `human` / `animal` / `food` / `environmental` /
+  `laboratory_reference` / `NA` (missing or unrecognized source string).
+- **`sample_source_std`**: homogenized specimen/material bucket (~20 levels,
+  e.g. `blood`, `urine`, `rectal_perianal_swab`, `feces_stool`,
+  `wound_tissue_infection`, `sterile_fluid`, `respiratory`,
+  `device_catheter`, `hospital_surface`, `natural_environment`,
+  `food_or_feed_product`, `animal_source`, `laboratory_reference`,
+  `human_unspecified`, `other_clinical`, `unknown`).
+- **`pathogenicity`**: `pathogenic` (blood, sterile-site fluid, wound/tissue
+  infection, device/catheter) vs `colonizing_screening` (rectal/perianal
+  swab, feces/stool, admission screening/surveillance) vs `indeterminate`
+  (human source without enough context to call either way, e.g. bare
+  `urine`, `respiratory`, generic `"clinical sample"`/`"human"`) vs `NA` for
+  non-human `host_origin`.
+- **`hospital_associated`**: `yes` / `unknown` for human-derived genomes only
+  (`NA` otherwise) — flags an explicit healthcare-encounter signal in the
+  source string (inpatient specimen, hospital surface/device, coded
+  facility, admission screening). There is no reliable "community-only"
+  signal anywhere in this metadata, so the column is deliberately
+  yes/unknown rather than yes/no.
+
+A few source-specific conventions are worth noting: Mills et al.'s
+`"not_blood"` code (a paired non-bloodstream/colonizing isolate in their
+case-control design) is special-cased to `colonization_unspecified` /
+`colonizing_screening` / hospital-associated `yes`, since it would otherwise
+match the generic `blood` pattern as a substring. The `"environmental"`
+category reported by Mills (787 genomes) and hospital ward/ICU surface swabs
+(bedside rails, alcohol dispensers, nursing call buttons, etc.) are both
+treated as `hospital_surface`/`environmental` (non-human). This is a
+best-effort heuristic over free text — rare one-off strings that don't match
+any rule fall back to `other_clinical`/`human_unspecified` with
+indeterminate/unknown calls rather than being guessed.
+
+Output: same manifest file, four columns appended —
+`document/tables/efaecium_public_genome_manifest.csv`
 
 ---
 
 ## Results
 
 ::: {.callout-note}
-This section will be populated after HPC jobs complete.
-Pending: CheckM2, MLST, Prokka + ISEScan, pbp5 neighborhood extraction.
+The Mills et al. genome download and Grieshop/Behr auto-scheme MLST ran as
+background HPC jobs (`download_mills`, job 3267579; `mlst_grieshop_behr`, job
+3268000), given the size of the Mills et al. background collection (~15,300
+genomes). Both completed successfully; 15,303/15,305 missing accessions were
+rehydrated (2 accessions failed to resolve, likely suppressed/withdrawn on
+NCBI). `build_genome_manifest.R` can be re-run at any time to refresh the
+manifest as new genome sources are added.
 :::
 
-![**pbp5 cluster structure across public E. faecium genomes.**
-Rows ordered by ST; STs with ≤40 genomes shown as gggenes gene arrows;
-STs with >40 genomes shown as IS presence/absence heatmap.
-IS family labels from ISEScan. Colour coding matches patient-genome
-figure (pbp5 = orange, IS elements = grey, ftsW3 = blue, psr = green).
-](../../document/plots/pbp5_cluster_public.png)
+Current manifest (`document/tables/efaecium_public_genome_manifest.csv`):
+
+| Source | Genomes | Complete (closed chromosome) | Draft/fragmented |
+|---|---|---|---|
+| `ncbi_refseq_efaecium` (core RefSeq collection) | 1,936 | 432 | 1,504 |
+| `mills_et_al_natmicro` (missing from core, cross-checked by BioSample) | 15,305 | 152 | 15,153 |
+| `grieshop_behr_et_al_nature` (Stanford BSI complete assemblies) | 282 | 224 | 58 |
+| **Total** | **17,523** | **808** | **16,715** |
+
+Species breakdown of the Grieshop/Behr collection (from auto-scheme MLST,
+Step 8): 167 *E. faecalis*, 106 *E. faecium*, 3 *E. gallinarum*,
+2 *E. casseliflavus*, 1 *E. avium*, 1 *E. durans*/*hirae*, 1 *E. raffinosus*,
+1 untyped.
+
+Homogenized `sample_source` classification (Step 10), across all 17,523
+genomes:
+
+| `host_origin` | Genomes |
+|---|---|
+| human | 15,573 |
+| environmental (hospital surface + natural) | 1,030 |
+| NA (missing/unrecognized source) | 671 |
+| food | 122 |
+| animal | 102 |
+| laboratory_reference | 25 |
+
+| `pathogenicity` (human-derived only) | Genomes |
+|---|---|
+| colonizing_screening | 7,203 |
+| indeterminate | 5,559 |
+| pathogenic | 2,811 |
+
+| `hospital_associated` (human-derived only) | Genomes |
+|---|---|
+| yes | 10,622 |
+| unknown | 4,951 |
+

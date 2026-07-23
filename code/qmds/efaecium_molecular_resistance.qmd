@@ -1,0 +1,340 @@
+---
+title: "*E. faecium* Molecular Beta-Lactam Resistance Landscape"
+author: "Carlos Pardo-Diaz"
+date: today
+engine: knitr
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+## Overview
+
+This document is a spin-off of Phase IV ("pbp5 read-level variation and public genome context")
+of [enterococcus_diversity_III.qmd](enterococcus_diversity_III.qmd), specifically Prong 4c
+(Class A PBP within-patient amino acid comparison). That analysis found that **pbp1B**
+(= *pbpF* in *E. faecalis* nomenclature) is the most divergent class A PBP between the
+co-colonising strains in patients 1179 (ST18 vs ST736) and 1044 (novel ST vs ST789), with
+23 amino acid positions differing — 21 of which are shared between both patients, consistent
+with **ST-lineage alleles** rather than within-patient evolution.
+
+This document extends that finding in two directions:
+
+1. **Phase I** — the original within-patient (14-genome) Class A PBP comparison, moved here
+   verbatim as the starting point for this sub-project.
+2. **Phase II** — a survey of how many *E. faecium* MAGs (across all patients/samples, not just
+   1179 and 1044) carry the ST18/novel-ST-type vs. ST736/ST789-type pbp1B allele at the 23
+   diagnostic positions.
+3. **Phase III** — the same survey repeated across the public *E. faecium* RefSeq genome
+   collection ([efaecium_public_genomes.qmd](efaecium_public_genomes.qmd)).
+
+---
+
+## Phase I — Class A PBP within-patient amino acid comparison
+
+*(Moved from [enterococcus_diversity_III.qmd](enterococcus_diversity_III.qmd), Phase IV, Prong 4c.)*
+
+**Nomenclature note.** The *E. faecium* DO reference genome (annotated by Prokka) uses the gene names `ponA`, `pbp1B`, `pbpA`, `pbp2B`, `pbp2B2`, `pbp2A`, and `pbp5`. These map to the classical *E. faecalis* PBP nomenclature (Arbeloa et al., *J. Bacteriol.* 2004) as follows:
+
+| DO RefSeq / Prokka | Class | *E. faecalis* equivalent | MW (~kDa) | Function |
+|---|---|---|---|---|
+| ponA | A | PonA | 85–87 | Primary transglycosylase/transpeptidase |
+| **pbp1B** | **A** | **PbpF** | **79–80** | **Second class A PBP; PBP5 cooperation partner** |
+| pbpA | A | PbpZ | 87–89 | Third class A PBP |
+| pbp5 | B | Pbp5 | 73–74 | Low-affinity; intrinsic ampicillin resistance |
+| pbp2B | B | PbpB | 81 | Essential class B (cell division) |
+| pbp2A | B | PbpA | 78 | Class B transpeptidase |
+
+Both species share the same genes — the DO annotation simply renamed them. The cross-species complementation evidence (Arbeloa et al.) confirms pbp1B ↔ pbpF direct orthology.
+
+### Methods
+
+We extracted the protein sequences for all class A PBPs and cell wall enzymes annotated by Prokka in the 14 patient genomes (5 hifiasm-meta MAG chromosomes + 9 Plasmidsaurus isolate assemblies from patients 1179 and 1044), then ran BLASTp all-vs-all per gene to compare the within-patient ST pairs, and a detailed pairwise-alignment mismatch analysis for pbp1B specifically.
+
+```{bash, eval=FALSE}
+conda activate biopython
+python3 code/scripts/enterococcus_diversity_III/extract_pbp_proteins.py
+# Output: analyses/enterococcus_diversity_III/class_a_pbp/pbp1b.faa (+ other class A PBP / cell wall gene FASTAs)
+
+conda activate blast
+bash code/scripts/enterococcus_diversity_III/blastp_pbp_comparison.sh
+# Output: analyses/enterococcus_diversity_III/class_a_pbp/blastp/pbp1b_all_vs_all.tsv (+ per-gene)
+
+python3 code/scripts/enterococcus_diversity_III/analyze_pbp1b_mismatches.py
+# Output: analyses/enterococcus_diversity_III/class_a_pbp/pbp1b_mismatch_detail.tsv
+#         analyses/enterococcus_diversity_III/class_a_pbp/pbp1b_alignment.txt
+
+conda activate r-4.4.2
+Rscript code/scripts/enterococcus_diversity_III/plot_pbp_comparison.R
+# Output: analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png
+```
+
+Sequence numbering below is relative to the `1179C_ST18` pbp1b protein (locus tag `EFM005_01282`),
+used as the alignment anchor in `analyze_pbp1b_mismatches.py`.
+
+### Results
+
+![Within-patient pairwise AA identity for PBPs and cell wall enzymes. Mismatches > 0 are labelled with % identity and AA count. Dashed line separates PBPs (above) from cell wall enzymes (below).](../../analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png)
+
+**Key findings:**
+
+- **ponA (PBP1, transglycosylase/transpeptidase)** is 100% identical across all within-patient comparisons — the primary peptidoglycan polymerase is fully conserved.
+- **pbp1B (= PbpF)** is the most divergent PBP: 22–23 AA differences in both patients (~97% identity). Detailed position-level analysis (see below) reveals that 21 of these 22 positions are shared between both patient comparisons, indicating the divergence reflects **ST-lineage alleles** predating co-colonisation, not within-patient evolution.
+- **pbp2B2** is absent from all ST736 genomes (both hifiasm and Plasmidsaurus); it is only present in ST18 and ST789 — an ST-specific gene.
+- **pbp5** is 100% identical between ST18 and ST736 (patient 1179) but has 2 AA differences between the novel ST and ST789 (patient 1044), indicating distinct pbp5 alleles between the two patients' STs.
+- **pbp2A, pbpA** show minor divergence (1–2 AA) between STs but are otherwise conserved.
+- **pbp2B** is 100% identical ST18 vs ST736 but diverges by 8 AA between novel ST and ST789.
+- Mur biosynthesis enzymes (murA–G) are largely identical; murF carries the most divergence (4 AA, ST18 vs ST736).
+- **lrgA** (murein hydrolase regulator) has 2 AA differences between ST18 and ST736 in patient 1179.
+
+#### pbp1B / PbpF mismatch detail
+
+Position-level pairwise alignment of pbp1B sequences across the four STs reveals a remarkable pattern:
+
+**21 of 22 mismatch positions are identical between both patient comparisons.** ST18 and the novel ST carry the same amino acid at all 21 shared sites; ST736 and ST789 each carry different amino acids from the ST18/novel-ST allele (though ST736 and ST789 differ from each other). Only 1 position is unique to each patient (position 189 in patient 1179; position 218 in patient 1044). This is consistent with ST18/novel-ST and ST736/ST789 each representing distinct pbp1B lineage alleles inherited before co-colonisation.
+
+The 22 mismatch positions span both the N-terminal transglycosylase module (positions 41–218) and the C-terminal transpeptidase module (positions 341–778). The complete position table:
+
+| Pos | ST18 / NovelST | ST736 (1179) | ST789 (1044) | Shared? | Motif |
+|----:|:---:|:---:|:---:|:---:|:---:|
+| 41  | M | K | L | ✓ | — |
+| 68  | A | N | E | ✓ | — |
+| 177 | I | A | V | ✓ | — |
+| 185 | Y | I | H | ✓ | — |
+| 189 | D | N | D | **1179 only** | — |
+| 193 | A | T | T | ✓ | — |
+| 218 | A | A | R | **1044 only** | — |
+| 341 | D | Y | E | ✓ | — |
+| 366 | V | Y | I | ✓ | — |
+| 372 | N | T | T | ✓ | — |
+| 446 | I | K | V | ✓ | — |
+| 463 | E | Q | K | ✓ | — |
+| 604 | A | E | E | ✓ | — |
+| 613 | A | N | V | ✓ | — |
+| 623 | K | E | N | ✓ | — |
+| 665 | K | N | Q | ✓ | — |
+| 685 | K | I | N | ✓ | — |
+| 687 | D | N | E | ✓ | — |
+| 696 | E | E | D | ✓ | — |
+| 714 | P | G | A | ✓ | — |
+| 771 | Q | N | P | ✓ | — |
+| 772 | A | Q | E | ✓ | — |
+| 778 | E | P | D | ✓ | **SXXK(776)** |
+
+Position 778 deserves particular attention: it falls within the transpeptidase active-site SXXK motif (S776-D777-**E778**-K779). In ST18/novel-ST the motif reads SDEK; in ST736 it reads SDPK (E→P), and in ST789 it reads SDDK (E→D). Arbeloa et al. (2004) demonstrated that the transpeptidase catalytic serine of PbpF (Ser402 in *E. faecalis*, corresponding to Ser776 in *E. faecium* numbering) is **not required** for PBP5-mediated cephalosporin resistance — the glycosyltransferase module is the essential function. The E778 change is therefore unlikely to abolish PbpF function, but it may affect the affinity for penicillin-class beta-lactams at the transpeptidase active site.
+
+---
+
+## Phase II — pbp1B lineage-allele survey across *E. faecium* MAGs
+
+### Goal
+
+The 23-position pbp1B divergence identified in Phase I distinguishes two lineage alleles:
+an **ST18/novel-ST-type** allele and an **ST736/ST789-type** allele, at 21 shared positions
+(plus 1 patient-private position each). Here we ask: across the full *E. faecium* MAG
+collection used in [molecular_strain_dynamics.qmd](molecular_strain_dynamics.qmd)
+(`analyses/molecular_strain_dynamics/mag_strain_table.csv`, 1,110 QC-passing *E. faecium*
+MAGs spanning both the `enterococcus_diversity` and `enterococcus_diversity_II`/ISABL1
+pipelines), how many MAGs carry each pbp1B lineage allele, and does the pbp1B allele track
+with the MAG's own MLST ST call?
+
+Most of these MAGs are draft, multi-contig bins without existing Prokka annotation (only
+168/325 of the `enterococcus_diversity` MAGs and 0/785 of the ISABL1 MAGs have been
+annotated). Rather than running Prokka genome-wide, we reuse the **tblastn strategy already
+established in Phase IV / Prong 2** of `enterococcus_diversity_III.qmd` (used there to find
+pbp5 on non-circular contigs): a single combined nucleotide database of all 1,110 MAG contigs
+(headers prefixed `{MAG_NAME}::{contig_id}`) is searched once with tblastn using the reference
+pbp1B protein as query, keeping BLAST's own translated HSP alignment (`sseq`/`qseq`) so
+genotypes can be read off directly without a second alignment step.
+
+### Methods
+
+- **Reference query**: `1179C_ST18` pbp1B protein (`analyses/enterococcus_diversity_III/class_a_pbp/pbp1b.faa`), the same anchor sequence used for position numbering in Phase I.
+- **Subject genomes**: all 1,110 QC-passing *E. faecium* MAG FASTAs (`enterococcus_diversity/genomes/mags/`, `enterococcus_diversity_II/genomes/mags/isabl1/`), combined into a single BLAST nucleotide database.
+- **Search**: one tblastn run (not an array), best hit per MAG retained by bitscore.
+- **Quality flag**: hits are reported regardless of coverage/identity; hits with <90% query coverage or <90% identity are flagged `partial` rather than excluded.
+- **Genotype calling**: for each MAG's best hit, the amino acid at each of the 23 positions is read directly from the tblastn HSP's aligned `sseq`/`qseq` strings (no second alignment needed, since BLAST already aligned the hit to the same `1179C_ST18` reference used for position numbering in Phase I).
+- **Classification**: each MAG is called `ST18_novelST_type`, `ST736_ST789_type`, `discordant_mixed`, or `insufficient_coverage`, based on the fraction of the 21 shared positions matching the ST18/novel-ST allele.
+
+#### Classification algorithm (`call_pbp1b_genotypes.py`)
+
+Classification is threshold-based, not a perfect-match requirement, and uses only the **21
+"shared" diagnostic positions** — the 2 remaining positions (189, 218) are private,
+patient-pair-specific divergences (see Phase I) and are excluded from classification, though
+they are still reported in the output table.
+
+1. **Coverage gate**: at least 11 of the 21 shared positions must be covered (aligned,
+   non-gap) in the hit. Below this, the call is `insufficient_coverage` regardless of the
+   amino acids observed.
+2. **Fraction match**: among the covered shared positions only, compute the fraction whose
+   amino acid matches the ST18/novel-ST allele (`frac_match_ST18_novelST_allele` in the
+   output).
+3. **Thresholds**:
+   - fraction ≥ 0.8 → `ST18_novelST_type`
+   - fraction ≤ 0.2 → `ST736_ST789_type`
+   - otherwise (0.2–0.8) → `discordant_mixed`
+4. **Partial-hit flag** is independent of classification: hits with <90% identity or <90%
+   query coverage are flagged `partial_hit = TRUE` in the output but are still classified and
+   retained (never excluded), per the report-all/flag-partial policy for this survey.
+- **Cross-tabulation**: classification is joined against each MAG's own MLST ST (already available in `mag_strain_table.csv`) to test whether pbp1B allele tracks with ST across the broader population, beyond the two founder patients.
+
+```{bash, eval=FALSE}
+# mag_strain_table.csv is regenerated locally; keep the HPC copy in sync
+rsync -avz analyses/molecular_strain_dynamics/mag_strain_table.csv \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/molecular_strain_dynamics/
+
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_molecular_resistance/tblastn_pbp1b_mags.sh
+# Single job: builds combined MAG database, runs tblastn once
+# Output: analyses/efaecium_molecular_resistance/mag_survey/pbp1b_mag_tblastn.tsv
+```
+
+```{bash, eval=FALSE}
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_molecular_resistance/mag_survey/pbp1b_mag_tblastn.tsv \
+    analyses/efaecium_molecular_resistance/mag_survey/pbp1b_mag_tblastn.tsv
+
+conda activate biopython
+python3 code/scripts/efaecium_molecular_resistance/call_pbp1b_genotypes.py \
+    --blast-tsv analyses/efaecium_molecular_resistance/mag_survey/pbp1b_mag_tblastn.tsv \
+    --out analyses/efaecium_molecular_resistance/mag_survey/mag_pbp1b_genotypes.tsv
+```
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_survey.R \
+    analyses/efaecium_molecular_resistance/mag_survey/mag_pbp1b_genotypes.tsv \
+    analyses/molecular_strain_dynamics/mag_strain_table.csv \
+    Name ST \
+    document/plots/pbp1b_mag_survey.png
+```
+
+### Results
+
+All 1,110 QC-passing *E. faecium* MAGs were assigned a genotype:
+
+| Classification | n |
+|---|---|
+| `ST736_ST789_type` | 744 |
+| `ST18_novelST_type` | 349 |
+| `insufficient_coverage` | 9 |
+| `discordant_mixed` | 8 |
+
+![pbp1B lineage-allele classification across MAGs, grouped by MLST ST](../../document/plots/pbp1b_mag_survey.png)
+
+- The pbp1B allele call tracks closely with MLST ST, extending the two-patient founder
+  observation to the broader MAG population: STs 17, 18, 117, and 323 are dominated by the
+  `ST18_novelST_type` allele, while ST412, ST736, ST789, and ST80 are dominated by the
+  `ST736_ST789_type` allele — mirroring the patient-level pbp1B/ST736-ST789 vs ST18/novelST
+  split described in Phase I.
+- Only 17/1,110 MAGs (1.5%) fell into `discordant_mixed` or `insufficient_coverage`,
+  indicating the tblastn-based genotype call is robust across the MAG collection despite
+  variable assembly/binning quality.
+- No MAG FASTA files were missing from the expected set (1,110/1,110 located and searched).
+
+---
+
+## Phase III — pbp1B lineage-allele survey across the public *E. faecium* genome collection
+
+### Goal
+
+Repeat the Phase II survey across the curated public *E. faecium* RefSeq genome collection
+built in [efaecium_public_genomes.qmd](efaecium_public_genomes.qmd) (1,910 QC-pass genomes,
+already MLST-typed and Prokka-annotated using the same *E. faecium* DO reference gene naming
+as the patient genomes). Because these genomes are already annotated, `pbp1B` protein
+sequences can be extracted directly from the existing Prokka `.faa`/`.gbk` files — no new
+annotation or BLAST search is required.
+
+### Methods
+
+Genotype calling and classification use the identical algorithm described in Phase II
+(21-shared-position fraction match, ≥0.8/≤0.2 thresholds, ≥11/21 coverage gate,
+<90%-identity/coverage partial-hit flag) — only the genotype-reading step differs, since
+full-length Prokka-called proteins are pairwise-aligned to the `1179C_ST18` reference
+(BLOSUM62, global, same aligner settings as `analyze_pbp1b_mismatches.py`) rather than read
+from a tblastn HSP.
+
+```{bash, eval=FALSE}
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_molecular_resistance/extract_public_pbp1b.sh software/custom
+# Output: analyses/efaecium_molecular_resistance/public_survey/pbp1B.faa (one entry per genome with a pbp1B hit)
+```
+
+```{bash, eval=FALSE}
+rsync -avz --progress \
+    pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_molecular_resistance/public_survey/pbp1B.faa \
+    analyses/efaecium_molecular_resistance/public_survey/pbp1B.faa
+
+conda activate biopython
+python3 code/scripts/efaecium_molecular_resistance/call_pbp1b_genotypes.py \
+    --faa analyses/efaecium_molecular_resistance/public_survey/pbp1B.faa \
+    --out analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv
+```
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_survey.R \
+    analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv \
+    analyses/efaecium_public/final_genome_metadata.csv \
+    accession st \
+    document/plots/pbp1b_public_survey.png \
+    10
+# min_st_n=10: the public collection spans many more distinct STs than the MAG
+# collection, so a higher rare-ST collapse threshold keeps the plot legible.
+```
+
+### Results
+
+1,907 of 1,910 QC-pass public genomes (99.8%) yielded a pbp1B hit and were classified:
+
+| Classification | n |
+|---|---|
+| `ST18_novelST_type` | 1,342 |
+| `ST736_ST789_type` | 563 |
+| `discordant_mixed` | 2 |
+
+![pbp1B lineage-allele classification across the public genome collection, grouped by MLST ST](../../document/plots/pbp1b_public_survey.png)
+
+- The `ST18_novelST_type` allele is the majority allele across the public collection
+  (70.4%), the reverse of the MAG collection's majority allele — consistent with the two
+  lineages being globally widespread but present in different relative proportions across
+  sample sources.
+- Essentially no genomes were discordant (2/1,907, 0.1%), and there was no
+  `insufficient_coverage` category in this mode since full-length Prokka-called proteins are
+  used directly rather than partial BLAST hits.
+- The same qualitative ST-to-allele concordance pattern seen in Phase II holds here: ST17,
+  ST18, ST22, and ST117 skew `ST18_novelST_type`, while ST736, ST412, and ST203 skew
+  `ST736_ST789_type`. ST80 and ST78 carry a mix of both alleles, suggesting these STs are not
+  monomorphic at this locus.
+
+---
+
+## Validation of classification thresholds
+
+The `ST18_novelST_type` / `ST736_ST789_type` classification is a fraction-based call rather
+than a perfect-match requirement (see the Classification algorithm above). To confirm the
+0.2/0.8 thresholds are splitting a genuinely bimodal distribution rather than cutting through
+a continuum, `frac_match_ST18_novelST_allele` is plotted as a histogram for both surveys.
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_frac_a_histogram.R \
+    analyses/efaecium_molecular_resistance/mag_survey/mag_pbp1b_genotypes.tsv \
+    analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv \
+    document/plots/pbp1b_frac_a_histogram.png
+```
+
+![Distribution of the fraction of covered shared positions matching the ST18/novel-ST allele, for the MAG survey (n=1,101 with defined coverage) and public genome survey (n=1,907). Dashed lines mark the 0.2/0.8 classification thresholds.](../../document/plots/pbp1b_frac_a_histogram.png)
+
+- Both surveys show a clearly bimodal distribution, with the large majority of values piling
+  up near 0 (`ST736_ST789_type`, actually centered around ~0.15 rather than exactly 0, since
+  most divergent hits still match the ST18/novel-ST allele at 1–3 of the ~20 covered shared
+  positions) and near 1 (`ST18_novelST_type`).
+- Very few values fall between the two dashed threshold lines in either dataset, matching the
+  small `discordant_mixed` counts (8/1,110 MAGs, 2/1,907 public genomes) — the two alleles are
+  genuinely discrete at this locus, not a continuum, supporting the robustness of the 0.2/0.8
+  thresholds.
+

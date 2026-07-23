@@ -61,14 +61,17 @@ wp <- wp %>%
       TRUE             ~ gene
     ),
     pair_label = case_when(
-      grepl("novelST_vs_ST789",    within_patient_pair) ~ "Patient 1044\nNovel ST vs ST789",
-      grepl("ST18_vs_ST736$",      within_patient_pair) ~ "Patient 1179\nST18 vs ST736",
+      grepl("novelST_vs_ST789",    within_patient_pair) ~ "Patient 1044\nFast vs slow",
+      grepl("ST18_vs_ST736$",      within_patient_pair) ~ "Patient 1179\nFast vs slow",
       grepl("ST18_vs_ST736_I",     within_patient_pair) ~ "Patient 1179\nST18 vs ST736 (1179I)",
       TRUE ~ within_patient_pair
     )
   ) %>%
   # Drop tgt (false positive — tRNA transglycosylase) and unknown
-  filter(!gene %in% c("tgt", "unknown"))
+  filter(!gene %in% c("tgt", "unknown")) %>%
+  # Drop the redundant third within-patient pair (1179I vs ST18 duplicates the
+  # 1179C ST18-vs-ST736 comparison already shown in the second column)
+  filter(!grepl("ST18_vs_ST736_I", within_patient_pair))
 
 # Keep only first occurrence per gene×pair (best hit) to avoid duplicates
 wp_dedup <- wp %>%
@@ -94,12 +97,15 @@ category <- data.frame(
 )
 
 # Main heatmap
+pct_label_size_mm <- 2.6           # in-tile % identity label size (mm, geom_text units)
+axis_label_size_pt <- 10           # shared X/Y axis label size and legend title size (pt)
+
 p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)) +
   geom_tile(colour = "white", linewidth = 0.4) +
   geom_text(aes(label = ifelse(mismatch > 0,
-                               paste0(round(pident, 1), "%\n(", mismatch, " AA)"),
+                               paste0(round(pident, 1), "% (", mismatch, " AA)"),
                                "100%")),
-            size = 2.6, colour = "black") +
+            size = pct_label_size_mm, colour = "black") +
   scale_fill_gradientn(
     colours = c("#d73027", "#fc8d59", "#fee090", "#ffffbf", "#e0f3f8", "#4575b4"),
     values  = c(0, 0.93, 0.97, 0.99, 0.999, 1),
@@ -110,22 +116,24 @@ p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)
   # Separator between PBPs and cell wall enzymes
   geom_hline(yintercept = length(cw_genes) + 0.5,
              linetype = "dashed", colour = "grey40", linewidth = 0.5) +
-  labs(
-    x     = NULL, y = NULL,
-    title = "Within-patient pairwise AA identity — PBPs and cell wall enzymes",
-    subtitle = "Values show % identity; parentheses = number of AA mismatches"
-  ) +
+  labs(x = NULL, y = NULL) +
+  guides(fill = guide_colorbar(direction = "horizontal", title.position = "top",
+                                barwidth = unit(5, "cm"), barheight = unit(0.3, "cm"))) +
   theme_bw(base_size = 11) +
   theme(
-    axis.text.x      = element_text(angle = 0, hjust = 0.5),
-    axis.text.y      = element_text(size = 10),
-    plot.title       = element_text(size = 11, face = "bold"),
-    plot.subtitle    = element_text(size = 9, colour = "grey40"),
-    legend.position  = "right"
+    text             = element_text(colour = "black"),
+    axis.text.x      = element_text(angle = 0, hjust = 0.5, colour = "black", size = axis_label_size_pt),
+    axis.text.y      = element_text(colour = "black", face = "italic", size = axis_label_size_pt),
+    legend.text      = element_text(colour = "black", size = pct_label_size_mm * .pt),
+    legend.title     = element_text(colour = "black", size = axis_label_size_pt),
+    legend.position  = "top",
+    panel.grid.minor = element_blank()
   )
 
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 8, height = 7)
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 8, height = 7, dpi = 200)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 3.2, height = 5)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 3.2, height = 5, dpi = 200)
+dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
+ggsave("document/plots/fig_pbp_identity_heatmap.pdf", p_heatmap, width = 3.2, height = 5)
 message("[OK] fig_pbp_identity_heatmap")
 
 # ---------------------------------------------------------------------------

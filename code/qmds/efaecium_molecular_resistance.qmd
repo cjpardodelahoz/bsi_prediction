@@ -94,37 +94,61 @@ used as the alignment anchor in `analyze_pbp1b_mismatches.py`.
 
 Position-level pairwise alignment of pbp1B sequences across the four STs reveals a remarkable pattern:
 
-**21 of 22 mismatch positions are identical between both patient comparisons.** ST18 and the novel ST carry the same amino acid at all 21 shared sites; ST736 and ST789 each carry different amino acids from the ST18/novel-ST allele (though ST736 and ST789 differ from each other). Only 1 position is unique to each patient (position 189 in patient 1179; position 218 in patient 1044). This is consistent with ST18/novel-ST and ST736/ST789 each representing distinct pbp1B lineage alleles inherited before co-colonisation.
+**21 of 22 mismatch positions are identical between both patient comparisons.** ST18 and the novel ST carry the same amino acid at all 21 shared sites; ST736 and ST789 both carry the **same alternate amino acid** at every one of those 21 sites, diverging together from the ST18/novel-ST allele. Only 1 position is unique to each patient (position 189: a private ST736 divergence in patient 1179; position 218: a private novel-ST divergence in patient 1044 — see note below). This is consistent with ST18/novel-ST and ST736/ST789 each representing a single pair of pbp1B lineage alleles ("fast-type" vs "slow-type") inherited before co-colonisation, rather than two independently-diverged slow alleles.
 
 The 22 mismatch positions span both the N-terminal transglycosylase module (positions 41–218) and the C-terminal transpeptidase module (positions 341–778). The complete position table:
 
 | Pos | ST18 / NovelST | ST736 (1179) | ST789 (1044) | Shared? | Motif |
 |----:|:---:|:---:|:---:|:---:|:---:|
-| 41  | M | K | L | ✓ | — |
-| 68  | A | N | E | ✓ | — |
-| 177 | I | A | V | ✓ | — |
-| 185 | Y | I | H | ✓ | — |
+| 41  | M | L | L | ✓ | — |
+| 68  | A | E | E | ✓ | — |
+| 177 | I | V | V | ✓ | — |
+| 185 | Y | H | H | ✓ | — |
 | 189 | D | N | D | **1179 only** | — |
 | 193 | A | T | T | ✓ | — |
-| 218 | A | A | R | **1044 only** | — |
-| 341 | D | Y | E | ✓ | — |
-| 366 | V | Y | I | ✓ | — |
+| 218 | R / **K** (novel-ST)* | R | R | **1044 only** | — |
+| 341 | D | E | E | ✓ | — |
+| 366 | V | I | I | ✓ | — |
 | 372 | N | T | T | ✓ | — |
-| 446 | I | K | V | ✓ | — |
-| 463 | E | Q | K | ✓ | — |
+| 446 | I | V | V | ✓ | — |
+| 463 | E | K | K | ✓ | — |
 | 604 | A | E | E | ✓ | — |
-| 613 | A | N | V | ✓ | — |
-| 623 | K | E | N | ✓ | — |
-| 665 | K | N | Q | ✓ | — |
-| 685 | K | I | N | ✓ | — |
-| 687 | D | N | E | ✓ | — |
-| 696 | E | E | D | ✓ | — |
-| 714 | P | G | A | ✓ | — |
-| 771 | Q | N | P | ✓ | — |
-| 772 | A | Q | E | ✓ | — |
-| 778 | E | P | D | ✓ | **SXXK(776)** |
+| 613 | A | V | V | ✓ | — |
+| 623 | K | N | N | ✓ | — |
+| 665 | K | Q | Q | ✓ | — |
+| 685 | K | N | N | ✓ | — |
+| 687 | D | E | E | ✓ | — |
+| 696 | E | D | D | ✓ | — |
+| 714 | P | A | A | ✓ | — |
+| 771 | Q | P | P | ✓ | — |
+| 772 | A | E | E | ✓ | — |
+| 778 | E | D | D | ✓ | — |
 
-Position 778 deserves particular attention: it falls within the transpeptidase active-site SXXK motif (S776-D777-**E778**-K779). In ST18/novel-ST the motif reads SDEK; in ST736 it reads SDPK (E→P), and in ST789 it reads SDDK (E→D). Arbeloa et al. (2004) demonstrated that the transpeptidase catalytic serine of PbpF (Ser402 in *E. faecalis*, corresponding to Ser776 in *E. faecium* numbering) is **not required** for PBP5-mediated cephalosporin resistance — the glycosyltransferase module is the essential function. The E778 change is therefore unlikely to abolish PbpF function, but it may affect the affinity for penicillin-class beta-lactams at the transpeptidase active site.
+\*Position 218 is the one place in the whole protein where ST18 and novel-ST themselves differ (R vs. K) — everywhere else they are identical. ST18, ST736, **and** ST789 all carry R here; only novel-ST carries K. So this "1044-only" mismatch is really a **private divergence in novel-ST** (K), not in ST789 — ST789 in fact still matches the ST18/ST736 consensus (R) at this site. See the "Correction" note directly below for how this was found.
+
+**Correction:** the `ST736 (1179)` column above was previously mis-derived for 18 of the 21 shared positions (a stale, non-gap-aware readout — the `1179C_ST736` protein carries a genuine 92-residue insertion relative to `1179C_ST18`, 873 vs. 781 aa, so absolute-position lookups without re-aligning around that insertion silently pulled the wrong residue). The values above were re-derived with a proper global BLOSUM62 alignment (same settings as `analyze_pbp1b_mismatches.py`) and cross-checked against `pbp1b_mismatch_detail.tsv`; both methods agree. Separately, position 218's row was simply wrong — it previously read `A | A | R`, which matches neither ST18 (R) nor novel-ST (K); the corrected row above shows the true consensus (R) and flags novel-ST's own private K, per the note above. **Neither correction changes any Phase II/III MAG or public-genome classification numbers below** — the genotype caller (`call_pbp1b_genotypes.py`) only ever compares an input genome's residue to the ST18/novel-ST reference allele and the shared/private position flags, never to the ST736 or ST789 display values, so the survey results were unaffected by these table-only errors.
+
+**Correction (post hoc, see "Visualizing the mismatch pattern" below):** an earlier draft of this section flagged position 778 as the transpeptidase catalytic SXXK motif, based on a cross-species mapping of Ser402 (*E. faecalis* PbpF, Arbeloa et al. 2004) to "Ser776" in *E. faecium* numbering. A direct HMM-validated domain scan (`hmmscan_pbp1b_domains.sh`) shows the Pfam transpeptidase domain (PF00905) actually spans residues 394–637 in the `1179C_ST18` reference — well short of 778. Searching the reference sequence directly for the SxxK signature within that confirmed domain reveals the true catalytic box at **S429-S430-I431-K432** (`...QAGSSIKPVLVYGP...`), the canonical position for a class A PBP's active-site serine near the N-terminal end of the transpeptidase fold. This motif is **identical across all four STs** (not one of the 23 mismatch positions), so the catalytic centre itself is fully conserved. Position 778 is a real mismatch but sits ~140 residues past the confirmed transpeptidase domain boundary and coincidentally matches an "SxxK-like" 4-mer (S776-D777-E778-K779) by chance rather than function; its earlier "active-site" framing was incorrect and has been removed above. Its functional consequence, if any, is unknown.
+
+### Visualizing the mismatch pattern
+
+Because ST18 and novel-ST are perfectly colinear (zero indels) over the full 781-aa pbp1B protein, both patient comparisons can be plotted against a **single shared reference backbone** (the fast-strain allele, ST18/novel-ST) with the two patients' slow-strain mutations drawn as mirrored lollipops — patient 1179 (ST736) pointing up, patient 1044 (ST789) pointing down. This makes it immediately visible that all 21 shared positions carry a lollipop on both sides at the same x-coordinate, and — now that the ST736 column has been corrected above — that the labelled mutation is the **same amino acid change** in both directions at every shared site.
+
+Domain boundaries were refined with a single-protein `hmmscan` of the ST18 reference against Pfam-A: the transglycosylase module (PF00912) maps to residues 88–273 and the transpeptidase module (PF00905) to residues 394–637 (both highly significant hits; other weak matches in the same scan were not significant and are not shown). This scan also let us correct an earlier mis-assignment of the transpeptidase catalytic SXXK motif (see note above): it lies at S429-S430-I431-K432, near the N-terminal edge of the confirmed transpeptidase domain, and is invariant across all four STs — position 778, previously (incorrectly) flagged as this motif, actually falls well past the domain's C-terminal boundary.
+
+```{bash, eval=FALSE}
+conda activate eggnog
+sbatch code/scripts/efaecium_molecular_resistance/hmmscan_pbp1b_domains.sh
+# Output: analyses/enterococcus_diversity_III/class_a_pbp/pbp1b_ST18_pfam_domtblout.tsv
+
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_lollipop.R
+# Output: document/plots/pbp1b_lollipop.png
+```
+
+![Mirrored lollipop plot of the 23-position pbp1B mismatch table against the shared ST18/novel-ST reference backbone. Patient 1179 (ST736) mutations point up; patient 1044 (ST789) mutations point down. Grey lollipops mark the two patient-private positions (189, 218). Domain shading follows HMM-validated Pfam boundaries.](../../document/plots/pbp1b_lollipop.png)
+
+The plot shows that all 21 shared mismatch positions carry lollipops on both sides at the same x-coordinate, and — since the ST736 column correction above — the up and down labels at every shared site now read as the **same amino acid change** (e.g., M41L in both patients). This is strong visual confirmation of a single, shared "slow-type" pbp1B allele (ST736 = ST789 at every one of the 21 diagnostic sites) that is inherited independently in both patients, rather than each patient's slow strain diverging on its own. The two grey, patient-private positions (189, 218) sit within the transglycosylase module and are visually set apart from the 21 shared positions; note that the grey marker at 218 is labelled **K218R** and appears only on the patient 1044 (down) side, reflecting that it is novel-ST's own private divergence (K, vs. the R shared by ST18/ST736/ST789) rather than a private mutation in ST789 (see the position-218 note above).
 
 ---
 

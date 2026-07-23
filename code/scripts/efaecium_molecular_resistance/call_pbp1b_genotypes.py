@@ -46,30 +46,52 @@ REFERENCE_ID = "1179C_ST18"
 # Values: (ST18_novelST, ST736, ST789). "shared" positions (21) have a
 # genuinely distinct ST18/novel-ST allele vs. both ST736 and ST789; the two
 # private positions (189, 218) are near-invariant except in one patient pair.
+#
+# NOTE: the ST736 values below were corrected (18 of 21 shared positions) from
+# an earlier stale, non-gap-aware readout — 1179C_ST736 carries a genuine
+# 92-residue insertion relative to 1179C_ST18 (873 vs. 781 aa), so absolute
+# position lookups without re-aligning around that insertion pulled the wrong
+# residue. Re-derived via proper global BLOSUM62 alignment, cross-checked
+# against analyze_pbp1b_mismatches.py's pbp1b_mismatch_detail.tsv output (both
+# agree). This is a display/documentation-only correction: `classify()` below
+# never reads POSITIONS[p][1] or [2], only the reference allele [0] and the
+# shared flag [3], so this correction does not change any classification
+# results already computed for the MAG/public-genome surveys.
+#
+# NOTE 2: position 218's row was also wrong, in a different way. ST18 and
+# novel-ST are colinear everywhere EXCEPT at this one position, where ST18 =
+# ST736 = ST789 = "R" and only novel-ST itself carries "K" (confirmed via
+# pbp1b_mismatch_detail.tsv's "NovelST vs ST789" pair: ref_aa=K, alt_aa=R, and
+# via direct realignment). The private divergence at 218 is therefore in
+# novel-ST (the patient-1044 fast strain), NOT in ST789 as the previous row
+# ("A","A","R") implied. Below, ref/st736/st789 are all set to "R" (the value
+# shared by ST18/ST736/ST789); novel-ST's private "K" isn't representable in
+# this 4-column schema and is documented here instead. shared=False is
+# unaffected either way (still excluded from SHARED_POSITIONS/classify()).
 POSITIONS = {
-    41:  ("M", "K", "L", True),
-    68:  ("A", "N", "E", True),
-    177: ("I", "A", "V", True),
-    185: ("Y", "I", "H", True),
+    41:  ("M", "L", "L", True),
+    68:  ("A", "E", "E", True),
+    177: ("I", "V", "V", True),
+    185: ("Y", "H", "H", True),
     189: ("D", "N", "D", False),   # 1179-only (ST736 private divergence)
     193: ("A", "T", "T", True),
-    218: ("A", "A", "R", False),   # 1044-only (ST789 private divergence)
-    341: ("D", "Y", "E", True),
-    366: ("V", "Y", "I", True),
+    218: ("R", "R", "R", False),   # 1044-only (novel-ST private divergence: novel-ST=K, others=R)
+    341: ("D", "E", "E", True),
+    366: ("V", "I", "I", True),
     372: ("N", "T", "T", True),
-    446: ("I", "K", "V", True),
-    463: ("E", "Q", "K", True),
+    446: ("I", "V", "V", True),
+    463: ("E", "K", "K", True),
     604: ("A", "E", "E", True),
-    613: ("A", "N", "V", True),
-    623: ("K", "E", "N", True),
-    665: ("K", "N", "Q", True),
-    685: ("K", "I", "N", True),
-    687: ("D", "N", "E", True),
-    696: ("E", "E", "D", True),
-    714: ("P", "G", "A", True),
-    771: ("Q", "N", "P", True),
-    772: ("A", "Q", "E", True),
-    778: ("E", "P", "D", True),
+    613: ("A", "V", "V", True),
+    623: ("K", "N", "N", True),
+    665: ("K", "Q", "Q", True),
+    685: ("K", "N", "N", True),
+    687: ("D", "E", "E", True),
+    696: ("E", "D", "D", True),
+    714: ("P", "A", "A", True),
+    771: ("Q", "P", "P", True),
+    772: ("A", "E", "E", True),
+    778: ("E", "D", "D", True),
 }
 SHARED_POSITIONS = sorted(p for p, v in POSITIONS.items() if v[3])
 ALL_POSITIONS = sorted(POSITIONS.keys())

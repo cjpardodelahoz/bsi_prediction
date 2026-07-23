@@ -97,8 +97,12 @@ category <- data.frame(
 )
 
 # Main heatmap
-pct_label_size_mm <- 2.6           # in-tile % identity label size (mm, geom_text units)
-axis_label_size_pt <- 10           # shared X/Y axis label size and legend title size (pt)
+# Styling matched to plot_pbp1b_lollipop.R: theme_minimal (no panel border box),
+# no gridlines, base_size 12, black text throughout, top legend, ~3mm in-tile
+# labels, tile borders at the same linewidth as the lollipop's backbone rect.
+pct_label_size_mm <- 3.0           # in-tile % identity label size (mm, geom_text units) -- matches lollipop mutation labels
+axis_label_size_pt <- 11           # shared X/Y axis label size (pt)
+base_size_pt        <- 12          # matches theme_minimal(base_size = 12) in plot_pbp1b_lollipop.R
 
 p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)) +
   geom_tile(colour = "white", linewidth = 0.4) +
@@ -119,21 +123,23 @@ p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)
   labs(x = NULL, y = NULL) +
   guides(fill = guide_colorbar(direction = "horizontal", title.position = "top",
                                 barwidth = unit(5, "cm"), barheight = unit(0.3, "cm"))) +
-  theme_bw(base_size = 11) +
+  theme_minimal(base_size = base_size_pt) +
   theme(
     text             = element_text(colour = "black"),
     axis.text.x      = element_text(angle = 0, hjust = 0.5, colour = "black", size = axis_label_size_pt),
     axis.text.y      = element_text(colour = "black", face = "italic", size = axis_label_size_pt),
-    legend.text      = element_text(colour = "black", size = pct_label_size_mm * .pt),
-    legend.title     = element_text(colour = "black", size = axis_label_size_pt),
+    legend.text      = element_text(colour = "black", size = base_size_pt * 0.8),
+    legend.title     = element_text(colour = "black", size = base_size_pt),
     legend.position  = "top",
-    panel.grid.minor = element_blank()
+    panel.grid       = element_blank(),
+    panel.border     = element_rect(colour = "black", fill = NA, linewidth = 0.5),
+    axis.ticks       = element_blank()
   )
 
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 3.2, height = 5)
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 3.2, height = 5, dpi = 200)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 3.6, height = 5.4)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 3.6, height = 5.4, dpi = 300)
 dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
-ggsave("document/plots/fig_pbp_identity_heatmap.pdf", p_heatmap, width = 3.2, height = 5)
+ggsave("document/plots/fig_pbp_identity_heatmap.pdf", p_heatmap, width = 3.6, height = 5.4)
 message("[OK] fig_pbp_identity_heatmap")
 
 # ---------------------------------------------------------------------------

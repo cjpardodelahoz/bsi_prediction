@@ -26,9 +26,18 @@ Two input modes (mutually exclusive):
                 genotypes.
 
 Output: one row per genome/MAG with the AA at each of the 23 positions, the
-number of the 21 "shared" positions covered, the fraction matching the
-ST18/novel-ST allele, and a classification:
-  ST18_novelST_type | ST736_ST789_type | discordant_mixed | insufficient_coverage
+number of the 21 "shared" positions covered, the fraction matching each of
+the two known consensus alleles (frac_fast_match, frac_slow_match), and a
+classification:
+  fast_type | slow_type | intermediate | insufficient_coverage
+
+Classification uses two independent match fractions (vs. the fast-type
+ST18/novel-ST consensus and vs. the slow-type ST736/ST789 consensus) rather
+than a single fraction and its complement, so that a genome carrying a
+genuinely different (third-state) residue at a diagnostic position isn't
+silently counted as evidence for the other allele. A genome is called
+fast_type/slow_type only if it matches that allele's consensus at >=80% of
+its covered shared positions; otherwise it's intermediate.
 
 Usage:
   python3 call_pbp1b_genotypes.py --blast-tsv pbp1b_mag_tblastn.tsv --out mag_pbp1b_genotypes.tsv
@@ -97,8 +106,7 @@ SHARED_POSITIONS = sorted(p for p, v in POSITIONS.items() if v[3])
 ALL_POSITIONS = sorted(POSITIONS.keys())
 
 MIN_SHARED_COVERAGE = 11  # >=11 of 21 shared positions must be covered to classify
-FRACTION_A_HIGH = 0.8
-FRACTION_A_LOW = 0.2
+FAST_SLOW_THRESHOLD = 0.8  # >=80% match to a single allele's consensus -> that type
 
 
 def read_fasta(path):
@@ -121,21 +129,31 @@ def read_fasta(path):
 
 
 def classify(genotype_at_shared):
-    """genotype_at_shared: dict pos -> aa (only covered shared positions)."""
+    """genotype_at_shared: dict pos -> aa (only covered shared positions).
+
+    Computes two independent match fractions -- one against the fast-type
+    (ST18/novel-ST) consensus (POSITIONS[p][0]), one against the slow-type
+    (ST736/ST789) consensus (POSITIONS[p][1], identical to [2] at every
+    corrected shared position) -- so that frac_fast + frac_slow <= 1, with
+    equality only when every covered position matches one of the two known
+    consensus alleles. This correctly falls through to `intermediate` for a
+    genome carrying a third, unrelated residue at a diagnostic position,
+    rather than counting a non-fast match as automatic evidence of slow-type.
+    """
     covered = len(genotype_at_shared)
     if covered < MIN_SHARED_COVERAGE:
-        return covered, None, "insufficient_coverage"
-    n_match_a = sum(
-        1 for p, aa in genotype_at_shared.items() if aa == POSITIONS[p][0]
-    )
-    frac_a = n_match_a / covered
-    if frac_a >= FRACTION_A_HIGH:
-        label = "ST18_novelST_type"
-    elif frac_a <= FRACTION_A_LOW:
-        label = "ST736_ST789_type"
+        return covered, None, None, "insufficient_coverage"
+    n_fast = sum(1 for p, aa in genotype_at_shared.items() if aa == POSITIONS[p][0])
+    n_slow = sum(1 for p, aa in genotype_at_shared.items() if aa == POSITIONS[p][1])
+    frac_fast = n_fast / covered
+    frac_slow = n_slow / covered
+    if frac_fast >= FAST_SLOW_THRESHOLD:
+        label = "fast_type"
+    elif frac_slow >= FAST_SLOW_THRESHOLD:
+        label = "slow_type"
     else:
-        label = "discordant_mixed"
-    return covered, frac_a, label
+        label = "intermediate"
+    return covered, frac_fast, frac_slow, label
 
 
 def call_from_blast_tsv(path):
@@ -177,7 +195,7 @@ def call_from_blast_tsv(path):
             # consume a reference position, skip.
 
         shared_geno = {p: a for p, a in pos_to_aa.items() if POSITIONS[p][3]}
-        covered, frac_a, label = classify(shared_geno)
+        covered, frac_fast, frac_slow, label = classify(shared_geno)
 
         results.append({
             "genome_id": mag,
@@ -186,7 +204,8 @@ def call_from_blast_tsv(path):
             "hit_qcovhsp": f"{qcovhsp:.2f}",
             "partial_hit": str(partial),
             "n_shared_positions_covered": covered,
-            "frac_match_ST18_novelST_allele": "" if frac_a is None else f"{frac_a:.3f}",
+            "frac_fast_match": "" if frac_fast is None else f"{frac_fast:.3f}",
+            "frac_slow_match": "" if frac_slow is None else f"{frac_slow:.3f}",
             "classification": label,
             **{f"pos_{p}": pos_to_aa.get(p, "") for p in ALL_POSITIONS},
         })
@@ -259,7 +278,7 @@ def call_from_faa(path):
         partial = pident < 90.0 or qcov < 90.0
 
         shared_geno = {p: a for p, a in pos_to_aa.items() if POSITIONS[p][3]}
-        covered, frac_a, label = classify(shared_geno)
+        covered, frac_fast, frac_slow, label = classify(shared_geno)
 
         results.append({
             "genome_id": genome_id,
@@ -268,7 +287,8 @@ def call_from_faa(path):
             "hit_qcovhsp": f"{qcov:.2f}",
             "partial_hit": str(partial),
             "n_shared_positions_covered": covered,
-            "frac_match_ST18_novelST_allele": "" if frac_a is None else f"{frac_a:.3f}",
+            "frac_fast_match": "" if frac_fast is None else f"{frac_fast:.3f}",
+            "frac_slow_match": "" if frac_slow is None else f"{frac_slow:.3f}",
             "classification": label,
             **{f"pos_{p}": pos_to_aa.get(p, "") for p in ALL_POSITIONS},
         })
@@ -290,7 +310,7 @@ def main():
 
     fieldnames = [
         "genome_id", "source", "hit_pident", "hit_qcovhsp", "partial_hit",
-        "n_shared_positions_covered", "frac_match_ST18_novelST_allele", "classification",
+        "n_shared_positions_covered", "frac_fast_match", "frac_slow_match", "classification",
     ] + [f"pos_{p}" for p in ALL_POSITIONS]
 
     with open(args.out, "w", newline="") as fh:

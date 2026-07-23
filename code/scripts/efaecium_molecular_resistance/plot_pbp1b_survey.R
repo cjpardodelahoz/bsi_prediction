@@ -2,8 +2,8 @@
 # plot_pbp1b_survey.R
 #
 # Bar chart: counts of genomes/MAGs by pbp1B lineage-allele classification
-# (ST18_novelST_type / ST736_ST789_type / discordant_mixed /
-# insufficient_coverage), grouped by the genome's own MLST ST call.
+# (fast_type / slow_type / intermediate / insufficient_coverage), grouped by
+# the genome's own MLST ST call.
 #
 # Usage:
 #   Rscript plot_pbp1b_survey.R <genotype_tsv> <metadata_csv> <id_col> <st_col> <out_png> [min_st_n]
@@ -42,7 +42,7 @@ min_st_n     <- if (length(args) == 6) as.integer(args[6]) else 3
 genotypes <- read_tsv(genotype_tsv, show_col_types = FALSE) %>%
     mutate(classification = factor(
         classification,
-        levels = c("ST18_novelST_type", "ST736_ST789_type", "discordant_mixed", "insufficient_coverage")
+        levels = c("fast_type", "slow_type", "intermediate", "insufficient_coverage")
     ))
 
 metadata <- read_csv(metadata_csv, show_col_types = FALSE) %>%
@@ -78,9 +78,9 @@ p <- ggplot(summary_tbl, aes(x = ST_group, y = n, fill = classification)) +
     geom_col(position = "stack") +
     scale_fill_manual(
         values = c(
-            "ST18_novelST_type"      = "#1A5276",
-            "ST736_ST789_type"       = "#CB4335",
-            "discordant_mixed"       = "#D4AC0D",
+            "fast_type"              = "#1A5276",
+            "slow_type"              = "#CB4335",
+            "intermediate"           = "#D4AC0D",
             "insufficient_coverage"  = "grey70"
         ),
         na.value = "grey70"

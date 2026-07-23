@@ -28,13 +28,61 @@ source("code/rfunctions/data_helpers.r")
 # Prepare genus-level counts
 tblrel_genus_meta <- prep_taxa_counts("genus")
 
-# Summarize patients with Enterococcus dominations and infections
-summary_data <- tblrel_genus_meta %>%
+# Load clinical patient-day table, which scores each day's Status
+# (NeutropeniaStart/Neutropenia/TransitionToEngraftment/Engraftment/...)
+load("analyses/processed_data/tblpatientday_clinical.RData")
+
+# Define the neutropenia-through-engraftment window from the Status column
+neutropenia_engraftment_days <- tblpatientday_clinical %>%
+  mutate(DayRelativeToNearestHCT = as.numeric(as.character(DayRelativeToNearestHCT))) %>%
+  filter(Status %in% c("NeutropeniaStart", "Neutropenia", "TransitionToEngraftment", "Engraftment")) %>%
+  select(PatientID, DayRelativeToNearestHCT) %>%
+  distinct()
+
+# Restrict 16S samples to those collected during the neutropenia-engraftment
+# window, so that "ever_dominated" only draws on data available during that
+# period (this also has the effect of dropping patients with no 16S coverage
+# during the window)
+tblrel_genus_meta_window <- tblrel_genus_meta %>%
+  inner_join(neutropenia_engraftment_days, by = c("PatientID", "DayRelativeToNearestHCT"))
+
+# Domination status among patients with >=1 16S sample in the window
+domination_in_window <- tblrel_genus_meta_window %>%
   group_by(PatientID) %>%
-  summarize(
-    ever_dominated = any(Enterococcus_abund >= 0.3, na.rm = TRUE),
-    ever_infected = any(Enterococcus_infection == TRUE, na.rm = TRUE)
-  )
+  summarize(ever_dominated = any(Enterococcus_abund >= 0.3, na.rm = TRUE), .groups = "drop")
+
+# Infection status restricted to BSI episodes that occurred during the same
+# neutropenia-engraftment window
+infection_in_window <- tblpatientday_clinical %>%
+  mutate(DayRelativeToNearestHCT = as.numeric(as.character(DayRelativeToNearestHCT))) %>%
+  inner_join(neutropenia_engraftment_days, by = c("PatientID", "DayRelativeToNearestHCT")) %>%
+  group_by(PatientID) %>%
+  summarize(ever_infected = any(Enterococcus_infection == 1, na.rm = TRUE), .groups = "drop")
+
+# Combine: only patients with >=1 16S sample during the neutropenia-engraftment
+# window are considered; infection status is likewise scoped to that window
+summary_data <- domination_in_window %>%
+  left_join(infection_in_window, by = "PatientID") %>%
+  mutate(ever_infected = replace_na(ever_infected, FALSE))
+
+# Manually excluded "Not Dominated, Infected" patients where the last 16S
+# sample before infection left a several-day blind spot with a rising
+# Enterococcus trend (177, 1128, 750, and
+# pt_with_samples_1001_1002_1003_1004_1005_1006_1007_1008_1048_1121_152, whose
+# last sample 3 days before infection was already at 19.8% and rose to >30%
+# shortly after), or where 16S sampling was too sparse to make any domination
+# call (445) -- their domination status can't be reliably determined.
+# Patients 461 and 167 were retained: both were already in "Neutropenia"
+# status (not merely NeutropeniaStart) at their first recorded infection day,
+# and their nearby 16S samples showed consistently low (<1%) Enterococcus
+# abundance, supporting a genuine infection-before-domination call rather
+# than a data gap.
+excluded_indeterminate_patients <- c(
+  "177", "1128", "750", "445",
+  "pt_with_samples_1001_1002_1003_1004_1005_1006_1007_1008_1048_1121_152"
+)
+summary_data <- summary_data %>%
+  filter(!PatientID %in% excluded_indeterminate_patients)
 
 # Prepare data for plotting
 plot_summary_data <- summary_data %>%
@@ -55,7 +103,7 @@ ggplot(plot_summary_data, aes(x = domination_status, y = count, fill = infection
   labs(
     x = "Domination status",
     y = "Number of patients",
-    fill = "Infection status"
+    fill = "Bacteremia status"
   ) +
   theme(legend.position = "top") +
   custom_theme

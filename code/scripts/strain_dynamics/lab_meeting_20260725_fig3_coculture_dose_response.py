@@ -114,7 +114,7 @@ def main():
     plt.rcParams.update({
         "font.size": 9,
         "font.family": "sans-serif",
-        "font.sans-serif": ["Arial", "Helvetica", "DejaVu Sans"],
+        "font.sans-serif": ["Helvetica", "Arial", "DejaVu Sans"],
         "axes.linewidth": 0.8,
         "figure.facecolor": "white",
         "axes.facecolor": "white",

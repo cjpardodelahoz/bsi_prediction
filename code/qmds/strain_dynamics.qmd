@@ -875,4 +875,72 @@ dips non-monotonically at 64 µg/mL (0.38) before partially recovering at
 should be treated cautiously. Full values are in
 `fig4_growth_monococulture_stats.csv`.
 
+### Fig. 5 — CP18/ST18 vs CP30/ST736: growth curves in BHI (Experiment 1)
+
+**Data source:** Experiment 1 (antibiotic-free BHI monoculture), observed
+raw (blank-subtracted) OD~600~ data. For ST18 ("fast"), isolate **CP19** is
+used (not CP18, which represents ST18 in Fig. 1); for ST736 ("slow"),
+isolate **CP30** is used, as in every other figure.
+
+**Methods.** No AMiGA/GP fitting — at each observed timepoint, the mean
+and SD are computed directly across that isolate's 4 replicate wells. The
+resulting mean curve is already smooth (an average across replicates, not
+a single noisy well), plotted as a single line per isolate with a ± SD
+ribbon; both isolates share one set of axes. Frame has only the
+bottom/left spines (no full panel border).
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/amiga/bin/python3 \
+    code/scripts/strain_dynamics/lab_meeting_20260725_fig5_growth_curves.py
+```
+
+![Growth curves in BHI (Experiment 1), CP19/ST18 ("fast") vs CP30/ST736 ("slow"). Lines = mean OD~600~ across 4 replicate wells; ribbons = ± SD.](../../analyses/strain_dynamics/lab_meeting_20260725/figures/fig5_growth_curves.png){width=55%}
+
+**Interpretation.** CP19 (fast) begins its exponential rise earlier
+(~2.5 h) and climbs more steeply than CP30 (slow, ~3.5 h), reaching its
+peak OD~600~ of 0.93 by ~8 h and holding a long, essentially flat
+stationary phase before a very gradual decline to 0.86 by 24 h. CP30
+grows more slowly and shows a visible shoulder/second rise around 7–9 h
+before reaching its own (lower) peak of 0.78 at ~13 h, then similarly
+plateaus and declines gently to 0.74 by 24 h. The two curves never cross:
+CP19 leads CP30 throughout the whole time course, consistent with CP19
+(ST18) being the faster-growing, higher-yield strain in antibiotic-free
+BHI, matching the CP18-based Fig. 1 comparison qualitatively (fast > slow
+in both growth rate and max. OD) even though a different ST18 isolate is
+used here. Full per-timepoint values are in `fig5_growth_curves_stats.csv`.
+
+### Fig. 6 — CP18/ST18 vs CP30/ST736: growth curves in co-culture, 0 vs. 128 µg/mL ampicillin
+
+**Data source:** Experiment 5 raw (blank-subtracted) OD~600~ data,
+`CultureType == "coculture"` only, two panels stacked vertically: top =
+0 µg/mL (CP18: well A7 only, 1 replicate; CP30: wells A18/A19, 2
+replicates), bottom = 128 µg/mL (CP18: wells A10/A11; CP30: wells
+A22/A23, 2 replicates each) — same style as Fig. 5.
+
+**Methods.** No AMiGA/GP fitting, same convention as Fig. 5 — at each
+observed timepoint, the mean and SD are computed directly across each
+isolate's replicate wells (SD = 0 for CP18 at 0 µg/mL, which has only 1
+replicate well); single mean line + ± SD ribbon per isolate per panel,
+each panel titled with just its ampicillin concentration.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/amiga/bin/python3 \
+    code/scripts/strain_dynamics/lab_meeting_20260725_fig6_coculture_growth_curves.py
+```
+
+![Growth curves of CP18 ("fast", ST18) and CP30 ("slow", ST736) in co-culture (Experiment 5). Top: 0 µg/mL ampicillin. Bottom: 128 µg/mL ampicillin. Lines = mean OD~600~ across replicate wells; ribbons = ± SD.](../../analyses/strain_dynamics/lab_meeting_20260725/figures/fig6_coculture_growth_curves.png){width=55%}
+
+**Interpretation.** Without ampicillin (top), CP18 (fast) dominates
+throughout: it rises earlier, climbs far higher (peak OD~600~ 1.07 at
+~8 h vs. CP30's 0.49 at ~9 h), and the two curves never cross — CP18
+ends at 0.96 vs. CP30's 0.41 at 24 h, roughly a 2.3-fold difference. At
+128 µg/mL (bottom), the outcome flips: CP18 still rises first and
+briefly leads (peaking at 0.50 by ~6 h), but CP30 catches up and
+overtakes it by ~6–7 h, reaching a higher peak (0.58 at ~8 h) before both
+decline — CP18 declines far more steeply, ending at 0.20 vs. CP30's 0.43
+at 24 h. Ampicillin selection at 128 µg/mL is therefore sufficient to
+reverse the fast strain's large competitive advantage seen at 0 µg/mL,
+turning a ~2.3-fold CP18 lead into a ~2.1-fold CP30 lead by the end of the
+time course. Full per-timepoint values are in
+`fig6_coculture_growth_curves_stats.csv`.
 

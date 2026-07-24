@@ -77,9 +77,11 @@ custom_theme <- theme_minimal(base_size = 12) +
 p <- ggplot(summary_tbl, aes(x = ST_group, y = n, fill = classification)) +
     geom_col(position = "stack") +
     scale_fill_manual(
+        # fast/slow colors match the strain dynamics figures (Wong 2011
+        # colorblind-safe palette: warm vermillion = fast, cool blue = slow)
         values = c(
-            "fast_type"              = "#1A5276",
-            "slow_type"              = "#CB4335",
+            "fast_type"              = "#D55E00",
+            "slow_type"              = "#0072B2",
             "intermediate"           = "#D4AC0D",
             "insufficient_coverage"  = "grey70"
         ),

@@ -396,4 +396,249 @@ Of the 17,319 confirmed *E. faecium* genomes searched:
 | `intermediate` | 52 |
 | `insufficient_coverage` | 32 |
 
+### Overall pbp1B variation profile across the public collection
+
+#### Goal
+
+The 23-position framework above was built from a single within-patient comparison (Phase
+I, 14 genomes). Before relying on it as *the* description of pbp1B variation across 17,000+
+public genomes, it's worth checking directly whether deviation from the fast-type
+(1179C_ST18) reference really is concentrated at those 23 positions — i.e. a clean,
+**biallelic** fast/slow substitution pattern — or whether the protein varies more broadly
+and the 23-position framework is missing real variation.
+
+#### Methods
+
+`pbp1b_variation_profile.py` extends the same pairwise-alignment procedure used by
+`call_pbp1b_genotypes.py --faa` (global alignment, BLOSUM62, open_gap_score=-10,
+extend_gap_score=-0.5) to **every** one of the reference's 781 residue positions, not just
+the 23 diagnostic ones: for each position it tallies how many genomes' aligned residue
+differs from the 1179C_ST18 reference, and what that alternate residue is.
+
+Two filters are applied before tallying, both aimed at making sure the profile reflects
+genuine pbp1B sequence variation and not artifacts of the underlying genome collection or
+ORF calls:
+
+- **Species filter** — excludes the 176 non-*E. faecium* genomes from the caveat above (a
+  contaminating species' pbp1B ortholog would otherwise look like extreme, genome-wide
+  "variation" that has nothing to do with the fast/slow lineage-allele question).
+- **Quality filter** — excludes an additional 98 genomes with a partial/low-identity pbp1B
+  hit (`partial_hit == True`, i.e. `hit_pident < 90` or `hit_qcovhsp < 90`), on top of the 176
+  already excluded above. Fragmented or truncated ORF calls would otherwise contribute
+  essentially random noise at whatever positions they happen to cover.
+- **17,221 of 17,495** genomes searched pass both filters and are used below.
+
+At each position, the denominator (`n_covered`) only counts genomes whose alignment has a
+real (non-gap) residue on **both** sides of that column — this is what correctly handles
+indels (in particular the slow-type allele's ~92-residue insertion) without any fixed-length
+or fixed-offset assumption that could silently misattribute a position. The script also
+records the most common alternate residue at each position and what fraction of that
+position's mismatches it accounts for (`top_alt_frac`): a value near 1.0 means a clean,
+single discrete substitution (biallelic-like); a low value would mean the position is
+degenerate/noisy across many different residues.
+
+```{bash, eval=FALSE}
+conda activate biopython
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_molecular_resistance/pbp1b_variation_profile.sh document/tables
+# Output: analyses/efaecium_molecular_resistance/public_survey/pbp1b_variation_profile.tsv
+
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_variation_profile.R \
+    analyses/efaecium_molecular_resistance/public_survey/pbp1b_variation_profile.tsv \
+    analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv \
+    document/plots/pbp1b_variation_profile.png
+```
+
+Script: [code/scripts/efaecium_molecular_resistance/pbp1b_variation_profile.py](../scripts/efaecium_molecular_resistance/pbp1b_variation_profile.py),
+[code/scripts/efaecium_molecular_resistance/plot_pbp1b_variation_profile.R](../scripts/efaecium_molecular_resistance/plot_pbp1b_variation_profile.R)
+
+#### Results
+
+![Per-residue *Pbp1B* mismatch frequency across 17,221 confirmed *E. faecium* public genomes (quality-filtered), relative to the 1179C_ST18 fast-type reference. "Slow-type" (dark blue): the 21 shared diagnostic positions from Phase I. "Other" (grey): the two patient-private positions (189, 218) plus all remaining 758 positions. Dashed line: the empirical slow-type frequency among classified genomes. Domain shading follows HMM-validated Pfam boundaries.](../../document/plots/pbp1b_variation_profile.png)
+
+The 21 "slow-type" positions cluster tightly between 22–30% mismatch (median 29.6%),
+matching the empirical slow-type frequency (dashed line) almost exactly, and at every one of
+them a single alternate residue accounts for effectively all mismatches (`top_alt_frac`
+0.999–1.000). The remaining 760 "other" positions are overwhelmingly invariant (median
+mismatch frequency 0%). Together this **confirms the biallelic picture**: where pbp1B does
+vary across the public collection, it varies almost entirely as the same linked fast/slow
+allele block identified in Phase I, not as scattered, independent substitutions.
+
+Two refinements, however, are worth flagging:
+
+- **Position 218** (one of the two "patient-private" positions) mismatches the reference at
+  **34.1%** of genomes — as high as the shared diagnostic positions, and entirely accounted
+  for by the same "K" residue documented for novel-ST in Phase I. This position isn't actually
+  rare in the wider population; "patient-private" only meant it didn't distinguish ST736 from
+  ST789 in the original 2-patient comparison. It does not change any classification (position
+  218 is still correctly excluded from `classify()`'s shared-position set), but it does mean
+  this position is a common, real polymorphism, not a private curiosity.
+- **Four additional positions** outside the 23-position set show elevated, non-noise mismatch
+  frequencies, each with a single clean alternate residue (`top_alt_frac` ≥ 0.80):
+  **V339I** (10.5%), **A518S** (9.5%), **I23V** (6.2%), and **M1L** (2.7%). The first three
+  sit well within the (or adjacent to the) transglycosylase/transpeptidase domains and look
+  like genuine, independently segregating polymorphisms not linked to the fast/slow lineage
+  allele. **M1L** is likely an artifact rather than true variation: an initiator-codon
+  position mismatch is the expected signature of an alternative bacterial start codon (e.g.
+  Prodigal calling a GTG/TTG start and reporting its literal translation rather than the
+  enforced initiator methionine), not a biological substitution at the mature protein's first
+  residue, so it should not be over-interpreted as a real polymorphism.
+
+None of these refinements affect the fast/slow classification calls above — they were found
+by scanning every position, not just the 23 used by `classify()` — but they show the protein
+does carry a small amount of real variation beyond the 23-position framework, concentrated at
+a handful of specific sites rather than being spread diffusely across the sequence.
+
+---
+
+## Phase V — pbp1B lineage-allele association with sample source (blood vs. stool)
+
+### Goal
+
+Test whether the fast/slow-type classification (Phase III/IV) is over-represented in blood
+(bloodstream infection) isolates relative to stool/fecal (gut colonization) isolates among
+the public *E. faecium* genomes.
+
+### Methods
+
+#### Filtering
+
+Genomes are restricted to: (1) confirmed *E. faecium* (manifest `species` column); (2)
+`sample_source_std` of either `blood` or `feces_stool` (both are already 100%
+`host_origin == human` in this collection); (3) `classification` of `fast_type` or
+`slow_type` — genomes called `intermediate` or `insufficient_coverage` are excluded from
+the association test itself (there is no fast/slow call to test), but are reported
+separately as a QC check.
+
+**Note on `hospital_associated`:** the original plan was to also restrict to
+`hospital_associated == "yes"`. This was dropped after checking the data directly: *every*
+one of the 1,059 `feces_stool` genomes carries `hospital_associated == "unknown"`, not `no`
+— the field appears to simply never have been populated for the fecal-source collections
+(Mills et al. + RefSeq stool isolates), rather than confirming those genomes are
+non-hospital/community samples. Applying the filter as originally planned would silently
+drop the entire stool group (leaving 2,002 blood genomes and 0 stool genomes) and make the
+comparison impossible, so it was not applied to either group.
+
+#### Test
+
+A logistic regression (`classification ~ source`, binomial family) testing for an
+association between sample source and pbp1B lineage-allele type, reporting the odds ratio
+for slow-type in blood vs. stool. A two-sided Fisher's exact test on the same 2×2 (source ×
+classification) contingency table was also run as a cross-check — with a single binary
+predictor and no covariates the two approaches are mathematically near-equivalent, and
+indeed gave essentially identical estimates (logistic regression: OR = 2.00, 95% CI
+1.69–2.37, p = 1.9 × 10⁻¹⁵; Fisher's exact: OR = 2.00, 95% CI 1.68–2.38, p = 4.5 × 10⁻¹⁶),
+so the logistic regression result is reported below.
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/test_pbp1b_source_association.R \
+    analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv \
+    document/tables/efaecium_public_genome_manifest.csv \
+    document/plots/pbp1b_source_association.png \
+    analyses/efaecium_molecular_resistance/public_survey/pbp1b_source_association.tsv
+```
+
+Script: [code/scripts/efaecium_molecular_resistance/test_pbp1b_source_association.R](../scripts/efaecium_molecular_resistance/test_pbp1b_source_association.R)
+
+### Results
+
+3,054 confirmed *E. faecium* genomes have `sample_source_std` of `blood` (n=1,999) or
+`feces_stool` (n=1,055). Of these, 3,039 are classified `fast_type`/`slow_type` (15 excluded
+as `intermediate`/`insufficient_coverage`, roughly evenly split between sources):
+
+| Source | Fast-type | Slow-type | % slow-type |
+|---|---|---|---|
+| Blood | 1,254 | 733 | 36.9% |
+| Stool | 814 | 238 | 22.6% |
+
+![Proportion of *E. faecium* genomes classified fast-type vs. slow-type by sample source (blood vs. stool). Slow-type is significantly enriched in blood relative to stool.](../../document/plots/pbp1b_source_association.png)
+
+Slow-type is significantly enriched among blood isolates relative to stool isolates
+(logistic regression, p = 1.9 × 10⁻¹⁵; OR = 2.00, 95% CI 1.69–2.37): blood genomes are
+roughly twice as likely to carry the slow-type pbp1B allele as stool genomes. This is an
+association only — the public collection is an opportunistic sample of deposited genomes,
+not a matched cohort, so this does not establish that the slow-type allele itself causes or
+contributes to invasiveness, only that it co-occurs with a bloodstream source more often
+than expected by chance.
+
+---
+
+## Phase VI — Temporal trend in pbp1B lineage-allele frequency
+
+### Goal
+
+Test whether the frequency of the slow-type pbp1B allele among public *E. faecium* genomes
+has changed over time, overall and separately for blood vs. stool sources.
+
+### Methods
+
+#### Filtering
+
+Genomes are restricted to: (1) confirmed *E. faecium*; (2) `host_origin == "human"`, per
+the request to look at "human associated years" only (this excludes environmental/food/
+animal/laboratory-reference genomes, which are not relevant to a clinical temporal trend);
+(3) `classification` of `fast_type` or `slow_type`.
+
+#### Collection year parsing
+
+The manifest's `collection_year` field is not always a single year:
+
+- Plain 4-digit years (the large majority) are used as-is.
+- **282** genomes only have a year *range* (all `"2020-2023"`) rather than a specific year.
+  These are assigned the **midpoint** of the range (2021.5) as a representative year. The
+  range is narrow (3 years) relative to the 5-year sliding window used below, so this
+  introduces only modest smearing rather than a strong bias.
+- **108** genomes have no collection year at all and are excluded (no way to place them in
+  time).
+- **1** genome has `collection_year == "1900"` and is excluded as a near-certain database
+  placeholder rather than a genuine collection date — it is an isolated single point 54
+  years before the next-earliest real value in the entire collection (1954), with no
+  biological plausibility as an actual sequenced isolate's collection year.
+
+This leaves 15,224 dated, human-associated, fast/slow-classified genomes spanning 1957–2025.
+
+#### Sliding window
+
+A 5-year-wide sliding window (center ± 2 years), stepping by 1 year, computed separately
+for all human genomes, blood genomes only, and stool genomes only. Each window reports the
+frequency of `slow_type` among `fast_type`/`slow_type` genomes plus a Wilson score 95% CI,
+and is only plotted once it contains at least 15 genomes (to avoid unstable estimates from
+sparse early-year windows).
+
+```{bash, eval=FALSE}
+conda activate r-4.4.2
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_temporal_trend.R \
+    analyses/efaecium_molecular_resistance/public_survey/public_pbp1b_genotypes.tsv \
+    document/tables/efaecium_public_genome_manifest.csv \
+    document/plots/pbp1b_temporal_trend.png \
+    analyses/efaecium_molecular_resistance/public_survey/pbp1b_temporal_trend.tsv
+```
+
+Script: [code/scripts/efaecium_molecular_resistance/plot_pbp1b_temporal_trend.R](../scripts/efaecium_molecular_resistance/plot_pbp1b_temporal_trend.R)
+
+### Results
+
+![**Top:** sliding-window (5-year) frequency of the pbp1B slow-type allele among public human-associated *E. faecium* genomes, 1999–2025, shown overall ("All human") and separately for blood and stool sources. **Bottom:** the number of blood and stool genomes contributing to each window, on the same year axis, showing that both the blood and stool sample sizes vary substantially over time and are far from constant.](../../document/plots/pbp1b_temporal_trend.png)
+
+**On denominators:** the frequency for each group (All human / Blood / Stool) in a given window is calculated using *that group's own genome count in that window* as the denominator — not a shared or pooled denominator. The bottom panel shows those denominators directly: blood is not thinly sampled during its ~57–59% frequency peak (2012–2016) — quite the opposite, this is the single best-sampled period for blood in the whole collection (up to ~1,150 blood genomes per window, versus only a few dozen in the early 2000s). So the ~59% figure isn't an artifact of a small, noisy sample; it comes from one of the largest blood sample sizes in the dataset. Blood sampling then falls off sharply after ~2018 while stool sampling ramps up over the same period — a reminder that the two source curves are not sampled evenly across years, and comparisons at the sparsely-sampled edges of the time series (e.g., 2000 or 2025) are much less reliable than in the well-sampled middle years.
+
+There is a clear temporal trend, not a stable baseline: slow-type frequency was low
+(roughly 5–15%) through the early 2000s, rose sharply from the mid-2000s to a peak around
+2013–2015 (~39% overall; ~57–59% in blood alone), then declined through the early 2020s back
+toward 20% or below. The blood-source curve tracks the same rise-and-fall shape as the
+overall trend but consistently sits well above it — and above the stool curve — across
+almost the entire time series, consistent with the Phase V finding that slow-type is
+enriched in blood relative to stool. The gap between blood and stool frequency is largest
+during the 2008–2015 peak (blood exceeding stool by roughly 25–30 percentage points) and
+narrows toward the more recent years, where the two curves largely overlap.
+
+Because the public collection is an opportunistic aggregate of many independent studies
+(not a systematic surveillance dataset), this temporal pattern could reflect a genuine
+shift in the circulating slow-type lineage's prevalence, a change in which STs/clones
+happened to be sequenced and deposited in different years, or both — the collection-year
+trend and the source (blood/stool) trend are observational associations, not a controlled
+longitudinal design.
+
 

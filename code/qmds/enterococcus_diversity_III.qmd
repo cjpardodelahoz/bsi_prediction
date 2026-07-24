@@ -879,69 +879,11 @@ VanA cluster genes (vanA/H/R/S/X/Y/Z) were confirmed in all genomes, consistent 
 
 #### Prong 4c — Class A PBP within-patient amino acid comparison
 
-**Nomenclature note.** The *E. faecium* DO reference genome (annotated by Prokka) uses the gene names `ponA`, `pbp1B`, `pbpA`, `pbp2B`, `pbp2B2`, `pbp2A`, and `pbp5`. These map to the classical *E. faecalis* PBP nomenclature (Arbeloa et al., *J. Bacteriol.* 2004) as follows:
+This analysis (pbp1B/PbpF and other class A PBP within-patient comparisons, including the
+23-position pbp1B mismatch detail table) has moved to its own document, where it is also
+extended to a MAG-wide and public-genome-wide pbp1B lineage-allele survey:
 
-| DO RefSeq / Prokka | Class | *E. faecalis* equivalent | MW (~kDa) | Function |
-|---|---|---|---|---|
-| ponA | A | PonA | 85–87 | Primary transglycosylase/transpeptidase |
-| **pbp1B** | **A** | **PbpF** | **79–80** | **Second class A PBP; PBP5 cooperation partner** |
-| pbpA | A | PbpZ | 87–89 | Third class A PBP |
-| pbp5 | B | Pbp5 | 73–74 | Low-affinity; intrinsic ampicillin resistance |
-| pbp2B | B | PbpB | 81 | Essential class B (cell division) |
-| pbp2A | B | PbpA | 78 | Class B transpeptidase |
-
-Both species share the same genes — the DO annotation simply renamed them. The cross-species complementation evidence (Arbeloa et al.) confirms pbp1B ↔ pbpF direct orthology.
-
-We extracted the protein sequences for all class A PBPs and cell wall enzymes annotated by Prokka in the *E. faecium* DO reference, then ran BLASTp all-vs-all per gene across the 14 genomes to compare the within-patient ST pairs.
-
-![Within-patient pairwise AA identity for PBPs and cell wall enzymes. Mismatches > 0 are labelled with % identity and AA count. Dashed line separates PBPs (above) from cell wall enzymes (below).](../../analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png)
-
-**Key findings:**
-
-- **ponA (PBP1, transglycosylase/transpeptidase)** is 100% identical across all within-patient comparisons — the primary peptidoglycan polymerase is fully conserved.
-- **pbp1B (= PbpF)** is the most divergent PBP: 22–23 AA differences in both patients (~97% identity). Detailed position-level analysis (see below) reveals that 21 of these 22 positions are shared between both patient comparisons, indicating the divergence reflects **ST-lineage alleles** predating co-colonisation, not within-patient evolution.
-- **pbp2B2** is absent from all ST736 genomes (both hifiasm and Plasmidsaurus); it is only present in ST18 and ST789 — an ST-specific gene.
-- **pbp5** is 100% identical between ST18 and ST736 (patient 1179) but has 2 AA differences between the novel ST and ST789 (patient 1044), indicating distinct pbp5 alleles between the two patients' STs.
-- **pbp2A, pbpA** show minor divergence (1–2 AA) between STs but are otherwise conserved.
-- **pbp2B** is 100% identical ST18 vs ST736 but diverges by 8 AA between novel ST and ST789.
-- Mur biosynthesis enzymes (murA–G) are largely identical; murF carries the most divergence (4 AA, ST18 vs ST736).
-- **lrgA** (murein hydrolase regulator) has 2 AA differences between ST18 and ST736 in patient 1179.
-
-##### pbp1B / PbpF mismatch detail
-
-Position-level pairwise alignment of pbp1B sequences across the four STs reveals a remarkable pattern:
-
-**21 of 22 mismatch positions are identical between both patient comparisons.** ST18 and the novel ST carry the same amino acid at all 21 shared sites; ST736 and ST789 each carry different amino acids from the ST18/novel-ST allele (though ST736 and ST789 differ from each other). Only 1 position is unique to each patient (position 189 in patient 1179; position 218 in patient 1044). This is consistent with ST18/novel-ST and ST736/ST789 each representing distinct pbp1B lineage alleles inherited before co-colonisation.
-
-The 22 mismatch positions span both the N-terminal transglycosylase module (positions 41–218) and the C-terminal transpeptidase module (positions 341–778). The complete position table:
-
-| Pos | ST18 / NovelST | ST736 (1179) | ST789 (1044) | Shared? | Motif |
-|----:|:---:|:---:|:---:|:---:|:---:|
-| 41  | M | K | L | ✓ | — |
-| 68  | A | N | E | ✓ | — |
-| 177 | I | A | V | ✓ | — |
-| 185 | Y | I | H | ✓ | — |
-| 189 | D | N | D | **1179 only** | — |
-| 193 | A | T | T | ✓ | — |
-| 218 | A | A | R | **1044 only** | — |
-| 341 | D | Y | E | ✓ | — |
-| 366 | V | Y | I | ✓ | — |
-| 372 | N | T | T | ✓ | — |
-| 446 | I | K | V | ✓ | — |
-| 463 | E | Q | K | ✓ | — |
-| 604 | A | E | E | ✓ | — |
-| 613 | A | N | V | ✓ | — |
-| 623 | K | E | N | ✓ | — |
-| 665 | K | N | Q | ✓ | — |
-| 685 | K | I | N | ✓ | — |
-| 687 | D | N | E | ✓ | — |
-| 696 | E | E | D | ✓ | — |
-| 714 | P | G | A | ✓ | — |
-| 771 | Q | N | P | ✓ | — |
-| 772 | A | Q | E | ✓ | — |
-| 778 | E | P | D | ✓ | **SXXK(776)** |
-
-Position 778 deserves particular attention: it falls within the transpeptidase active-site SXXK motif (S776-D777-**E778**-K779). In ST18/novel-ST the motif reads SDEK; in ST736 it reads SDPK (E→P), and in ST789 it reads SDDK (E→D). Arbeloa et al. (2004) demonstrated that the transpeptidase catalytic serine of PbpF (Ser402 in *E. faecalis*, corresponding to Ser776 in *E. faecium* numbering) is **not required** for PBP5-mediated cephalosporin resistance — the glycosyltransferase module is the essential function. The E778 change is therefore unlikely to abolish PbpF function, but it may affect the affinity for penicillin-class beta-lactams at the transpeptidase active site.
+→ [efaecium_molecular_resistance.qmd](efaecium_molecular_resistance.qmd)
 
 #### Prong 4d — Cell wall gene survey
 
@@ -1207,6 +1149,8 @@ The within-*E. faecium* fractions above treat the two-strain combined reference 
 *E. faecium* dominates the recoverable microbiome at all but one timepoint (1044E, 23%). The two methods agree closely except for the minority ST at 1179I (ST18: 2.9% vs. 6.2%), where the higher all-primary estimate is inflated by mapq = 0 cross-mapping from the dominant ST736 (see mapq distribution above).
 
 ![*E. faecium* strain abundance as a fraction of the whole non-host microbiome, stratified by strain. Denominator is exact retained read counts from GRCh38 host depletion. Top row: mapq ≥ 40 + proportional redistribution of ties. Bottom row: all primary alignments.](../../document/plots/efaecium_microbiome_fraction.png)
+
+> **Note:** A standalone, presentation-ready version of the patient 1179 mapq-adjusted panel above (recolored to the fast/slow ST18/ST736 palette used in `strain_dynamics.qmd`) is generated by `code/scripts/enterococcus_diversity_III/plot_1179_strain_abundance_fastslow.R`, saved to `document/plots/patient1179_strain_abundance_fastslow.pdf`.
 
 #### Blind short-read MLST pileup analysis (Step 5f)
 

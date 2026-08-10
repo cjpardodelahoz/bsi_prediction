@@ -70,6 +70,16 @@ sbatch code/scripts/bacteroides_pul/isabl1_mags_signalp_1-9999.sh # 6702650
 sbatch code/scripts/bacteroides_pul/isabl1_mags_signalp_10000-10360.sh # 6720114
 ```
 
+### PUL predictions across isabl1 metagenomes
+
+To respond to one of the CHM reviewers, I am now going to predict CGCs and PULs at the metagenomic level to do BSI risk analyses using this feature. Let's start the predictions:
+
+```{bash, eval=FALSE}
+sbatch code/scripts/bacteroides_pul/isabl1_metagenomes_dbcan.sh
+```
+
+The following metagenome-level CGC prediction indices failed: 6430724_40, 6430724_63, 6430724_1063, 6430724_1530, 6430724_1640, 6430724_1655, 6430724_1880, 6430724_2035.
+
 ### Comparing CGC content across bacterial families
 
 We start by compiling the results of the CGC predictions across all MAGs:
@@ -1563,4 +1573,3 @@ linearmodels_auc <- cv_auc_results_tbl %>%
   theme(legend.position = c(0.5, 0.25))
 
 ggsave("document/plots/linearmodels_auc.pdf", linearmodels_auc, width = 7, height = 5)
-```

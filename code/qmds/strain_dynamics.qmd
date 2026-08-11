@@ -14,13 +14,17 @@ Genomic and metagenomic context for those strains is described in detail in the
 
 ## Strain inventory
 
-The eight isolates used in this chapter include seven cultured isolates recovered from
+The isolates used in this chapter include seven cultured isolates recovered from
 patient 1179 stool samples (NM3M2L Plasmidsaurus batch; see
-[Phase VIII of the assembly QMD](enterococcus_diversity_III.qmd#phase-viii-isolate-genome-sequencing-and-validation))
-and one reference strain. For the patient isolates, MLST was performed on the
-Plasmidsaurus assemblies using the PubMLST *efaecium* scheme (7 loci: *adk*, *atpA*,
-*ddl*, *gdh*, *gyd*, *pstS*, *purK*). For CP1, ST was inferred by running `mlst` on the
-published genome (CP014449.1).
+[Phase VIII of the assembly QMD](enterococcus_diversity_III.qmd#phase-viii-isolate-genome-sequencing-and-validation)),
+one reference strain, and two isolates from patient 1044 (Experiment 4, below). For all
+of CP4, CP10, and the patient 1179 isolates, MLST was performed on Plasmidsaurus
+assemblies using the PubMLST *efaecium* scheme (7 loci: *adk*, *atpA*, *ddl*, *gdh*,
+*gyd*, *pstS*, *purK*) — CP4/CP10 from a second, patient-1044 Plasmidsaurus batch
+(**4Z3CX6**; see
+[Phase VIII.b](enterococcus_diversity_III.qmd#phase-viiib-validation-by-cultured-isolate-sequencing-patient-1044)).
+For CP1, ST was instead inferred by running `mlst` on the published genome
+(CP014449.1).
 
 | Isolate | ST     | Notes |
 |---------|--------|-------|
@@ -32,6 +36,8 @@ published genome (CP014449.1).
 | CP23    | ST18   | Confirmed by all 7 MLST loci |
 | CP30    | ST736  | Confirmed by all 7 MLST loci |
 | CP31    | ST736  | Confirmed by all 7 MLST loci |
+| CP4     | novelST | Patient 1044 isolate ([Experiment 4](#experiment-4-june-27-2026-growth-kinetics-of-patient-1044-isolates-bhi)). Confirmed by all 7 MLST loci (atpA-9, gdh novel variant `~1`; does not match any assigned ST — same novelST strain as CP8) |
+| CP10    | ST789 | Patient 1044 isolate ([Experiment 4](#experiment-4-june-27-2026-growth-kinetics-of-patient-1044-isolates-bhi)). Confirmed by all 7 MLST loci |
 
 ST18 and ST736 are the two co-colonising lineages documented in patient 1179. In the
 metagenome, ST18 was dominant at the first timepoint (sample C, ~90%) and was displaced
@@ -694,6 +700,98 @@ as monophasic, as in Experiments 2 and 4.
 > single replicate well (E2; well E1 excluded, see Well exclusions above), so its
 > growth-rate and plateau-OD estimates lack the within-condition replicate check
 > available for all other conditions in this experiment.
+
+---
+
+## Experiment 6 (July 22, 2026) — Ampicillin dose-response, patient 1044 isolates + CP1
+
+### Rationale
+
+Experiment 2 established that CP18 (ST18) and CP1 (ST17) are high-level ampicillin
+resistant but ultimately susceptible above 64–128 µg/mL, while CP30 (ST736) remained
+pan-resistant across the entire dilution series tested there (up to 256 µg/mL, the
+highest concentration used in that experiment). Here we extend the same dose-response
+design to the two patient 1044 lineages — CP4 (novelST) and CP10 (ST789) — alongside a
+repeat of CP1 (ST17), and push the dilution series four-fold higher (up to
+1024 µg/mL) to test whether either patient 1044 lineage shares, or even exceeds,
+CP30's resistance at concentrations beyond what Experiment 2 tested for any isolate.
+
+### Plate layout
+
+Measurements were performed in the same Tecan Spark 480-cycle (~3-min interval)
+configuration used for Experiments 4 and 5. Each isolate occupies two biological
+replicate rows. Ampicillin was prepared as a 2-fold dilution series spanning
+1024 → 8 µg/mL — four-fold higher than Experiment 2's series (256 → 2 µg/mL) at
+every step; column 10 = 0 µg/mL ctrl; column 11 is a blank (media only, no
+ampicillin, no bacteria).
+
+| Column | Ampicillin (µg/mL) | CP1 (ST17) | CP4 (novelST) | CP10 (ST789) |
+|--------|--------------------|------------|----------------|--------------|
+| 2      | 1024               | B2, C2     | D2, E2         | F2, G2       |
+| 3      | 512                | B3, C3     | D3, E3         | F3, G3       |
+| 4      | 256                | B4, C4     | D4, E4         | F4, G4       |
+| 5      | 128                | B5, C5     | D5, E5         | F5, G5       |
+| 6      | 64                 | B6, C6     | D6, E6         | F6, G6       |
+| 7      | 32                 | B7, C7     | D7, E7         | F7, G7       |
+| 8      | 16                 | B8, C8     | D8, E8         | F8, G8       |
+| 9      | 8                  | B9, C9     | D9, E9         | F9, G9       |
+| 10     | 0 (BHI ctrl)       | B10, C10   | D10, E10       | F10, G10     |
+| 11     | blank              | —          | —              | —            |
+
+Raw data: `data/lab_raw/growth/Growth_curve_efaecium_480_20260722.xlsx`
+
+Blank wells (column 11, all 6 rows) were screened for contamination/drift before
+fitting: all 6 stayed flat (OD~600~ 0.118–0.134 across the entire run), so no wells
+were excluded.
+
+### Methods
+
+Same AMiGA GP pipeline and pooling scheme as Experiment 2
+(`--pool-by "Isolate,Amp"`), but with the explicit `--interval 180` required for
+this run's 3-minute sampling (as in Experiments 4/5).
+
+```{bash, eval=FALSE}
+# 1. Convert to AMiGA format (blank-subtracted OD; mean of all column-11 wells)
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp6_convert.py
+
+# 2. Fit growth curves, pooling by isolate AND ampicillin concentration jointly
+#    (explicit --interval required, 3-min sampling)
+/Users/pardodc/miniconda3/envs/amiga/bin/amiga fit \
+    -i analyses/strain_dynamics/amiga/exp6 -o Exp6 \
+    --pool-by "Isolate,Amp" --interval 180 --sample-posterior --save-gp-data --verbose
+
+# 3. Generate figures + phase-parameter table
+/Users/pardodc/miniconda3/envs/homl3/bin/python3 \
+    code/scripts/strain_dynamics/amiga_exp6_plots.py
+```
+
+### Results
+
+![Raw OD~600~ (blank-subtracted) across the ampicillin dilution series, one panel per isolate. Colour scale: dark red = 1024 µg/mL → yellow = 8 µg/mL; blue = no-ampicillin BHI control. AMiGA GP fits overlaid as solid lines.](../../analyses/strain_dynamics/amiga/exp6/figures/exp6_raw_od.png){width=100%}
+
+![ln(OD/OD₀) across the ampicillin dilution series, one panel per isolate.](../../analyses/strain_dynamics/amiga/exp6/figures/exp6_ln_od.png){width=100%}
+
+![Specific growth rate μ(t) across the ampicillin dilution series, one panel per isolate, with detected phase peaks marked.](../../analyses/strain_dynamics/amiga/exp6/figures/exp6_growth_rate.png){width=100%}
+
+**Summary of ampicillin responses (observed max. OD~600~, raw blank-subtracted data, mean of 2 replicate wells — same convention as Fig. 2/Experiment 2):**
+
+| Isolate | ST      | 0 µg/mL | 8 | 16 | 32 | 64 | 128 | 256 | 512 | 1024 | Phenotype |
+|---------|---------|--------:|--:|---:|---:|---:|----:|----:|----:|-----:|-----------|
+| CP1  | ST17    | 0.934 | 0.890 | 0.883 | 0.864 | 0.853 | 0.731 | 0.260 | 0.076 | 0.026 | High-level resistant, but collapses sharply between 128 and 256 µg/mL (MIC ≈ 256 µg/mL) |
+| CP4  | novelST | 0.992 | 0.852 | 0.851 | 0.831 | 0.866 | 0.841 | 0.628 | 0.391 | 0.133 | High-level resistant (MIC > 256 µg/mL), sharp decline at 512 µg/mL |
+| CP10 | ST789   | 1.121 | 1.007 | 0.954 | 0.955 | 0.930 | 0.857 | 0.762 | 0.430 | 0.110 | High-level resistant (MIC > 256 µg/mL), most resistant of the three at 256 µg/mL |
+
+> **Caveat: CP1 dose-response differs from Experiment 2, in the direction of *more*
+> resistance here.** CP1 was already tested in Experiment 2, where it showed only a
+> modest yield reduction up to 64 µg/mL (max. OD 0.798, essentially unaffected) and
+> collapsed between 64 and 256 µg/mL (0.798 → 0.516 → 0.075). Here, in Experiment 6,
+> the same isolate retains noticeably more yield at every shared concentration —
+> 0.853 at 64 µg/mL (vs. 0.798), 0.731 at 128 µg/mL (vs. 0.516), and 0.260 at
+> 256 µg/mL (vs. 0.075) — i.e. CP1 appears *more* ampicillin-resistant in Experiment 6
+> than it did in Experiment 2. Also, I DIT NOT TAKE NOTES OF THIS EXPERIMENT ON TIME,
+SO THE CONCENTRATION RANGE MAY BE WRONG. REPEAT!!!
+
 
 ---
 

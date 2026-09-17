@@ -353,6 +353,11 @@ $$m_N = 0.84 \cdot m_{\text{ST789}} + 0.16 \cdot m_{\text{novel}}$$
 
 ### Tools
 
+The HPC prefixes and associated databases were provisioned by
+`code/scripts/efaecium_epigenomics/setup_envs.sh` (pbmm2) and
+`code/scripts/efaecium_epigenomics/setup_phase3_envs.sh` (DefenseFinder and
+PADLOC). Their conda environment definitions are versioned in `software/conda/`.
+
 | Tool | Version | Env | Notes |
 |------|---------|-----|-------|
 | pbmm2 | 26.1.99 | `pbmm2` conda env at `/data1/xavierj/carlos/envs/pbmm2` | PacBio HiFi aligner; preserves MM/ML and fi/ri/fp/rp tags in output BAM |
@@ -421,7 +426,7 @@ Output per sample: `phase1/ipdsummary/{sample}/{sample}_{contig}_modifications.g
 
 Resources: 16 CPUs, 32 GB RAM, 8 h.
 
-## Phase II — Motif discovery
+## Phase II — Motif discovery (pending Phase I)
 
 Motif discovery uses two independent signals to cross-validate findings across all modification types.
 
@@ -436,13 +441,6 @@ Motif discovery uses two independent signals to cross-validate findings across a
 **MEME/STREME** (optional, use if primary approaches disagree): de novo motif search on 20 bp windows flanking high-modification adenines vs. a length-matched unmodified background, with `--revcomp` and a genome-derived 2nd-order Markov background. **Caveats:** designed for TF binding sites (8–20 bp); poor palindrome handling; 4–6 bp motifs are at the lower resolution limit.
 
 Motifs are validated across the 5 *E. faecium* genomes: motifs shared across strains from ≥2 STs are classified as conserved and prioritised for functional annotation.
-
-Scripts: `code/scripts/efaecium_epigenomics/phase2_modkit_findmotifs.sh` and
-`code/scripts/efaecium_epigenomics/phase2_pbmotifmaker.sh` (both SLURM arrays 1–4).
-They read the Phase I mapQ ≥20 bedMethyl and mapQ ≥{20,0} ipdSummary GFF outputs,
-respectively, and write per-sample motif tables to
-`analyses/efaecium_epigenomics/phase2/modkit_findmotifs/` and
-`analyses/efaecium_epigenomics/phase2/pbmotifmaker/`.
 
 > **Note on 4mC:** `ipdSummary --identify m6A,m4C` will report 4mC sites directly; no separate run needed. If DefenseFinder/PADLOC (Phase III) identifies a predicted 4mC MTase whose motif does *not* appear in the GFF output, search the assembled chromosomes manually using the REBASE-predicted target motif and flag as undetected-but-predicted.
 
@@ -459,16 +457,7 @@ MTases are classified by type (Type I/II/IIC/III) and context (solitary vs. R-M-
 
 **Primary candidates for regulatory MTases:** solitary (orphan) MTases — no cognate REase encoded within ±5 genes.
 
-The patient-strain workflow is a three-step SLURM array (1–9):
-
-1. `code/scripts/efaecium_epigenomics/phase3_prokka.sh` annotates the nine
-  chromosome FASTAs from `misc_files/efaecium_epigenomics/phase3_chromosomes.tsv`
-  and writes Prokka outputs to `analyses/efaecium_epigenomics/phase3/prokka/`.
-2. `code/scripts/efaecium_epigenomics/phase3_defensefinder.sh` reads each
-  Prokka FAA and writes DefenseFinder results to
-  `analyses/efaecium_epigenomics/phase3/defensefinder/`.
-3. `code/scripts/efaecium_epigenomics/phase3_padloc.sh` reads the same FAA/GFF
-  pair and writes PADLOC results to `analyses/efaecium_epigenomics/phase3/padloc/`.
+Script: `code/scripts/efaecium_epigenomics/phase3_defensefinder_padloc.sh` (SLURM array 1–9)
 
 ---
 
@@ -477,21 +466,6 @@ The patient-strain workflow is a three-step SLURM array (1–9):
 DefenseFinder + PADLOC are run across all 1,910 public *E. faecium* genomes (Prokka protein FASTAs already available at `analyses/efaecium_public/prokka/`). MTase protein families are built by all-vs-all BLASTP + MCL clustering and classified as core (>90%), soft-core (>50%), accessory, or rare across all genomes and within the hospital-adapted clade (CC17/A1, defined by ST membership).
 
 Solitary MTases enriched in the hospital clade but absent in environmental/commensal clade B strains are the highest-priority candidates for hospital adaptation roles.
-
-Scripts:
-
-- `code/scripts/efaecium_epigenomics/phase4_defensefinder_public.sh` — SLURM
-  array 1–1910 over `analyses/efaecium_public/qc_pass_accessions.txt`; writes
-  per-genome calls to `analyses/efaecium_epigenomics/phase4/defensefinder/`.
-- `code/scripts/efaecium_epigenomics/phase4_padloc_public.sh` — matching SLURM
-  array; writes per-genome calls to
-  `analyses/efaecium_epigenomics/phase4/padloc/`.
-- `code/scripts/efaecium_epigenomics/phase4_aggregate_mtase.py` — combines
-  DefenseFinder calls with MLST and metadata into
-  `analyses/efaecium_epigenomics/phase4/mtase_summary.tsv`.
-- `code/scripts/efaecium_epigenomics/phase4_aggregate_padloc.py` — combines
-  PADLOC calls with MLST into
-  `analyses/efaecium_epigenomics/phase4/padloc_summary.tsv`.
 
 ---
 
@@ -556,6 +530,12 @@ The ranked candidate table and a genome-wide Manhattan plot of motif site positi
 | `phase1_modkit_pileup.sh` | 15050xxx (array 1–4) | ✅ All 4 completed |
 | `phase1_ipdsummary_pbi.sh` | array=1 (1044N) | ✅ Completed (128G, 8h; compressed manually) |
 | `phase1_ipdsummary_rerun.sh` | array=1-2 (1179C, 1179I) | ✅ Completed (64G, 16c, 12h) |
+
+The initial `phase1_ipdsummary.sh` runs were completed with two recovery scripts:
+`code/scripts/efaecium_epigenomics/phase1_ipdsummary_pbi.sh` re-used the existing
+bystrand-aligned BAM for 1044N after creating its missing FASTA and PacBio indexes,
+and `code/scripts/efaecium_epigenomics/phase1_ipdsummary_rerun.sh` re-ran 1179C and
+1179I with a project-local pbmm2 sort directory after `/tmp` was exhausted.
 
 ### 1a — modkit pileup (bedMethyl) output
 
@@ -829,6 +809,14 @@ The CC17/A1 classification used here is based on MLST ST membership from publish
 
 To validate the Phase IV findings with ground-truth phylogenetic clade assignments, DefenseFinder was re-run on the 73 *E. faecium* genomes from Lebreton et al. 2013 (*mBio* 4:e00534-13), which provides authoritative phylogeny-based clade labels (A1/A2/B/Rec). FASTA files were already available at `analyses/enterococcus_diversity/genomes/lebreton_2013/fasta/`. Prokka was run to generate FAA files; DefenseFinder was run with the same models as Phase IV.
 
+Scripts: `code/scripts/efaecium_epigenomics/phase4b_prokka_lebreton.sh` and
+`code/scripts/efaecium_epigenomics/phase4b_defensefinder_lebreton.sh` are SLURM
+arrays over the 73 accessions in `misc_files/efaecium_epigenomics/lebreton_accessions.txt`.
+They write Prokka and DefenseFinder calls under
+`analyses/efaecium_epigenomics/phase4b/`; the clade-level summary is generated by
+`code/scripts/efaecium_epigenomics/phase4b_aggregate_lebreton.py` as
+`analyses/efaecium_epigenomics/phase4b/lebreton_mtase_summary.tsv`.
+
 **Clade composition:** A1 + Rec + Reca = 23 CC17; A2 + B = 50 non-CC17 (119 excluded for unknown ST in Phase IV has no analogue here — all 73 have exact labels).
 
 Note: two A1 genomes (ST266/GCF_000239115.1 and ST325/GCF_000322245.1) lack the CCc marker in the Lebreton table but are classified A1 and are treated as CC17 here.
@@ -862,6 +850,17 @@ Note: two A1 genomes (ST266/GCF_000239115.1 and ST325/GCF_000322245.1) lack the 
 ---
 
 ## Results — Phase V: Functional annotation of GACNNNNNGTA motif sites
+
+The primary site-context results were generated by
+`code/scripts/efaecium_epigenomics/phase5_run.sh`, which runs
+`code/scripts/efaecium_epigenomics/phase5_motif_annotation.py` for the 1179I and
+1179C ST736 comparisons. Its per-site and enrichment outputs are written under
+`analyses/efaecium_epigenomics/phase5/`. The Phase V addenda use
+`perread_methylation_dut.py`, `perread_methylation_st18_dut.py`, and
+`cooccurrence_dut_methylation.py` for per-read MM/ML analyses, plus
+`dut_upstream_motif_check.py` and `dut_motif_all_public.py` for the DUT motif
+conservation tables. The HsdS prevalence analysis uses `hsds_identity_public.py` and
+the promoter-context analysis uses `dut_promoter_v2.py`.
 
 ### Motif scanning and gene context enrichment
 
@@ -1156,6 +1155,11 @@ Taken together: **SITE2 is in or adjacent to the DUT core promoter**, while **SI
 ---
 
 ## Results — Phase VI: IS element × methylation intersection
+
+`code/scripts/efaecium_epigenomics/phase6_run.sh` runs the two-sample workflow;
+`code/scripts/efaecium_epigenomics/phase6_is_intersection.py` intersects the ST736
+motif positions with ISEScan calls and writes the 1179C/1179I tables under
+`analyses/efaecium_epigenomics/phase6/`.
 
 ### GACNNNNNGTA site overlap with IS elements in ST736
 

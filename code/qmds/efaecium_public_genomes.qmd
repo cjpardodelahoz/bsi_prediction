@@ -47,6 +47,7 @@ free text pooled from hundreds of distinct NCBI/BioSample strings.
 8. Auto-scheme MLST (species + ST) for the Grieshop/Behr assemblies
 9. Compile the unified genome manifest across all three sources
 10. Homogenize `sample_source` into `host_origin`, `sample_source_std`, `pathogenicity`, and `hospital_associated`
+11. Call protein ORFs for every genome in the collection with Prodigal, for reuse across subprojects (e.g. the pbp1B lineage-allele HMM survey in `efaecium_molecular_resistance.qmd`)
 
 ### Output root
 
@@ -61,6 +62,7 @@ All outputs under `analyses/efaecium_public/`. Final manifest under
 | ncbi_jsonl_to_csv.py | custom | `python3` |
 | mlst | ≥2.23 | `mlst` |
 | pandas / openpyxl | any | `r-4.4.2` (used for local snippets) / `python3` |
+| Prokka (bundles Prodigal 2.6.3) | any | `prokka` |
 
 ---
 
@@ -371,6 +373,58 @@ indeterminate/unknown calls rather than being guessed.
 Output: same manifest file, four columns appended —
 `document/tables/efaecium_public_genome_manifest.csv`
 
+## Step 11 — Prodigal ORF calling
+
+Calls protein ORFs for every genome in the collection, so downstream
+subprojects can identify/extract genes of interest from a consistent,
+reusable set of predicted proteins without re-annotating genomes each time
+(e.g. the pbp1B lineage-allele HMM survey documented in
+`efaecium_molecular_resistance.qmd`).
+
+Two sources are combined rather than re-running everything from scratch:
+
+- **Core RefSeq QC-pass subset (1,910 genomes)**: ORFs are reused directly
+  from the existing `prokka_efaecium_pub.sh` reference-guided annotation run
+  (`analyses/efaecium_public/prokka/{accession}/{accession}.faa`). Prokka
+  calls Prodigal internally and its `.faa` output includes every predicted
+  ORF regardless of whether it matched the reference protein set, so no
+  fresh ORF-calling is needed for this subset.
+- **Mills et al. + Grieshop/Behr et al. additions (15,585 genomes)**: called
+  fresh with plain Prodigal (not Prokka) via a chunked SLURM array
+  (`prodigal_efaecium_public.sh`). At this collection size, full Prokka
+  annotation (BLAST/HMM product typing, tRNA/rRNA scanning) would be far
+  slower than needed just to get predicted protein sequences — Prodigal
+  alone gives the same underlying ORF calls in a fraction of the time.
+  Genomes are chunked 25-per-array-task (624 tasks total) to stay well
+  under the cluster's `MaxArraySize` and to amortize per-task scheduling
+  overhead for a task this fast; each task requests minimal resources
+  (1 CPU, 1G memory, 15 min) since Prodigal is single-threaded and
+  lightweight.
+
+Scripts:
+[code/scripts/efaecium_public/make_prodigal_genome_list.sh](../scripts/efaecium_public/make_prodigal_genome_list.sh) (builds the Mills + Grieshop/Behr input list),
+[code/scripts/efaecium_public/prodigal_efaecium_public.sh](../scripts/efaecium_public/prodigal_efaecium_public.sh) (array job)
+
+```{bash}
+# Build the input genome list (login node, no sbatch needed)
+ssh pardodc@islogin01.mskcc.org \
+  "bash /data1/xavierj/carlos/bsi_prediction/code/scripts/efaecium_public/make_prodigal_genome_list.sh"
+
+# Submit the chunked array job
+source hpc_helpers.sh
+hpc-sync-submit code/scripts/efaecium_public/prodigal_efaecium_public.sh
+# then, on HPC:
+N=$(wc -l < analyses/efaecium_public/prodigal_genome_list.tsv)
+CHUNK=25
+NTASKS=$(( (N + CHUNK - 1) / CHUNK ))
+sbatch --array=1-${NTASKS}%100 --chdir=/data1/xavierj/carlos/bsi_prediction \
+    code/scripts/efaecium_public/prodigal_efaecium_public.sh
+```
+
+Outputs:
+- `analyses/efaecium_public/prokka/{accession}/{accession}.faa` — core RefSeq subset (1,910 genomes, reused)
+- `analyses/efaecium_public/prodigal/{accession}.faa` — Mills + Grieshop/Behr additions (15,585 genomes, fresh)
+
 ---
 
 ## Results
@@ -421,4 +475,8 @@ genomes:
 |---|---|
 | yes | 10,622 |
 | unknown | 4,951 |
+
+Prodigal ORF calling (Step 11): 17,495/17,495 genomes have a predicted-protein
+FASTA available (1,910 reused from Prokka + 15,585 called fresh via the
+`prodigal_efaecium_public.sh` array job, 0 failures).
 

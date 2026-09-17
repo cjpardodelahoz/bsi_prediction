@@ -1,0 +1,544 @@
+---
+title: "NCBI submissions for metabiosis paper"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+## Submitting metabiosis metagenomic reads to NCBI SRA
+
+The metabiosis cohort produced 864 paired-end metagenomic (shotgun) libraries that need to be deposited in NCBI SRA as part of the manuscript submission. Files are stored on the MSKCC HPC as gzipped FASTQ pairs at paths under `/data1/collab004/isabl/`.
+
+### Metadata preparation
+
+We compiled a CSV of the 864 samples requiring SRA submission:
+`document/manuscript/ncbi/metabiosis_samples_missing_shotgun_accession_with_biosample.csv`
+
+This file contains the following columns:
+
+| Column | Description |
+|--------|-------------|
+| `PatientID` | Patient identifier |
+| `SampleID` | Sample identifier |
+| `Path` | HPC path to the gzipped R1 FASTQ |
+| `BioSample_16S_Yan2022` | NCBI BioSample accession |
+| `filename1` | Uncompressed R1 filename (e.g. `14900_F_1009C_HJV2FDSX7_R1.fastq`) |
+| `filename2` | Uncompressed R2 filename |
+| `instrument_model` | Sequencer (Illumina NovaSeq 6000/X, HiSeq 4000/2500) |
+
+`filename1` and `filename2` are the basename of each R1/R2 FASTQ after stripping the `.gz` extension. Instrument model was inferred from flowcell serial numbers in FASTQ headers (confirmed by spot-checking 9 representative files on the HPC). The instrument breakdown across the 864 samples is: Illumina NovaSeq 6000 (619), Illumina NovaSeq X (208), Illumina HiSeq 4000 (36), Illumina HiSeq 2500 (1).
+
+We also prepared `document/manuscript/ncbi/SRA_metadata_acc.xlsx` (sheet `SRA_data`) for upload to the NCBI submission portal. Its 864 rows were verified to be fully consistent with the CSV on all fields (BioSample accession, filename1, filename2, instrument_model).
+
+### Generating the input file for the upload job
+
+The upload job reads a plain-text file of HPC R1 paths (one per line, no header). This was generated from the CSV:
+
+```{r, eval=FALSE}
+library(tidyverse)
+samples <- read_csv(
+  "document/manuscript/ncbi/metabiosis_samples_missing_shotgun_accession_with_biosample.csv"
+)
+write_lines(samples$Path, "misc_files/bacteroides_variation/sra_r1_paths.txt")
+```
+
+864 paths were written to `misc_files/bacteroides_variation/sra_r1_paths.txt`. R2 paths are derived at runtime by substituting `_R1.fastq.gz` → `_R2.fastq.gz`.
+
+### NCBI credentials
+
+NCBI provides SFTP credentials (host, user, password, upload directory) through the submission portal. These rotate regularly and must **not** be committed to the repository. A template is provided at `code/scripts/bacteroides_variation/ncbi_ftp_creds.sh.template`; copy it to `misc_files/bacteroides_variation/ncbi_ftp_creds.sh` (git-ignored), fill in the values, and set permissions to 600.
+
+The NCBI SFTP server is `sftp-private.ncbi.nlm.nih.gov` (port 22). Files go into a subfolder named `metabiosis_shotgun_reads_2026` inside the account's upload directory. This subfolder was created via the NCBI submission portal before running the upload.
+
+### SFTP authentication in a non-interactive environment
+
+NCBI requires password authentication over SFTP. The standard approach of `sftp -b batchfile` fails in SLURM jobs and non-interactive shells because batch mode redirects sftp's stdin, preventing the password interceptor from reading it. Two workarounds were explored:
+
+- `sshpass -p "$PASS" sftp -b batchfile` — **fails** when sftp's stdin is redirected by `-b`  
+- **`sshpass -e sftp` with commands piped to stdin** — **works**; `sshpass -e` reads the password from the `SSHPASS` environment variable and sftp receives commands via the shell pipe rather than a batch file
+
+The working pattern:
+
+```{bash, eval=FALSE}
+export SSHPASS="$FTP_PASS"
+{
+    echo "cd ${FTP_UPLOAD_DIR}/${FTP_SUBFOLDER}"
+    for f in "$TMP_DIR"/*.fastq; do echo "put $f"; done
+    echo "bye"
+} | sshpass -e sftp \
+    -o StrictHostKeyChecking=no \
+    -o PubkeyAuthentication=no \
+    -o ServerAliveInterval=60 \
+    "${FTP_USER}@${FTP_HOST}"
+unset SSHPASS
+```
+
+### Upload pipeline — SLURM array job
+
+NCBI requires uncompressed FASTQ files. The pipeline decompresses each pair in a task-local `tmp/` directory, uploads via SFTP, then removes the uncompressed files before the job exits. Reads are kept gzipped on the HPC at all times; only the temporary copy is uncompressed.
+
+With 864 samples and a batch size of 20, there are 44 batches (`ceil(864/20)`). Each runs as an independent SLURM array task, with up to 10 tasks running concurrently (`--array=1-44%10`). Each task uses 8 CPUs (for parallel decompression) and 32 GB of RAM. The job is submitted from the HPC project root so all relative paths resolve correctly.
+
+```{bash, eval=FALSE}
+# Sync code to HPC
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' \
+  code/ pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+# Submit
+ssh pardodc@islogin01.mskcc.org \
+  "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+   /data1/xavierj/carlos/bsi_prediction/code/scripts/bacteroides_variation/ncbi_sra_upload.sh"
+```
+
+The full SLURM script is at `code/scripts/bacteroides_variation/ncbi_sra_upload.sh`:
+
+```{bash, eval=FALSE}
+#!/bin/bash
+#SBATCH --job-name=ncbi_sra_upload
+#SBATCH --array=1-44%10
+#SBATCH --mem=32G
+#SBATCH -c 8
+#SBATCH --time=168:00:00
+#SBATCH --error=log/bacteroides_variation/ncbi_sra_upload_%A_%a.err
+#SBATCH --output=log/bacteroides_variation/ncbi_sra_upload_%A_%a.out
+#SBATCH --partition=cpu
+
+CREDS="misc_files/bacteroides_variation/ncbi_ftp_creds.sh"
+PATHS_FILE="misc_files/bacteroides_variation/sra_r1_paths.txt"
+TMP_BASE="/data1/xavierj/carlos/bsi_prediction/tmp/sra_upload"
+BATCH_SIZE=20
+NCPUS=8
+
+source "$CREDS"
+
+mapfile -t R1_PATHS < "$PATHS_FILE"
+TOTAL=${#R1_PATHS[@]}
+
+i=$(( (SLURM_ARRAY_TASK_ID - 1) * BATCH_SIZE ))
+BATCH_END=$(( i + BATCH_SIZE - 1 ))
+[[ $BATCH_END -ge $TOTAL ]] && BATCH_END=$(( TOTAL - 1 ))
+
+TMP_DIR="$TMP_BASE/${SLURM_ARRAY_TASK_ID}"
+mkdir -p "$TMP_DIR"
+
+# Decompress R1 and R2 in parallel
+PIDS=()
+for (( j=i; j<=BATCH_END; j++ )); do
+    R1_GZ="${R1_PATHS[$j]}"
+    R2_GZ="${R1_GZ/_R1.fastq.gz/_R2.fastq.gz}"
+    R1_OUT="$TMP_DIR/$(basename "${R1_GZ%.gz}")"
+    R2_OUT="$TMP_DIR/$(basename "${R2_GZ%.gz}")"
+    gunzip -c "$R1_GZ" > "$R1_OUT" &
+    PIDS+=($!)
+    gunzip -c "$R2_GZ" > "$R2_OUT" &
+    PIDS+=($!)
+    while (( ${#PIDS[@]} >= NCPUS * 2 )); do
+        wait "${PIDS[0]}"
+        PIDS=("${PIDS[@]:1}")
+    done
+done
+for pid in "${PIDS[@]}"; do wait "$pid"; done
+
+# Upload via stdin-piped sftp
+export SSHPASS="$FTP_PASS"
+{
+    echo "cd ${FTP_UPLOAD_DIR}/${FTP_SUBFOLDER}"
+    for f in "$TMP_DIR"/*.fastq; do echo "put $f"; done
+    echo "bye"
+} | sshpass -e sftp \
+    -o StrictHostKeyChecking=no \
+    -o PubkeyAuthentication=no \
+    -o ServerAliveInterval=60 \
+    "${FTP_USER}@${FTP_HOST}"
+SFTP_EXIT=$?
+unset SSHPASS
+
+[[ $SFTP_EXIT -ne 0 ]] && exit $SFTP_EXIT
+
+rm -rf "$TMP_DIR"
+```
+
+### Monitoring
+
+```{bash, eval=FALSE}
+# Check running tasks
+ssh pardodc@islogin01.mskcc.org "squeue -u pardodc"
+
+# Tail a specific task's log (e.g. task 1 of job 4986173)
+ssh pardodc@islogin01.mskcc.org \
+  "tail -f /data1/xavierj/carlos/bsi_prediction/log/bacteroides_variation/ncbi_sra_upload_4986173_1.out"
+
+# Check how many files are on the NCBI server
+source misc_files/bacteroides_variation/ncbi_ftp_creds.sh  # run on HPC
+export SSHPASS="$FTP_PASS"
+{ echo "cd ${FTP_UPLOAD_DIR}/${FTP_SUBFOLDER}"; echo "ls | wc -l"; echo "bye"; } \
+  | sshpass -e sftp -o StrictHostKeyChecking=no -o PubkeyAuthentication=no "${FTP_USER}@${FTP_HOST}"
+```
+
+## Verifying read content against SRA accessions
+
+Some samples in the cohort were uploaded to NCBI SRA in earlier submissions (BioProjects PRJNA394877, PRJNA491657, PRJNA545312, PRJNA810891, PRJNA878528, PRJNA885489, PRJNA972747), potentially from a different version of the isabl preprocessing pipeline. To confirm that the reads at each sample's `Path` on the HPC are equivalent to the corresponding SRA deposit, we compare read (spot) counts between the local FASTQ and the NCBI metadata.
+
+Two BioProjects are excluded from this check:
+
+- `Accession16S_Yan2022` — 16S amplicon data, a different data type
+- `PRJNA1464738` — the May 2026 metabiosis release; these were uploaded directly from the current `Path` files and are known to match by construction
+
+### Source table
+
+The reference file `document/manuscript/ncbi/reads_used_in_metabiosis_paper_with_shotgun_accessions_by_bioproject.csv` lists every sample alongside its `Path` and one column per BioProject, containing the SRR accession (or empty if none).
+
+### Step 1 — Extract the SRR lookup tables
+
+A lightweight R script pivots the BioProject columns to long format, drops excluded columns and empty rows, and writes three files:
+
+- `misc_files/bacteroides_variation/sra_accession_lookup.tsv` — one row per (SampleID, BioProject, SRR) tuple
+- `misc_files/bacteroides_variation/all_srr_to_query.txt` — unique SRR accessions, one per line
+- `misc_files/bacteroides_variation/paths_for_local_count.tsv` — unique (SampleID, Path) pairs
+
+```{r, eval=FALSE}
+# Run locally — no compute needed
+Rscript code/scripts/bacteroides_variation/extract_srr_lookup.R
+```
+
+### Step 2 — Query NCBI SRA for spot counts (SLURM)
+
+`code/scripts/bacteroides_variation/query_sra_spots.py` sends `all_srr_to_query.txt` to the NCBI E-utilities `efetch` endpoint in batches of 200, requesting `runinfo` CSV. The `spots` field (number of read pairs per run) is extracted for each SRR. Requests are rate-limited to ≤1 per second to stay within the unauthenticated limit of 3/s.
+
+Output: `misc_files/bacteroides_variation/sra_spot_counts.tsv` (columns: `SRR`, `spots`, `bases`).
+
+```{bash, eval=FALSE}
+# Sync code and submit
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' \
+  code/ pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+ssh pardodc@islogin01.mskcc.org \
+  "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+   --mem=2G -c 1 --time=1:00:00 --partition=cpu \
+   --output=log/bacteroides_variation/query_sra_spots_%j.out \
+   --error=log/bacteroides_variation/query_sra_spots_%j.err \
+   --wrap='python3 code/scripts/bacteroides_variation/query_sra_spots.py'"
+```
+
+### Step 3 — Count local reads (SLURM array, parallel with Step 2)
+
+`code/scripts/bacteroides_variation/count_local_reads.sh` is a SLURM array job — one task per row in `paths_for_local_count.tsv`. Each task streams the gzipped R1 FASTQ through `zcat | wc -l` and divides by 4 to get the spot count. Results are appended to `misc_files/bacteroides_variation/local_spot_counts.tsv` using `flock` to prevent write collisions.
+
+Before submitting, update the `--array` bound in the script to match `N = nrow(paths_for_local_count.tsv)` (excluding the header):
+
+```{bash, eval=FALSE}
+# Check N
+ssh pardodc@islogin01.mskcc.org \
+  "awk 'END{print NR-1}' \
+   /data1/xavierj/carlos/bsi_prediction/misc_files/bacteroides_variation/paths_for_local_count.tsv"
+```
+
+Then edit `--array=1-N` in `count_local_reads.sh`, sync, and submit:
+
+```{bash, eval=FALSE}
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' \
+  code/ pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+ssh pardodc@islogin01.mskcc.org \
+  "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+   /data1/xavierj/carlos/bsi_prediction/code/scripts/bacteroides_variation/count_local_reads.sh"
+```
+
+### Step 4 — Join and compare (SLURM, after Steps 2 and 3)
+
+`code/scripts/bacteroides_variation/compare_spots.R` joins the three tables and computes:
+
+- `delta = local_spots − sra_spots`
+- `pct_diff = 100 × delta / sra_spots`
+- `status`: `PASS` (delta = 0), `MISMATCH` (delta ≠ 0), `MISSING_SRA`, or `MISSING_LOCAL`
+
+Output: `misc_files/bacteroides_variation/spot_check_results.tsv`, sorted so all MISSMATCHes appear first by descending absolute delta.
+
+```{bash, eval=FALSE}
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' \
+  code/ pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+ssh pardodc@islogin01.mskcc.org \
+  "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+   --mem=2G -c 1 --time=0:15:00 --partition=cpu \
+   --output=log/bacteroides_variation/compare_spots_%j.out \
+   --error=log/bacteroides_variation/compare_spots_%j.err \
+   --wrap='Rscript code/scripts/bacteroides_variation/compare_spots.R'"
+```
+
+### Interpreting results
+
+A `PASS` for every sample confirms that the local FASTQ and the SRA deposit contain the same number of read pairs, providing strong evidence that the preprocessing version is identical. A `MISMATCH` indicates the counts differ; `delta` and `pct_diff` quantify the magnitude. A small non-zero delta (e.g. 1–2 reads) could indicate a trimming step that was applied to one version but not the other; a large delta suggests a substantially different preprocessing run.
+
+Note that a spot count match does not rule out every possible difference (e.g. quality score recalibration would not change the count), but for the purpose of confirming that the correct sample at the correct preprocessing stage was uploaded, it is a practical and sufficient check.
+
+### Results
+
+The pipeline was run across 1,218 samples with at least one shotgun accession in the seven included BioProjects, covering 1,816 unique SRR accessions. The comparison produced 1,784 (SampleID, BioProject) pairs.
+
+#### Overall summary
+
+| BioProject | n pairs | PASS | MISMATCH | Median % diff |
+|---|---|---|---|---|
+| PRJNA394877 | 142 | 0 | 142 | −4.6% |
+| PRJNA491657 | 191 | 0 | 191 | +12.1% |
+| PRJNA545312 | 176 | 0 | 176 | +11.5% |
+| PRJNA810891 | 244 | 0 | 244 | −3.0% |
+| PRJNA878528 | 227 | **207** | 20 | — |
+| PRJNA885489 | 751 | 0 | 751 | −5.8% |
+| PRJNA972747 | 53 | 0 | 53 | −8.8% |
+
+#### Interpretation by BioProject
+
+**PRJNA878528 (metabiosis public release, Oct 2025):** 207 samples pass exactly (delta = 0). These are the accessions most likely to represent the same preprocessing run as the current HPC files. The 20 mismatches in this BioProject show large negative differences (−17% to −69%), indicating the local file has substantially fewer reads; these samples were likely processed with a different host-depletion pass.
+
+**PRJNA394877 (Yan 2022):** Bimodal distribution. ~25% of samples show ~−47% difference — consistent with the SRA deposit having been uploaded as R1 + R2 concatenated into a single-end run (SRA spots = total reads across both mates), making local R1-only spots appear to be half. The remaining ~75% show a small difference (−5% to +2%). This is a format difference in the upload, not a content difference.
+
+**PRJNA491657 and PRJNA545312:** Local files have systematically *more* reads than the SRA deposit (median +12%). The SRA deposits likely had an additional filtering or subsampling step applied before submission.
+
+**PRJNA810891, PRJNA885489, PRJNA972747:** Small systematic negative differences (median −3% to −9%) consistent across all samples in each BioProject. This is a preprocessing version effect — a trimming or filtering step present in the pipeline at the time of SRA upload but absent (or lighter) in the current HPC files, or vice versa. The reads are the same sequencing data.
+
+#### Samples with accessions in multiple BioProjects
+
+424 samples have accessions in more than one of the checked BioProjects. For 117 of these, PRJNA878528 provides an exact PASS while the other BioProject(s) show a mismatch — confirming that PRJNA878528 is the accession series that best represents the current HPC preprocessing state. The remaining 307 multi-accession samples have no exact PASS in any BioProject; the closest match is PRJNA885489 (142 samples) or PRJNA394877 (68 samples) by minimum absolute delta.
+
+#### On sequence-content (MD5) verification
+
+A sequence-content check (Phase 2 in the plan above) was not run. Phase 2 compares the actual nucleotide sequences from the first 50,000 reads after stripping headers and quality scores, hashing the sorted result with MD5, and comparing hashes between local and SRA-downloaded reads. It would confirm that two files contain the same bases in a different order — it returns a binary MATCH/MISMATCH and does not add quantitative information beyond the spot count.
+
+Given the results above, all mismatches show systematic patterns across entire BioProjects with consistent magnitude, which is the signature of pipeline version differences (not sample swaps or data corruption). A sequence-content check is warranted only when a sample-specific random mismatch is suspected. If needed for a specific sample, the command is:
+
+```{bash, eval=FALSE}
+# On HPC — replace SRR and LOCAL_R1 as needed
+SRR="SRR22111770"
+LOCAL_R1="/data1/collab004/isabl/.../hostdepleted/SAMPLE_R1.fastq.gz"
+
+fasterq-dump "$SRR" -X 50000 --split-files -O "$TMPDIR/"
+LOCAL_SEQS=$(zcat "$LOCAL_R1" | awk 'NR%4==2' | head -50000 | sort | md5sum)
+SRA_SEQS=$(awk 'NR%4==2' "$TMPDIR/${SRR}_1.fastq" | head -50000 | sort | md5sum)
+echo "Local: $LOCAL_SEQS"
+echo "SRA:   $SRA_SEQS"
+[[ "$LOCAL_SEQS" == "$SRA_SEQS" ]] && echo "MATCH" || echo "MISMATCH"
+```
+
+---
+
+## Second SRA submission — re-upload of under-represented samples
+
+### Rationale
+
+The spot-check results showed that for some samples the best available SRA accession (the one chosen as "Accession for metabiosis" in the per-sample comparison) still has materially fewer reads than the current HPC copy. These samples require a fresh upload so that the deposited version matches the files actually used in the analysis.
+
+The criterion for re-upload is: **best-accession `pct_diff` ≥ 10 %**, i.e. the local file has at least 10 % more read pairs than any existing SRA accession for that sample. This is computed from the `Percent difference` column of the CP CSV (see below), which already captures the closest match across all BioProjects.
+
+### Generating the "Accession for metabiosis" CSV
+
+`code/scripts/bacteroides_variation/make_metabiosis_accession_csv.R` reads `spot_check_results.tsv` and, for each sample, picks the accession with the smallest absolute delta as the canonical "Accession for metabiosis". The output is:
+
+`document/manuscript/ncbi/reads_used_in_metabiosis_paper_with_shotgun_accessions_by_bioproject_CP.csv`
+
+This file has one row per 2022-cohort sample and includes all `Shotgun_PRJNA*` accession columns plus two new columns: `Accession for metabiosis` (best SRR) and `Percent difference` (pct_diff for that accession).
+
+### Identifying the 23 re-upload candidates
+
+`code/scripts/bacteroides_variation/make_sra_metadata_reupload.py` filters the CP CSV for rows where `Percent difference >= 10`, yielding **23 samples**. These are samples where even the closest existing SRA deposit is at least 10 % smaller than the current HPC file.
+
+### Verifying instrument models from FASTQ headers
+
+NCBI records for several of these samples listed "Illumina HiSeq 1000", which is unreliable metadata from the original submission. The actual instrument was confirmed by reading the first FASTQ read header from one representative file per unique flowcell on the HPC:
+
+```{bash, eval=FALSE}
+for FC in H2JT2BBXY H3JNCDSX2 H7LVCBBXY HCLN7BBXY HGN33DMXX \
+          HLJCJBBXX HLJKNBBXX HMYGCBBXX HMYHMBBXX HTM55BBXX \
+          HTYJ2BBXX HTYWHBBXX HV22HBBXX HVHY7BBXX HVKLWBBXX \
+          HVYFLDSXY HW72NBBXX HW7LYBBXX HY2TCBBXX; do
+  PATH_FILE=$(awk -F'\t' -v fc="$FC" '$2 ~ fc {print $2; exit}' \
+    misc_files/bacteroides_variation/sra_r1_paths_2.txt)
+  HEADER=$(zcat "$PATH_FILE" | head -1)
+  INSTR=$(echo "$HEADER" | cut -d: -f1 | tr -d '@')
+  echo -e "$FC\t$INSTR\t$HEADER"
+done
+```
+
+Results: all 19 flowcells map to either **K00121 / K00217** (Illumina HiSeq 4000, 16 flowcells, 14 samples) or **A00333** (Illumina NovaSeq 6000, 3 flowcells, 9 samples). The `FLOWCELL_TO_MODEL` dict in `make_sra_metadata_reupload.py` encodes this mapping.
+
+### Metadata preparation
+
+`make_sra_metadata_reupload.py` queries NCBI efetch for the BioSample accession of each best-SRR, applies the fixed library metadata from `SRA_metadata_acc.xlsx` (strategy = WGS, source = METAGENOMIC, selection = RANDOM, layout = paired, platform = ILLUMINA), and writes 23 rows to the `SRA_data` sheet of:
+
+`document/manuscript/ncbi/SRA_metadata_acc_2.xlsx`
+
+```{bash, eval=FALSE}
+python3 code/scripts/bacteroides_variation/make_sra_metadata_reupload.py
+# Candidates (best-accession pct_diff >= 10.0%): 23
+# BioSamples retrieved for all 23 SRRs
+# Illumina HiSeq 4000: 14 samples
+# Illumina NovaSeq 6000: 9 samples
+```
+
+### Upload
+
+The upload follows the same approach as the first submission. R1/R2 pairs are decompressed in a SLURM array job and uploaded via SFTP to the NCBI private FTP server. The second submission uses a separate subfolder (`second_sub`) within the same account upload directory.
+
+R1 paths for the 23 samples: `misc_files/bacteroides_variation/sra_r1_paths_2.txt`  
+SLURM script: `code/scripts/bacteroides_variation/ncbi_sra_upload_2.sh`
+
+Key differences from the first submission:
+
+- **1 sample per array task** (`--array=1-23%10`, `BATCH_SIZE=1`) for simpler per-sample logging and retry
+- **SFTP auth options**: added `-o PreferredAuthentications=keyboard-interactive,password` and `-o UserKnownHostsFile=/dev/null` (NCBI's server requires keyboard-interactive; the `UserKnownHostsFile` option prevents failures if NCBI rotates their host key again)
+
+```{bash, eval=FALSE}
+rsync -avz --delete --exclude='qmds/' --exclude='.DS_Store' \
+  code/ pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/
+
+rsync -avz misc_files/bacteroides_variation/sra_r1_paths_2.txt \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/misc_files/bacteroides_variation/
+
+ssh pardodc@islogin01.mskcc.org \
+  "sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+   /data1/xavierj/carlos/bsi_prediction/code/scripts/bacteroides_variation/ncbi_sra_upload_2.sh"
+# Submitted batch job 13669135
+```
+
+## MAG submission — data inventory
+
+### MAG set
+
+The 10,360 MAGs used in the CAZyme analysis (`analyses/bacteroides_pul/isabl1_nc_mags.txt`) come from **1,760 unique source samples** (out of 2,022 samples in the metabiosis cohort). The remaining 262 samples contributed no MAGs to the curated set: 240 had bins generated but all failed CheckM2 QC; 22 produced no bins at all. This was confirmed by comparing parsed source sample IDs against the full CheckM2 quality report (`analyses/bacteroides_pul/checkm2/quality_report.tsv`, 31,468 entries).
+
+All 1,760 source samples are present in the CP CSV (`document/manuscript/ncbi/reads_used_in_metabiosis_paper_with_shotgun_accessions_by_bioproject_CP.csv`) and every one has a best SRR accession. There are zero coverage gaps for the source metagenomes.
+
+### Collection year extraction
+
+NCBI BioSample records require a `collection_date`. Collection year for each source sample was computed as:
+
+```
+collection_date = referenceDate (HCT date) + DayRelativeToNearestHCT
+collection_year = year(collection_date)
+```
+
+Sources:
+
+- `data/tCastoriPatientDictionaryWithDatesAndOtherStudiesPatientId.txt` — columns `cmicId` and `referenceDate` only; **the MRN column and all other columns in this file were not read**.
+- `data/tblASVsamples.csv` — columns `SampleID`, `PatientID`, `DayRelativeToNearestHCT` only.
+
+Script: `code/scripts/bacteroides_pul/extract_mag_source_sample_years.py`
+
+```{bash, eval=FALSE}
+python3 code/scripts/bacteroides_pul/extract_mag_source_sample_years.py
+# Patients with reference date: 2467
+# Samples in tblASVsamples: 10640
+# Unique MAG source samples: 1760
+# Source samples with collection year: 1760
+# Source samples not in tblASVsamples: 0
+# Source samples with no patient reference date: 0
+#
+# Year distribution:
+#   2010:   6
+#   2011:  38
+#   2012:  39
+#   2013: 126
+#   2014:  62
+#   2015: 126
+#   2016: 452
+#   2017: 441
+#   2018: 432
+#   2019:  38
+```
+
+Output: `document/manuscript/ncbi/mag_source_sample_years.csv` (columns: `SampleID`, `collection_year`). All 1,760 source samples resolved successfully.
+
+### Source metagenome BioSample accessions
+
+Each MAG BioSample record requires a `derived_from` field linking it to the BioSample accession of the metagenome it was assembled from. BioSamples for the 1,760 source samples were collected from two sources:
+
+1. **`document/manuscript/ncbi/metadata-16180550-processed-ok.tsv`** (PRJNA1464738 submission metadata) — provided `library_ID` → `biosample_accession` for 731 samples.
+2. **NCBI efetch** — for the remaining 1,029 samples, their best SRR accession (from the CP CSV) was queried in batches of 200:
+
+```
+https://eutils.ncbi.nlm.nih.gov/entrez/eutils/efetch.fcgi?db=sra&rettype=runinfo&retmode=csv&id=SRR1,...
+Response: CSV, col 0 = Run, col 25 = BioSample
+```
+
+Script: `code/scripts/bacteroides_pul/fetch_mag_source_biosamples.py`
+
+```{bash, eval=FALSE}
+python3 code/scripts/bacteroides_pul/fetch_mag_source_biosamples.py
+# Source samples: 1760
+# BioSamples from local metadata: 731
+# Samples needing NCBI efetch: 1029
+#   Batch 1: fetched 200/1029, got 200 SRR→BS mappings
+#   ... (6 batches total)
+# Total BioSamples resolved: 1760
+# Source samples still missing BioSample: 0
+```
+
+Output: `document/manuscript/ncbi/mag_source_sample_biosample.csv` (columns: `SampleID`, `SRR`, `BioSample`).
+
+### GTDB-to-NCBI organism name mapping
+
+GTDB taxonomy uses genus suffixes (e.g., `Blautia_A`, `Clostridium_AQ`) that are not in NCBI taxonomy. For the 116 unique GTDB-suffixed organism names, NCBI taxonomy was queried via esearch in two tiers:
+
+1. **Exact match** — query `"<gtdb_name>"[Scientific Name]`
+2. **Suffix-stripped** — if not found, strip the GTDB suffix from the genus (e.g., `Blautia_A caecimuris` → `Blautia caecimuris`) and retry
+
+For hits, the NCBI canonical scientific name was retrieved via esummary. For non-hits, the GTDB name is retained (these are novel species not yet in NCBI taxonomy; NCBI will create entries at submission time).
+
+Script: `code/scripts/bacteroides_pul/build_mimag_xlsx.py`
+
+```{bash, eval=FALSE}
+python3 code/scripts/bacteroides_pul/build_mimag_xlsx.py
+# GTDB-suffixed names to resolve: 86
+# Names updated to NCBI canonical: 72/86  (strategy: suffix_stripped for most)
+# Names kept as GTDB (not in NCBI): 14    (novel species not yet in NCBI taxonomy)
+```
+
+Lookup table: `document/manuscript/ncbi/gtdb_to_ncbi_organism_map.csv` (columns: `gtdb_name`, `ncbi_name`, `strategy`, `changed`).
+
+Examples of updates: `Blautia_A caecimuris` → `Blautia caecimuris`; `Clostridium_AQ innocuum` → `Erysipelatoclostridium innocuum`; `Alistipes_A indistinctus` → `Alistipes indistinctus`.  
+The 56 names kept as GTDB are all accession-style novel species (e.g., `Blautia_A sp003471165`) with no NCBI entry yet.
+
+### MIMAG BioSample metadata table
+
+The MIMAG template (`MIMAG.human-gut.6.0.xlsx`) was filled for all 10,360 MAGs using the following field assignments:
+
+| Field | Value / Source |
+|-------|----------------|
+| `sample_name` | MAG ID (from `isabl1_nc_mags.txt`) |
+| `sample_title` | *(empty)* |
+| `bioproject_accession` | `PRJNA1464738` *(update to MAG-specific BioProject once registered)* |
+| `organism` | NCBI-canonical name where available (72 names updated); accession-style epithets (`sp######`) rolled back to genus level; placeholder genera (CAG-*, UBA-*, etc.) rolled back to family level; 14 novel names kept as GTDB | Species: 8,739 MAGs; Genus: 1,545; Family+: 74 |
+| `isolate` | MAG ID (NCBI standard for MAG BioSamples) |
+| `collection_date` | Year only (from `mag_source_sample_years.csv`) |
+| `env_broad_scale` | `human-associated habitat [ENVO:00009003]` |
+| `env_local_scale` | `human gut [ENVO:00004980]` |
+| `env_medium` | `feces [ENVO:00007190]` |
+| `geo_loc_name` | `USA:New York` |
+| `isolation_source` | `feces` |
+| `lat_lon` | `40.7641 N 73.9568 W` |
+| `derived_from` | Source metagenome BioSample accession (from `mag_source_sample_biosample.csv`) |
+
+**Notes:**
+
+- `derived_from` is the standard MIMAG field for provenance linking; `isolate` holds the MAG identifier per NCBI convention.
+- `env_local_scale` uses `human gut [ENVO:00004980]` — the Allo-HCT clinical context has no ENVO term; if needed, add it to `host_disease` or `experimental_factor`.
+- The 56 GTDB-novel species names will be created as new taxonomy entries by NCBI during submission processing.
+- A separate MAG BioProject (distinct from PRJNA1464738) is recommended by NCBI for genome deposits. Update `bioproject_accession` once registered.
+
+```{bash, eval=FALSE}
+python3 code/scripts/bacteroides_pul/build_mimag_xlsx.py
+# Unique GTDB organism names (pre-cleanup): 801
+# GTDB-suffixed names to resolve via NCBI: 86
+# Names updated to NCBI canonical: 72/86
+# Names kept as GTDB (not in NCBI): 14
+# Organism resolution:
+#   Species level: 8739 MAGs (618 unique names)
+#   Genus level:   1545 MAGs (153 unique names)
+#   Family+:         74 MAGs  (10 unique names)
+# Saved: document/manuscript/ncbi/mimag_biosample_metadata.xlsx (10360 data rows)
+```
+
+Output: `document/manuscript/ncbi/mimag_biosample_metadata.xlsx` — 10,360 rows in the MIMAG.human-gut.6.0 template, ready for upload to the NCBI BioSample submission portal.

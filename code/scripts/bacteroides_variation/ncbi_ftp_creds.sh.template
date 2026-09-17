@@ -1,0 +1,10 @@
+#!/bin/bash
+# NCBI SRA SFTP credentials template
+# Copy this file to misc_files/bacteroides_variation/ncbi_ftp_creds.sh on the HPC ONLY.
+# Fill in the real values. NEVER commit the real credentials file to version control.
+
+FTP_HOST="sftp-private.ncbi.nlm.nih.gov"
+FTP_USER="subftp"
+FTP_PASS="REPLACE_WITH_PASSWORD"
+FTP_UPLOAD_DIR="uploads/REPLACE_WITH_ACCOUNT_FOLDER"
+FTP_SUBFOLDER="REPLACE_WITH_SUBMISSION_SUBFOLDER"

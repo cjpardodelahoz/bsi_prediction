@@ -1,0 +1,9 @@
+name: padloc
+channels:
+  - bioconda
+  - conda-forge
+  - defaults
+dependencies:
+  - padloc>=2.0
+  - hmmer>=3.3
+  - prodigal>=2.6

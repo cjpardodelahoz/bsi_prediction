@@ -56,6 +56,12 @@ conda env create -f software/conda/strobealign.yml
 conda env create -f software/conda/mlst.yml
 
 conda env create -f software/conda/biopython.yml
+conda env create -f software/conda/defensefinder.yml
+conda env create -f software/conda/eggnog.yml
+conda env create -f software/conda/mafft.yml
+conda env create -f software/conda/modkit.yml
+conda env create -f software/conda/padloc.yml
+conda env create -f software/conda/pbmm2.yml
 ```
 
 GTDB database:

@@ -1,0 +1,8 @@
+# NOTE: modkit is NOT available in conda channels.
+# Install as standalone binary from GitHub releases:
+#   https://github.com/nanoporetech/modkit/releases
+#   curl -fsSL .../modkit_v0.6.4_u16_x86_64.tar.gz | tar -xz
+#   cp dist_modkit*/modkit /data1/xavierj/carlos/modkit/modkit
+#   chmod +x /data1/xavierj/carlos/modkit/modkit
+# Binary is at: /data1/xavierj/carlos/modkit/modkit (v0.6.4)
+# samtools is available in the pbmm2 conda env

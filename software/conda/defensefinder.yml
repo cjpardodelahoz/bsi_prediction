@@ -1,0 +1,11 @@
+name: defensefinder
+channels:
+  - conda-forge
+  - bioconda
+  - defaults
+dependencies:
+  - python=3.10
+  - pip
+  - hmmer=3.3.2
+  - pip:
+      - defensefinder>=1.2.0

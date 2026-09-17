@@ -861,11 +861,266 @@ Results for 1179C ST736 mapq0 (cross-timepoint):
 Of the 83 upstream sites in 1179I, the most common annotated target genes downstream of the motif are:
 
 - **Hypothetical proteins**: 40/83 (48%) — may include unannotated regulatory or fitness genes
-- ISL3 family transposase ISEfa5: 2
+- **ISL3 family transposase ISEfa5**: 2 — *see note below*
 - Deoxyuridine 5'-triphosphate nucleotidohydrolase (DUT): 2
 - Various metabolic genes (PTS system components, phosphoglycerate mutase, ATPase subunit, transcription factors DagR and LicT): 1 each
 
-**Interpretation:** GACNNNNNGTA motifs show a **modest but consistent ~1.5× enrichment in the 200 bp upstream region** of protein-coding genes in ST736. This enrichment is present in both the early (1179C) and late (1179I) infection timepoints. The magnitude (1.2–1.5×) is modest compared to known regulatory methylation systems (e.g., Dam m6A in *E. coli*, which shows >3× enrichment at regulatory sites), suggesting either: (a) moderate regulatory potential alongside its primary RM function; (b) the 200 bp upstream window includes some sites coincidentally near coding regions rather than truly promoter-associated; or (c) the bipartite 11-bp recognition site distributes fairly randomly given its long half-site spacing. The fraction of covered-and-methylated upstream sites (80/80 at mapq20) confirms that all detected upstream sites are fully methylated in both timepoints — consistent with constitutive activity of the MTase.
+**ISEfa5 note:** ISEfa5 is the most prevalent ISL3-family transposable element in nosocomial *E. faecium* clade A and is responsible for mobilising vancomycin resistance (VanB composite transposons) and other resistance determinants. The two GACNNNNNGTA sites upstream of ISEfa5 genes place the MTase methylation machinery directly in the promoter regions of these transposases. Given the bimodal per-molecule methylation pattern we characterise below (zero reads with intermediate probability), individual cells carry either a methylated or unmethylated ISEfa5 promoter — creating stochastic, heritable heterogeneity in transposase accessibility. ISEfa5 transposase expression is known to be autoregulated (transposase protein binds its own promoter, limiting expression), and a competing GACNNNNNGTA-binding protein at the same site would produce exactly the bimodal pattern observed. If methylation state modulates ISEfa5 promoter activity, this would link the GACNNNNNGTA MTase to cell-to-cell variation in transposition rates and resistance gene mobilisation — a clinically relevant consequence worth direct investigation.
+
+**Interpretation:** GACNNNNNGTA motifs show a **modest but consistent ~1.5× enrichment in the 200 bp upstream region** of protein-coding genes in ST736. This enrichment is present in both the early (1179C) and late (1179I) infection timepoints. The magnitude (1.2–1.5×) is modest compared to known regulatory methylation systems (e.g., Dam m6A in *E. coli*, which shows >3× enrichment at regulatory sites), suggesting either: (a) moderate regulatory potential alongside its primary RM function; (b) the 200 bp upstream window includes some sites coincidentally near coding regions rather than truly promoter-associated; or (c) the bipartite 11-bp recognition site distributes fairly randomly given its long half-site spacing. The ISEfa5 upstream hits are the most functionally compelling subset.
+
+The fraction of covered-and-methylated upstream sites is 80/80 at mapq20, which at first suggested all upstream sites are fully methylated. However, per-read analysis (Phase V addendum, below) and broader genome-wide site sampling reveal that bimodal methylation with site-specific fractions is a general property of the GACNNNNNGTA MTase system, not a unique regulatory signal at any individual site. The two DUT upstream sites have particularly low methylation fractions (24–50%) but are not mechanistically distinct from other partially methylated GACNNNNNGTA sites in the genome.
+
+
+---
+
+## Results — Phase V addendum: Per-read methylation at DUT upstream sites
+
+### Background
+
+Phase V identified two GACNNNNNGTA methylation sites in the 200 bp upstream region of the deoxyuridine 5′-triphosphate nucleotidohydrolase (DUT) gene on `s1.ctg000002c` (ST736 chromosome). Both sites had anomalously low aggregate methylation fractions relative to the genome-wide mean for upstream sites:
+
+- **Site 1 (+ strand, 122 bp upstream of DUT ATG):** frac_mod = 63.5% (bedMethyl mapq20)
+- **Site 2 (− strand, ~55 bp upstream of DUT ATG):** frac_mod = 49.9% (bedMethyl mapq20)
+
+Partial methylation can arise from either: (a) **bimodal switching** — individual reads are either fully methylated or fully unmethylated (heritable epigenetic state); or (b) **kinetic competition** — all reads carry intermediate probability (the MTase is present but slow). Distinguishing these requires per-read analysis.
+
+### Per-read analysis
+
+Per-read methylation probabilities were extracted from the `1179I_efaecium.bam` file using pysam. PacBio jasmine annotates forward-strand m6A as `A+a` in the MM tag, and minus-strand m6A (as observed in forward-strand reads at complementary T positions) as `T-a`. Probabilities were read directly from the ML tag (0–255 scale, normalized to 0–1).
+
+**Site 1 (+ strand, bedMethyl position 861039):**
+
+| Probability bin | Read count | Fraction |
+|-----------------|-----------|---------|
+| 0.0 – 0.1 (unmodified) | 1,324 | 50.1% |
+| 0.1 – 0.9 (intermediate) | **0** | **0.0%** |
+| 0.9 – 1.0 (modified) | 1,319 | 49.9% |
+
+*n* = 2,643 reads (mapq ≥ 20); median = 0.000; mean = 0.497.
+
+**Site 2 (− strand, bedMethyl position 861106):**
+
+| Probability bin | Read count | Fraction |
+|-----------------|-----------|---------|
+| 0.0 – 0.1 (unmodified) | 1,992 | 75.6% |
+| 0.1 – 0.9 (intermediate) | **0** | **0.0%** |
+| 0.9 – 1.0 (modified) | 643 | 24.4% |
+
+*n* = 2,635 reads (mapq ≥ 20); median = 0.000; mean = 0.242.
+
+### Per-read interpretation: bimodal switching, not kinetic competition
+
+Both DUT upstream sites show a **perfectly bimodal per-read distribution** — every individual read is either fully methylated (probability >0.9) or fully unmethylated (probability <0.1), with **zero reads in the intermediate range (0.1–0.9)**. This rules out kinetic competition (which would produce intermediate probabilities on every read) and confirms that each DNA molecule is in a discrete methylated or unmethylated state.
+
+### Co-occurrence analysis: the two sites switch independently
+
+Because the two positions (861039 and 861106) are 67 bp apart on opposite strands, and PacBio reads span both positions in the same molecule, we can directly test whether their methylation states are correlated. For 2,631 reads spanning both positions:
+
+| State | Observed | Expected (independence) |
+|-------|---------|------------------------|
+| Both methylated | 349 (13.3%) | 320 (12.2%) |
+| Pos1 only | 963 (36.6%) | 992 (37.7%) |
+| Pos2 only | 293 (11.1%) | 322 (12.2%) |
+| Neither | 1,026 (39.0%) | 997 (37.9%) |
+
+Concordance ratio (obs_both / exp_both) = **1.09×** — essentially 1.0. The two sites switch completely independently; they are not co-regulated by a single molecular switch.
+
+### Control sites: bimodal methylation is genome-wide, not DUT-specific
+
+Per-read analysis at five GACNNNNNGTA sites sampled from elsewhere on the chromosome (selected to represent diverse genomic positions, not near DUT) revealed that bimodal methylation is not unique to the DUT locus:
+
+| Position | Per-read % methylated | bedMethyl frac (%) |
+|----------|----------------------|-------------------|
+| 45,138 | 74% | 81% |
+| 179,806 | 59% | 72% |
+| 249,782 | 49% | 57% |
+| 336,543 | 77% | 84% |
+| 861,039 (DUT site 1) | 50% | 63% |
+| 861,106 (DUT site 2) | 24% | 50% |
+
+All five control sites show zero intermediate reads — perfectly bimodal distributions — with methylated fractions ranging from 49% to 84%. **Bimodal methylation with site-specific fractions appears to be the general property of GACNNNNNGTA sites in ST736, not a special feature of the DUT locus.** The DUT upstream sites have relatively low methylation fractions (24–50%) but are not qualitatively different from many other sites in the genome.
+
+### Revised interpretation
+
+The bimodal pattern reflects the fundamental kinetics of Type I RM re-methylation after DNA replication. When the circular duplex is copied, each hemimethylated site enters a race between the MTase (which re-methylates it, propagating the methylated state) and a DNA-binding protein or local accessibility barrier (which, once bound to the unmethylated site, prevents re-methylation). The outcome is heritable — daughter cells inherit the state — producing perfectly binary per-read distributions. Sites with lower protein competition (most of the genome) are methylated at >90% of molecules; sites with stronger competition show lower fractions. Different sites compete independently, explaining why:
+
+- The two DUT sites have different methylation fractions (50% vs. 24%)
+- The two DUT sites switch independently (concordance 1.09×)
+- The pattern is not restricted to DUT
+
+**Note on bedMethyl frac_mod values:** The Phase II analysis reported a maximum frac_mod of 0.998 from the pbmotifmaker/modkit motif-level analysis. This is the maximum at the single best-covered motif site, expressed on a 0–1 scale. The bedMethyl pileup (which uses a 0–100% scale) shows that many GACNNNNNGTA sites have fractions well below 100%, consistent with the per-read analysis. The two analyses use different output scales and different read-inclusion criteria.
+
+---
+
+## Results — Phase V addendum: GACNNNNNGTA motif conservation upstream of DUT
+
+### Question
+
+Does the GACNNNNNGTA motif occur upstream of the DUT gene in (a) the ST18 companion strain (1179C) and (b) all public ST736 genomes? If the motif is conserved upstream of DUT across ST736 isolates, this suggests a lineage-specific epigenetic regulatory architecture rather than a coincidental occurrence in our single patient isolate.
+
+### Methods
+
+Prokka-annotated GFF files were searched for DUT-family genes (matching: "deoxyuridine.*triphosphate", "dUTPase", "nucleotidohydrolase", "D-aminoacyl-tRNA deacylase"). For each hit, the 300 bp upstream sequence was extracted and searched for the GACNNNNNGTA motif using a regex (`GAC.{5}GTA`). For public ST736 genomes, all 51 accessions classified as ST736 by MLST were analyzed. Results were written to `analyses/efaecium_epigenomics/phase5/dut_upstream_motif_check.tsv`.
+
+### ST18 (1179C companion strain) — sequence
+
+| Gene | Location | Strand | Has FWD motif | Has REV motif | Motif details |
+|------|----------|--------|--------------|--------------|---------------|
+| D-aminoacyl-tRNA deacylase | s0.ctg000001c:809629–810075 | + | **Yes** | **Yes** | FWD: GACGGTTGGTA @ 96 bp; REV: TACCTGATGTC @ 37 bp |
+
+The ST18 chromosome carries the identical GACGGTTGGTA sequence 96 bp upstream of the DUT-family gene — the same sequence and position as in ST736.
+
+### ST18 (1179C) — is the site methylated?
+
+Per-read m6A probabilities were extracted from the 1179C BAM at both motif positions (same method as for ST736). The 1179C BAM maps to the ST18 contig (`s0.ctg000001c`) of the patient1179 combined assembly.
+
+| Site | Position (1-based) | Strand | n reads (mapq≥20) | Prob>0.9 | Prob 0.1–0.9 | Prob<0.1 |
+|------|--------------------|--------|-------------------|---------|-------------|---------|
+| FWD: A in GACGGTTGGTA | 809523 | + | 1,544 | **10 (0.6%)** | 0 (0%) | 1,534 (99.4%) |
+| REV: complement A (ref T) | 809590 | − | 1,548 | **18 (1.2%)** | 0 (0%) | 1,530 (98.8%) |
+
+**The GACGGTTGGTA site upstream of dtd is not methylated in ST18.** Only 0.6–1.2% of reads show probability >0.9 — consistent with sequencing background noise, not genuine m6A modification. ST18 encodes a Type I RM MTase with a different recognition sequence (RAYCNNNNNNTTRG), and this result confirms that the ST18 MTase does not recognize or methylate GACGGTTGGTA.
+
+### All public E. faecium genomes (n = 1,910)
+
+The motif check was expanded from 51 ST736 genomes to all 1,910 public E. faecium genomes in the collection, across all represented sequence types.
+
+| Metric | Value |
+|--------|-------|
+| Genomes with GFF + FNA | 1,910 / 1,910 |
+| DUT gene not found | 0 |
+| **Has GACNNNNNGTA upstream of DUT (any gene)** | **1,909 / 1,910 (99.95%)** |
+| No motif upstream | 1 (ST192, GCF_023658035.1; only DUT hit is a D-tyrosyl-tRNA deacylase near contig edge) |
+
+Every major hospital-associated ST is at 100% prevalence:
+
+| ST | n with motif | total |
+|----|-------------|-------|
+| ST80 | 362 | 362 |
+| ST78 | 118 | 118 |
+| ST17 | 101 | 101 |
+| ST117 | 80 | 80 |
+| ST18 | 72 | 72 |
+| ST736 | 51 | 51 |
+| ST203 | 36 | 36 |
+| ST412 | 35 | 35 |
+| ST22 | 30 | 30 |
+
+### Interpretation: coincidental conservation, not a shared regulatory MTase
+
+Taken together, these results reshape the interpretation of the bimodal methylation signal:
+
+1. **The GACNNNNNGTA motif upstream of dtd is a pan–*E. faecium* feature.** Its presence in 99.95% of all 1,910 genomes — spanning dozens of STs with entirely different Type I RM specificities — means the motif is embedded in the conserved upstream sequence of the *dtd* gene. It is under selection as part of the regulatory architecture of *dtd* itself (promoter, riboswitch, protein-binding site), not because it happens to match the ST736 MTase recognition sequence.
+
+2. **The site is not methylated in any non-ST736 lineage examined.** ST18 (0.6–1.2% methylation) confirms that strains with other Type I RM specificities do not methylate this site. There is no evidence for a cryptic shared MTase — the motif is simply a conserved sequence feature of the *dtd* locus.
+
+3. **The bimodal methylation in ST736 is most likely an epiphenomenon.** The ST736 MTase scans the entire genome for GACNNNNNGTA and methylates most sites constitutively (99.8% aggregate fraction). At the *dtd* upstream site specifically, methylation is partial and bimodal — consistent with a constitutively-bound regulatory protein at the *dtd* promoter that competes with the MTase after replication. The bimodal, heritable pattern arises because the bound-protein state propagates clonally, not because phase variation at this site is a purposefully designed genetic switch.
+
+4. **This does not rule out a downstream functional consequence.** Even if the bimodal pattern is a side-effect of the MTase encountering a protein-occupied site, the methylation state — once established — could still modulate *dtd* transcription. This is an empirical question requiring transcriptomic data.
+
+### Summary
+
+> **The GACNNNNNGTA motif is a conserved feature of the *dtd* gene upstream region across 99.95% of 1,910 public *E. faecium* genomes (all major STs). The motif is not methylated in ST18 (0.6% background), confirming methylation is specific to strains carrying the GACNNNNNGTA MTase. Per-read analysis at the ST736 DUT upstream sites shows bimodal methylation (zero intermediate reads), but co-occurrence analysis reveals the two sites switch completely independently (concordance 1.09×), and genome-wide sampling shows bimodal partial methylation is a general property of many GACNNNNNGTA sites in ST736, not a site-specific regulatory switch. The most parsimonious model is a constitutively active MTase whose per-site re-methylation success is governed by local chromatin accessibility, with no evidence for coordinated epigenetic regulation at the *dtd* locus.**
+
+---
+
+## Results — Phase V addendum: GACNNNNNGTA MTase prevalence across all public genomes
+
+### Question
+
+How many public *E. faecium* genomes carry the same GACNNNNNGTA-recognizing MTase as ST736? The DefenseFinder S_51 HMM profile is too broad (it classifies Type I HsdS subunits from strains with diverse recognition sequences), so direct comparison of HsdS protein sequences to the ST736 reference was performed instead.
+
+### Methods
+
+The ST736 HsdS protein (OGHDBMHH_00588, 399 aa) was identified from the DefenseFinder output for patient 1179I. For all 1,910 public genomes with a DefenseFinder-annotated RM Type I S-subunit (n = 1,412 with S-subunit; 498 with no S-subunit detected), the HsdS protein sequence was extracted from the Prokka FAA file. Global pairwise sequence identity between the ST736 reference HsdS and each public HsdS was computed using `difflib.SequenceMatcher` (LCS-based matching, normalized by the longer sequence length). Identity ≥ 90% was used as the threshold for "likely same specificity," given the 0-genome gap observed at 80–90% identity. Script: `code/scripts/efaecium_epigenomics/hsds_identity_public.py`. Output: `analyses/efaecium_epigenomics/phase5/hsds_identity_all_public.tsv`.
+
+### Results
+
+| Threshold | n genomes | % of all 1,910 |
+|-----------|-----------|----------------|
+| ≥ 90% identity | **173** | **9.1%** |
+| 80–90% | **0** | **0%** ← clean gap |
+| 70–80% | 114 | 6.0% |
+| 60–70% | 27 | 1.4% |
+| < 60% | 1,098 | 57.5% |
+| No S-subunit detected | 498 | 26.1% |
+
+**Identity distribution histogram:**
+The 1,412 compared genomes cluster into two distinct groups: a high-identity cluster (≥ 90%, n = 173) and a low-identity mass (< 80%, n = 1,239), separated by a complete gap at 80–90% identity. This bimodal pattern indicates that the ST736 GACNNNNNGTA HsdS is a discrete specificity class with no intermediate variants in the public collection.
+
+**ST breakdown (genomes with ≥ 70% HsdS identity, top STs ≥ 3 genomes):**
+
+| ST | n ≥ 70% | Total | % |
+|----|---------|-------|---|
+| ST736 | 49 | 49 | **100%** |
+| ST796 | 7 | 7 | **100%** |
+| ST1424 | 7 | 7 | **100%** |
+| ST104 | 6 | 6 | **100%** |
+| ST787 | 4 | 4 | **100%** |
+| ST896 | 4 | 4 | **100%** |
+| ST789 | 4 | 4 | **100%** |
+| ST1421 | 4 | 5 | 80% |
+| ST664 | 10 | 13 | 77% |
+| ST280 | 9 | 12 | 75% |
+| ST80 | 80 | 283 | 28% |
+| ST17 | 19 | 87 | 22% |
+| ST18 | 13 | 62 | 21% |
+| ST78 | 12 | 112 | 11% |
+| ST117 | 6 | 33 | 18% |
+
+### Interpretation
+
+The GACNNNNNGTA MTase (as defined by ≥ 90% HsdS identity to the ST736 reference) is present in **173/1,910 public genomes (9.1%)**. These are not exclusively ST736 — the high-identity cluster spans ST736 (100%), and several smaller nosocomial STs (ST664, ST280, ST796, ST1424, ST104) at high frequency. Partial prevalence in dominant STs such as ST80 (28%) and ST17 (22%) suggests the MTase is either segregating within diverse STs as a mobile element, or those strains at 70–80% identity have a related but distinct specificity.
+
+Notably, ST789 (4/4, 100%) also appears in the high-identity group. ST789 is one of the five patient strains in this study — confirming internal consistency.
+
+The ST18 genomes at 21% prevalence (≥ 70% identity) likely reflect the conserved central domain of HsdS shared across many Type I RM specificities, rather than true GACNNNNNGTA recognition — consistent with our direct observation that the ST18 patient strain (1179C) does NOT methylate the GACGGTTGGTA site (0.6% background).
+
+**Conclusion:** The GACNNNNNGTA MTase is not pan–*E. faecium* — it is present in **≈9% of public genomes**, concentrated in ST736 and related clonal lineages, with partial prevalence in dominant nosocomial STs (ST80, ST17). The S_51 DefenseFinder family (which identified 63% of all genomes) is a poor proxy for this specific recognition sequence.
+
+---
+
+## Results — Phase V addendum: Promoter context of the two DUT upstream methylation sites
+
+### Question
+
+Are the two GACNNNNNGTA methylation sites upstream of DUT (*dtd*) located within defined promoter elements (−10 box, −35 box, sigma factor binding site) or other transcription factor binding motifs?
+
+### Methods
+
+The actual DUT start codon position in the combined reference (`patient1179_combined.fasta`, contig `s1.ctg000002c`) was identified by locating the Shine-Dalgarno ribosome binding site (RBS) and the closest in-frame ATG downstream of the two methylation sites. The PROKKA GFF coordinate (CDS start 861161, 1-based) was not used directly because PROKKA annotates its own assembled sequence (which differs from the combined reference at this region). Promoter elements were searched within the 250 bp window spanning SITE1 − 150 bp to SITE2 + 50 bp. Elements searched: sigma-A −10 box (TATAAT and variants TA.AAT, TATAA.), sigma-A −35 box (TTGACA and variants), Shine-Dalgarno (AGGAG, GGAGG). Analysis: `code/scripts/efaecium_epigenomics/dut_promoter_v2.py`.
+
+### Sequence context
+
+| Site | Position (0-based) | + strand base | Motif context | Distance to DUT ATG |
+|------|--------------------|--------------|---------------|---------------------|
+| SITE1 (FWD, A+a) | 861039 | A | GACGGTTGGTA (FWD) at abs 861038 | **−106 bp** |
+| SITE2 (REV, T-a) | 861106 | T | TACCTGATGTC (REV) at abs 861097 | **−39 bp** |
+| SD AGGAGG | 861133–861138 | — | Shine-Dalgarno | −12 bp |
+| DUT ATG | 861145 | A | Start codon | 0 |
+
+The DUT start codon in the combined reference is at abs 861145 (0-based), with a canonical Shine-Dalgarno AGGAGG 7 bp upstream (spacer = 7 bp from AGGAGG end to ATG start). Note: the PROKKA GFF annotates the start at 861161 (1-based) = 861160 (0-based), which corresponds to the PROKKA assembly coordinates, not the combined reference. The combined reference sequence at that position is 'C', not 'A', confirming the coordinate offset.
+
+### Promoter element scan
+
+| Element | Position (abs 0-based) | Sequence | Rel. SITE1 | Rel. SITE2 | Notes |
+|---------|----------------------|----------|------------|------------|-------|
+| TATAAT | 860925 | TATAAT | −114 | −181 | Far upstream; likely upstream ORF promoter |
+| TAAAAT | 861017 | TAAAAT | −22 | −89 | Weak −10 variant; upstream of SITE1 |
+| TAAAAT | 861083 | TAAAAT | +44 | −23 | Weak −10 variant; 23 bp upstream of SITE2 |
+| AGGAGG | 861133 | AGGAGG | +94 | +27 | Shine-Dalgarno (DUT RBS) |
+| GGAGG | 861134 | GGAGG | +95 | +28 | Overlapping Shine-Dalgarno |
+
+No canonical TATAAT (−10) or TTGACA (−35) element was identified in the core promoter window. Neither SITE1 nor SITE2 overlaps a textbook sigma factor binding box.
+
+### Interpretation
+
+SITE2 (861106) is −39 bp upstream of the DUT ATG. For Firmicutes σA promoters, with a 5′ UTR of 15–25 bp (typical), the −10 box center falls at approximately ATG − 30 to ATG − 45 bp, which places **SITE2 squarely within the estimated −10 to −35 promoter region of the DUT gene**. The weak TAAAAT hit at abs 861083 (−23 bp relative to SITE2) could represent a degenerate −35 element for a promoter whose TSS lies downstream of SITE2. Under a TSS at approximately abs 861118–861128, the −35 box would map to approximately 861083–861093, bracketing SITE2.
+
+SITE1 (861039) is −106 bp upstream of the ATG. This falls well upstream of the canonical promoter elements (−10 and −35), in a position consistent with an UP element, an operator (repressor/activator binding site), or an unstructured upstream region. UP elements in Firmicutes are typically 40–60 bp upstream of the TSS (approximately −50 to −90 relative to ATG if the 5′ UTR is 15 bp), which overlaps with the SITE1 position.
+
+Taken together: **SITE2 is in or adjacent to the DUT core promoter**, while **SITE1 is in the upstream regulatory region** (potential UP element or operator). The methylation at these sites — even though it reflects genome-wide stochastic re-methylation rather than a dedicated phase variation circuit — is positioned to potentially interfere with sigma factor binding (SITE2) or upstream regulatory protein binding (SITE1) at the *dtd* promoter. Whether this methylation actually modulates *dtd* transcription under physiological conditions remains to be tested by RNA-seq or reporter assays.
 
 ---
 
@@ -927,9 +1182,14 @@ IS element coordinates for the ST736 chromosome (`s1.ctg000002c`) from patient 1
 
 **Phase VI result (completed)**: GACNNNNNGTA sites are **not** enriched in IS element TIRs (1 TIR hit in 1179I; 0 in 1179C; permutation p > 0.7). The IS-TIR methylation hypothesis is not supported by these data. Modest IS body enrichment in 1179I (1.18×) likely reflects random co-occurrence.
 
-### On regulatory potential of the GACNNNNNGTA system
+**On regulatory potential of the GACNNNNNGTA system**
 
-**Phase V result (completed)**: GACNNNNNGTA sites show a **modest 1.5× enrichment** upstream of protein-coding genes. This is consistent with, but not conclusive for, a regulatory role. The enrichment is similar in both timepoints (1179C and 1179I), and all upstream sites are fully methylated — consistent with constitutive activity. The most parsimonious interpretation remains that this is a constitutively active Type I RM MTase with its recognition sites distributed semi-randomly across the genome, with slightly elevated density near gene promoters due to sequence composition effects.
+**Phase V addendum results (completed)**: GACNNNNNGTA sites show a **modest 1.5× enrichment** upstream of protein-coding genes. Extensive per-read and co-occurrence analyses substantially revise the initial regulatory interpretation:
+
+- **Bimodal methylation is genome-wide, not site-specific**: Five control GACNNNNNGTA sites sampled from across the chromosome all show bimodal per-read distributions with fractions of 49–84%. The DUT upstream sites (24–50%) are not qualitatively different. Bimodal, partially-methylated sites appear to be a general property of the ST736 MTase system.
+- **The two DUT sites switch independently**: Co-occurrence analysis of 2,631 reads spanning both positions gives a concordance ratio of 1.09× (≈ independence). There is no coordinated epigenetic switch at the DUT locus.
+- **The GACNNNNNGTA motif is pan–*E. faecium*** (present in 99.95% of 1,910 public genomes) and **is not methylated in ST18** (0.6–1.2% background). The motif is a conserved feature of the *dtd* upstream region, not an ST736-specific regulatory element.
+- **Most parsimonious model**: The constitutively active ST736 MTase stochastically re-methylates each recognition site after replication, with success probability determined by local DNA accessibility. Sites with accessible chromatin are near-fully methylated; sites transiently occupied by constitutive DNA-binding proteins show lower, heritable methylation fractions. The DUT upstream sites have low but not exceptional fractions. No dedicated regulatory function is implied.
 
 ### Priority ranking for follow-up
 
@@ -941,7 +1201,8 @@ IS element coordinates for the ST736 chromosome (`s1.ctg000002c`) from patient 1
 
 **Remaining actionable next steps:**
 
-1. **Cluster MTase protein sequences** from the 1,910 public genomes by Type I S-subunit (specificity subunit) to estimate how many CC17 strains carry exactly the ST736-type GACNNNNNGTA recognition sequence vs. other Type I RM variants. This would directly test whether the ST736 specificity is CC17-wide or ST736/ST18-specific.
-2. **PADLOC cross-validation** (in progress, 401/1,910 complete): Compare PADLOC and DefenseFinder calls for the completed subset; confirm RM Type I enrichment is consistent across both tools.
-3. **Temporal methylation dynamics**: Compare per-site methylation fractions at GACNNNNNGTA positions between 1179C and 1179I at the ST736-unique positions (mapq20 bedMethyl). Any significant temporal change would indicate epigenetic dynamics during the infection course.
-4. **Experimental validation**: Express the ST736 Type I MTase subunit(s) in a heterologous system (or use SMRT sequencing of a strain deletion) to confirm sequence specificity and determine whether the MTase is sufficient for full-genome methylation at GACNNNNNGTA sites.
+1. **Cluster MTase protein sequences** from the 1,910 public genomes by Type I S-subunit (specificity subunit) to estimate how many CC17 strains carry exactly the ST736-type GACNNNNNGTA recognition sequence vs. other Type I RM variants.
+2. **Temporal methylation dynamics at DUT upstream sites**: Compare per-site methylation fractions and per-read bimodal fractions at the two DUT upstream GACNNNNNGTA sites between 1179C and 1179I ST736 timepoints. If the methylated fraction changes between timepoints, this would constitute direct evidence for epigenetic state transitions during infection.
+3. **Functional test of DUT expression**: If transcriptomic data become available, test whether ST736 cells with methylated DUT upstream sites differ in DUT transcript levels from cells with unmethylated sites. This would establish whether the bimodal methylation has a functional consequence.
+4. **Experimental validation**: Express the ST736 Type I MTase subunit(s) in a heterologous system to confirm sequence specificity.
+

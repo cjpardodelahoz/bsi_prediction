@@ -421,7 +421,7 @@ Output per sample: `phase1/ipdsummary/{sample}/{sample}_{contig}_modifications.g
 
 Resources: 16 CPUs, 32 GB RAM, 8 h.
 
-## Phase II — Motif discovery (pending Phase I)
+## Phase II — Motif discovery
 
 Motif discovery uses two independent signals to cross-validate findings across all modification types.
 
@@ -436,6 +436,13 @@ Motif discovery uses two independent signals to cross-validate findings across a
 **MEME/STREME** (optional, use if primary approaches disagree): de novo motif search on 20 bp windows flanking high-modification adenines vs. a length-matched unmodified background, with `--revcomp` and a genome-derived 2nd-order Markov background. **Caveats:** designed for TF binding sites (8–20 bp); poor palindrome handling; 4–6 bp motifs are at the lower resolution limit.
 
 Motifs are validated across the 5 *E. faecium* genomes: motifs shared across strains from ≥2 STs are classified as conserved and prioritised for functional annotation.
+
+Scripts: `code/scripts/efaecium_epigenomics/phase2_modkit_findmotifs.sh` and
+`code/scripts/efaecium_epigenomics/phase2_pbmotifmaker.sh` (both SLURM arrays 1–4).
+They read the Phase I mapQ ≥20 bedMethyl and mapQ ≥{20,0} ipdSummary GFF outputs,
+respectively, and write per-sample motif tables to
+`analyses/efaecium_epigenomics/phase2/modkit_findmotifs/` and
+`analyses/efaecium_epigenomics/phase2/pbmotifmaker/`.
 
 > **Note on 4mC:** `ipdSummary --identify m6A,m4C` will report 4mC sites directly; no separate run needed. If DefenseFinder/PADLOC (Phase III) identifies a predicted 4mC MTase whose motif does *not* appear in the GFF output, search the assembled chromosomes manually using the REBASE-predicted target motif and flag as undetected-but-predicted.
 
@@ -452,7 +459,16 @@ MTases are classified by type (Type I/II/IIC/III) and context (solitary vs. R-M-
 
 **Primary candidates for regulatory MTases:** solitary (orphan) MTases — no cognate REase encoded within ±5 genes.
 
-Script: `code/scripts/efaecium_epigenomics/phase3_defensefinder_padloc.sh` (SLURM array 1–9)
+The patient-strain workflow is a three-step SLURM array (1–9):
+
+1. `code/scripts/efaecium_epigenomics/phase3_prokka.sh` annotates the nine
+  chromosome FASTAs from `misc_files/efaecium_epigenomics/phase3_chromosomes.tsv`
+  and writes Prokka outputs to `analyses/efaecium_epigenomics/phase3/prokka/`.
+2. `code/scripts/efaecium_epigenomics/phase3_defensefinder.sh` reads each
+  Prokka FAA and writes DefenseFinder results to
+  `analyses/efaecium_epigenomics/phase3/defensefinder/`.
+3. `code/scripts/efaecium_epigenomics/phase3_padloc.sh` reads the same FAA/GFF
+  pair and writes PADLOC results to `analyses/efaecium_epigenomics/phase3/padloc/`.
 
 ---
 
@@ -461,6 +477,21 @@ Script: `code/scripts/efaecium_epigenomics/phase3_defensefinder_padloc.sh` (SLUR
 DefenseFinder + PADLOC are run across all 1,910 public *E. faecium* genomes (Prokka protein FASTAs already available at `analyses/efaecium_public/prokka/`). MTase protein families are built by all-vs-all BLASTP + MCL clustering and classified as core (>90%), soft-core (>50%), accessory, or rare across all genomes and within the hospital-adapted clade (CC17/A1, defined by ST membership).
 
 Solitary MTases enriched in the hospital clade but absent in environmental/commensal clade B strains are the highest-priority candidates for hospital adaptation roles.
+
+Scripts:
+
+- `code/scripts/efaecium_epigenomics/phase4_defensefinder_public.sh` — SLURM
+  array 1–1910 over `analyses/efaecium_public/qc_pass_accessions.txt`; writes
+  per-genome calls to `analyses/efaecium_epigenomics/phase4/defensefinder/`.
+- `code/scripts/efaecium_epigenomics/phase4_padloc_public.sh` — matching SLURM
+  array; writes per-genome calls to
+  `analyses/efaecium_epigenomics/phase4/padloc/`.
+- `code/scripts/efaecium_epigenomics/phase4_aggregate_mtase.py` — combines
+  DefenseFinder calls with MLST and metadata into
+  `analyses/efaecium_epigenomics/phase4/mtase_summary.tsv`.
+- `code/scripts/efaecium_epigenomics/phase4_aggregate_padloc.py` — combines
+  PADLOC calls with MLST into
+  `analyses/efaecium_epigenomics/phase4/padloc_summary.tsv`.
 
 ---
 

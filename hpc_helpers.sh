@@ -10,7 +10,7 @@
 #
 #   hpc-sync-submit <local_script.sh> [extra_dir ...]
 #       Always syncs code/ (excluding qmds/) and misc_files/ to the HPC project root first,
-#       then submits the script from its synced location on the cluster.
+#       then submits the script via sbatch from its synced location on the cluster.
 #       Use when the SLURM script calls helper scripts/files in code/ or reads
 #       sample lists from misc_files/.
 #       Pass extra_dir (e.g. software/custom/) to also sync additional directories.
@@ -91,12 +91,12 @@ hpc-sync-submit() {
         fi
     done
 
-    # Run the submission wrapper directly on the login node via SSH
-    # (wrapper scripts call sbatch internally and must run on the login node)
+    # Submit the synced script via sbatch on the login node.
+    # (Scripts are plain #SBATCH-header SLURM scripts, not self-submitting wrappers.)
     local rel_script="${abs_script#${LOCAL_PROJECT}/}"
     local remote_script="${HPC_PROJECT}/${rel_script}"
     echo "Submitting ${remote_script} on ${HPC_HOST} (chdir: ${HPC_PROJECT})..."
-    ssh "${HPC_USER}@${HPC_HOST}" "cd ${HPC_PROJECT} && bash ${remote_script}"
+    ssh "${HPC_USER}@${HPC_HOST}" "sbatch --chdir=${HPC_PROJECT} ${remote_script}"
 }
 
 hpc-status() {

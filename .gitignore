@@ -5,3 +5,5 @@ document
 analyses
 .github/
 misc_files/bacteroides_variation/ncbi_ftp_creds.sh
+_site/
+log/

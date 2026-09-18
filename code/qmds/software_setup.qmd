@@ -101,6 +101,19 @@ if (!requireNamespace("BiocManager", quietly = TRUE))
 BiocManager::install(c("ggtree", "treeio", "ggtreeExtra"))
 ```
 
+PICRUSt2 (used to predict CAZyme/functional potential from 16S ASVs) is
+installed and run on the HPC, since that is where the custom-trait-table
+re-run will happen:
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "conda create -n picrust2 -c bioconda -c conda-forge picrust2=2.6.3 -y"
+ssh pardodc@islogin01.mskcc.org "conda env export --name picrust2 --from-history | sed 's|^prefix.*||'" > software/conda/picrust2.yml # channels edited in manually
+```
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "conda env create -f /data1/xavierj/carlos/bsi_prediction/software/conda/picrust2.yml"
+```
+
 For signalP6, I first had to obtain a download link from https://services.healthtech.dtu.dk/services/SignalP-6.0/, then create a conda environment with python 3.10 and use pip to install the signalP packages, then move the model files to the module directory:
 
 ```{bash, eval=FALSE}

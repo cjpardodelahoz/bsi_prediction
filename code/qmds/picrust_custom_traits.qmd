@@ -1,0 +1,332 @@
+---
+title: "Custom PICRUSt2 trait table from dbCAN + SignalP annotations"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+## Background
+
+The Bacteroides PUL analyses (`bacteroides_pul.qmd`) used dbCAN CGC + SignalP
+annotations on isabl1 MAGs/metagenomes to link CAZyme gene cluster (CGC)
+content to Pseudomonadota expansion risk. A separate collaborator workspace
+(`picrust2_liao_full`) independently ran PICRUSt2 on the Liao 16S ASVs using
+PICRUSt2's packaged CAZy trait table, and found that residual *Bacteroides*
+abundance is associated with future Pseudomonadota expansion (Figure 1E).
+
+Here we build a **custom PICRUSt2 trait table** keyed on
+`(CAZy family, EC)` pairs plus a SignalP6 secretion trait, computed with the
+same dbCAN/SignalP annotation pipeline already used for the isabl1 MAGs, but
+applied to the ~27,000 reference genomes in PICRUSt2's default 16S/ASV
+placement tree. The goal is to re-run PICRUSt2 on the Liao ASVs with this
+custom, digestion-focused trait table and repeat the Figure 1E-style analysis
+using *functional* (CAZyme) features instead of *Bacteroides* relative
+abundance, on the exact same matched dataset.
+
+## Step 1: Symlink the reference workspace
+
+The collaborator workspace is a read-only scaffold; we never modify it
+directly, only read from it via a symlink:
+
+```{sh}
+ln -s /Volumes/XavierLab/Joao/picrust2_liao_full analyses/picrust_custom_traits/reference
+```
+
+## Step 2: Reproduce `figure1E_minimal` to verify the environment
+
+Before doing any new work, we confirmed the reference data and R environment
+are usable by reproducing the frozen Figure 1E *Bacteroides* association
+exactly as published in the collaborator workspace. We never write into the
+read-only source: the run directory only contains symlinks to the frozen
+script and data, so all output lands locally.
+
+```{sh}
+mkdir -p analyses/picrust_custom_traits/figure1E_check
+cd analyses/picrust_custom_traits/figure1E_check
+ln -sf ../reference/figure1E_minimal/data data
+ln -sf ../reference/figure1E_minimal/reproduce_bacteroides.R reproduce_bacteroides.R
+```
+
+```{bash, eval=FALSE}
+cd analyses/picrust_custom_traits/figure1E_check
+conda activate r-4.4.2
+Rscript reproduce_bacteroides.R
+```
+
+Result matched the published values exactly (112 matched sets, 73,558 model
+rows, 920 patients):
+
+```
+OR = 1.16073496, CI = [1.04685344, 1.28700503], P = 0.00466802
+```
+
+This confirms the `r-4.4.2` conda environment (`data.table`, `survival`) and
+read access to the frozen reference tables are both working correctly before
+building on top of this dataset.
+
+## Step 3: Install PICRUSt2 on the HPC
+
+The custom trait table build (dbCAN + SignalP over ~27,000 reference genomes)
+and the PICRUSt2 re-run both need to happen on the HPC, so we install
+PICRUSt2 there rather than locally. We pin it to the same version (2.6.3)
+that generated the reference workspace's predictions. Full installation
+details are recorded in `software_setup.qmd`.
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "conda create -n picrust2 -c bioconda -c conda-forge picrust2=2.6.3 -y"
+```
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "source \$(conda info --base)/etc/profile.d/conda.sh && conda activate picrust2 && place_seqs.py --version"
+# PICRUSt2 2.6.3
+```
+
+## Step 4: Identify the PICRUSt2 reference genome set
+
+The reference workspace's `02_run_asv_predictions.sh` places ASVs and predicts
+traits using `default_files/bacteria/bac_ref` (not the newer combined
+`prokaryotic/pro_ref`), because only `bac_ref` (and `archaea/arc_ref`) ships a
+`cazy.txt.gz` trait table. This is the reference set we must reproduce with
+our own dbCAN + SignalP annotations.
+
+Inspecting the installed package confirmed the reference is keyed directly by
+**NCBI assembly accession**, not an IMG taxon ID, which means the genomes can
+be downloaded directly from NCBI:
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "source \$(conda info --base)/etc/profile.d/conda.sh && conda activate picrust2 && \
+  python3 -c \"import picrust2, os; print(os.path.dirname(picrust2.__file__))\""
+```
+
+```{r, eval=FALSE}
+# bac_ref.tre tip labels are GCA_*/GCF_* accessions, e.g.:
+# GCA_016214035.1, GCF_008016455.1, GCF_005518285.1, ...
+# 26,868 tips total (bac_ref.fna has 26,868 marker-gene records, one per tip)
+```
+
+We followed the accession list step from the
+[PICRUSt2 custom trait table wiki](https://github.com/picrust/picrust2/wiki/Creating-a-custom-trait-table)
+directly against the installed package (equivalent to, but without redundantly
+re-downloading, the wiki's `bacteria_metadata.csv.gz`/`archaea_metadata.csv.gz`
+from GitHub):
+
+```{bash, eval=FALSE}
+ssh pardodc@islogin01.mskcc.org "
+PICRUST_DEFAULTS=/data1/xavierj/carlos/conda_envs/picrust2/lib/python3.12/site-packages/picrust2/default_files
+zcat \$PICRUST_DEFAULTS/bacteria/bacteria_metadata.csv.gz | awk -F',' 'NR>1{print \$1}' \
+  > /data1/xavierj/carlos/bsi_prediction/misc_files/picrust_custom_traits/bacteria_genomes.txt
+"
+```
+
+This produced exactly the 26,868 bacterial accessions expected from the wiki
+(we skip the 1,002 archaeal genomes: the reference workspace's PICRUSt2 run
+only uses `hsp.py --reference bac`, so archaeal traits are never consulted
+downstream).
+
+## Step 5: Download and filter the PICRUSt2-SC reference genomes
+
+Following the wiki exactly, we bulk-download the GTDB r214.1 representative
+genomes (`gtdb_genomes_reps_r214.tar.gz`, ~75 GB, 85,205 genomes across all
+domains) and filter down to just the 26,868 accessions above. This runs as a
+single SLURM job (network download + tar extraction + filtering), never on
+the login node, with the intermediate full download and unfiltered extraction
+removed afterward to reclaim space:
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  /data1/xavierj/carlos/bsi_prediction/code/scripts/picrust_custom_traits/download_gtdb_genomes.sh
+```
+
+Output: `analyses/picrust_custom_traits/bacteria_genomes/{accession}_genomic.fna.gz`,
+one file per PICRUSt2 `bac_ref` genome.
+
+## Step 6: Annotate reference genomes with dbCAN + SignalP6
+
+For each of the 26,868 bacterial genomes we run the same `run_dbcan
+easy_substrate` + SignalP6 pipeline already used for the isabl1 MAGs in
+`bacteroides_pul.qmd` (dbCAN calls genes internally via Prodigal, so no
+separate gene-calling step is needed, unlike the wiki's generic HMM-based
+example). SLURM's `MaxArraySize` (10001) forces the 26,868 genomes into three
+array batches, each addressing a fixed offset into
+`misc_files/picrust_custom_traits/bacteria_genomes.txt`:
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_dbcan_1-9999.sh
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_dbcan_10000-19999.sh
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_dbcan_20000-26868.sh
+```
+
+Each task decompresses its genome to a scratch `genome.fna` inside its own
+output directory, runs dbCAN, then deletes the decompressed copy (only dbCAN's
+outputs, including `CGC.faa`, are kept). Once these complete, SignalP6 runs
+on each genome's predicted CGC proteins, exactly mirroring the MAG step:
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_signalp_1-9999.sh
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_signalp_10000-19999.sh
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_signalp_20000-26868.sh
+```
+
+dbCAN succeeded for 26,864/26,868 genomes. The remaining 4
+(`GCA_013791955.1`, `GCF_001499735.1`, `GCF_004366075.1`, `GCF_018221465.1`)
+hit a known `pyhmmer`/`easel` bug (`Could not determine alphabet of file`, or
+`sequence length over comparison pipeline limit (100000)`) during dbCAN's
+internal TF/STP HMM step on `non_CAZyme.faa`, which crashes CGC-finder before
+it can run — CAZyme detection itself succeeded fine for these 4 (130-434
+diamond hits each), only the CGC/cluster step failed. This is a dbCAN/pyhmmer
+internal issue unrelated to our data (0.015% failure rate); these 4 genomes
+are simply scored as all-zero in the final trait table (see Step 7).
+
+SignalP then ran on all genomes with CGC output. 149 tasks failed as expected
+(145 genomes had a genuine, empty `CGC.faa` — no CGCs detected at all — plus
+the 4 dbCAN-crashed genomes above); a further 11 tasks were killed and
+resubmitted on the `cpu` partition (rather than `preemptable`) after landing
+on two abnormally slow compute nodes (tasks still running at 1h+ vs. a normal
+1-3 minute runtime):
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/bacref_signalp_retry.sh
+```
+
+## Step 7: Build the custom trait table
+
+### Design
+
+The trait table combines exactly three axes per gene, matching the same
+digestive-CAZyme + secretion framing used in `bacteroides_pul.qmd`'s CGC
+analyses, with a few deliberate refinements worked out before running the
+full build:
+
+**Family.** For each `CAZyme`-type gene in a CGC (`cgc_standard_out.tsv`), we
+extract every domain token from its `Gene Annotation` field (splitting on
+`|`, dropping the leading `CAZyme` field, and truncating each remaining token
+at its first `+`, which strips fused non-CAZy annotations such as
+`+TC|8.A.9.1.3`), then keep the **distinct set** of digestive (`GH`/`PL`/`CE`)
+families the gene carries. Repeated domains of the *same* family (tandem
+modules, e.g. `CBM50_e974` appearing many times in one multi-modular protein)
+are deduped to one count; genuinely *different* digestive families in the
+same gene (rare but real — confirmed empirically at 0.87% of digestive-family
+genes across the full 1,932,407-gene compiled set, with recurring,
+biologically sensible combinations like `GH13`+`GH77`, `CE4`+`GH153`,
+`GH5`+`GH147`, `GH144`+`GH94`) each get their own count.
+
+**No CGC-level GT exclusion.** `bacteroides_pul.qmd` drops an entire CGC if
+*any* gene in it is a glycosyltransferase (GT), in both the MAG-level
+("Comparing CGC content across bacterial families",
+`group_by(mag, CGC#) %>% filter(!any(str_detect(...,"GT")))`) and
+metagenome-level (`anti_join(cgcs_with_gt, by = c("sample", "CGC_ID"))`)
+sections — both verified by re-reading the code directly. For this table we
+deliberately do **not** replicate that: a GT gene elsewhere in a CGC no
+longer disqualifies a genuine digestive CAZyme gene in the same cluster (the
+GT gene itself simply never counts, since it has no digestive family).
+
+**EC resolution.** EC numbers are read from each genome's raw
+`dbCANsub_hmm_results.tsv` (per-domain dbCAN-sub/eCAMI hits), not the
+flattened `overview.tsv` (whose `EC#` column can't be reliably split back
+into one value per domain — its `|` separator is reused both between domains
+*and* between a single domain's own multiple candidate ECs). For each
+distinct digestive family in a gene, we pool the EC:count pairs from all of
+that gene's dbCAN-sub domain hits belonging to that family, then:
+
+- **No EC candidates at all** (e.g. the domain was only called by the
+  family-level `dbCAN_hmm` tool, with no matching dbCAN-sub hit; empirically
+  57% of digestive-family domains) → `<family>_unresolved`.
+- **Exactly one distinct EC candidate** (65% of the remaining 43%) → always
+  resolved to that EC, however low its support count — a single-candidate
+  call reflects zero competing evidence in dbCAN-sub's training data, which
+  is categorically different from a contested tie, even when thin.
+- **Two or more distinct EC candidates** (35% of the remaining 43%) →
+  resolved to the top-support candidate only if its share of the total
+  support is ≥70% **and** the total support count is ≥5; otherwise
+  → `<family>_unresolved`. Both the ratio and the floor were checked against
+  the actual data before being fixed: thin-evidence ties (total support < 5)
+  almost never clear a 70-80% ratio on their own (mean top-fraction 0.54), so
+  the floor mostly acts as a documented backstop rather than doing most of
+  the work.
+
+**Signal peptide.** A hard filter, identical to `bacteroides_pul.qmd`
+throughout: `Prediction != "OTHER"` (collapsing all 5 non-`OTHER` SignalP6
+categories — `SP`, `LIPO`, `TAT`, `TATLIPO`, `PILIN` — into one "has a signal
+peptide" call). A gene without a signal peptide contributes to no column at
+all.
+
+**Column naming and zero-filling.** One column per resolved `Family_EC`
+(e.g. `GH13_3.2.1.1`) or per `Family_unresolved` (e.g. `GH13_unresolved`);
+values are integer gene-copy counts. The table always has all 26,868
+`bac_ref` genome accessions as rows — genomes with no CGC data (145 with a
+genuinely empty `CGC.faa`, plus the 4 dbCAN-crash genomes above) are
+zero-filled, never dropped, since PICRUSt2's `hsp.py` needs a value for every
+reference tree tip.
+
+Design script used to check the EC-support-count distribution and the
+multi-digestive-domain-per-gene rate before fixing these rules (exploratory
+only, not part of the pipeline):
+[misc_files/picrust_custom_traits/ec_support_dist.py](../../misc_files/picrust_custom_traits/ec_support_dist.py),
+[misc_files/picrust_custom_traits/multi_digestive_domain_check.py](../../misc_files/picrust_custom_traits/multi_digestive_domain_check.py).
+
+### Build
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_traits/build_custom_trait_table.sh
+```
+
+Script: [code/scripts/picrust_custom_traits/build_custom_trait_table.py](../scripts/picrust_custom_traits/build_custom_trait_table.py).
+
+Completed in 1m25s: **26,868 genomes × 502 trait columns**
+(`analyses/picrust_custom_traits/custom_trait_table.tsv`). Verified against
+the known failure cases and overall sanity stats:
+
+- The 4 dbCAN-crash genomes and a sample of genuinely-empty-`CGC.faa` genomes
+  all have all-zero rows, as designed.
+- 1,178/26,868 genomes (4.4%) are all-zero overall — more than just the 149
+  with no CGC data at all, because requiring a gene to be *both* a digestive
+  CAZyme *and* signal-peptide-positive is genuinely restrictive (e.g. one
+  spot-checked genome, `GCA_000010565.1`, had 8 digestive CAZyme genes and 8
+  signal-peptide-positive genes among its CGCs, but only 1 gene satisfied
+  both).
+- Grand total across the table: 514,884 gene-copy counts; max single-genome
+  row total: 409.
+
+### Validation: digestive CAZyme content across bacterial phyla
+
+As a sanity check before using the table for anything downstream, we plot the
+per-genome total digestive-CAZyme(+signal peptide) count (simply the row sum
+of `custom_trait_table.tsv`) against a bacterial phylum tree, in the same
+family-tree + percentile-plot style used for the isabl1 MAGs in
+`bacteroides_pul.qmd`. We use phylum rather than family here: the 26,868
+reference genomes span 1,753 distinct GTDB families (vs. a handful of
+gut-relevant families for the MAGs), which is too many tips for a single
+readable tree; 57 phyla with ≥5 genomes each (99.6% of taxonomy-matched
+genomes) is a much more tractable scope for a validation figure.
+
+Genome-to-taxonomy matching reuses the GTDB r226 `bac120` tree/taxonomy
+already downloaded for `bacteroides_pul.qmd` (no fresh download needed): our
+plain `GCA_*`/`GCF_*` accessions match directly against the taxonomy file's
+`RS_`/`GB_`-prefixed genome IDs after stripping that prefix, giving a 96.1%
+direct match rate (25,827/26,868) despite the reference set being built from
+GTDB release 214.1 specifically.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/plot_phylum_tree_validation.R
+```
+
+Script: [code/scripts/picrust_custom_traits/plot_phylum_tree_validation.R](../scripts/picrust_custom_traits/plot_phylum_tree_validation.R).
+
+![Median (dot) and 95% range (line) of total digestive-CAZyme(+signal peptide) gene copies per genome, by bacterial phylum (≥5 genomes each, 57 phyla, 25,727 genomes), plotted against a representative-tip GTDB bac120 tree.](../../document/plots/picrust_custom_traits_phylum_tree.png)
+
+**The pattern matches known biology well.** Phyla with classic
+polysaccharide-degrading lineages score highest: `Fibrobacterota` (classic
+cellulose/fiber degraders), `Bacteroidota` (the canonical gut
+polysaccharide-degrading phylum motivating this whole project's PUL work),
+`Verrucomicrobiota` (includes *Akkermansia*, a well-known mucin-degrader),
+`Actinomycetota` (e.g. *Streptomyces*, famous for cellulases/xylanases), and
+`Planctomycetota`/`Acidobacteriota` (both known for versatile carbohydrate
+metabolism). Near-zero content is concentrated in obligate
+intracellular/parasitic and reduced-genome lineages (`Chlamydiota`) and
+non-saccharolytic phyla (`Cyanobacteriota`, photosynthetic), plus most small
+deep-branching candidate phyla with few sequenced representatives. This
+biologically sensible signal supports that the annotation and trait-table
+pipeline above is behaving as intended, not producing noise.
+

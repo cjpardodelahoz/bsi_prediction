@@ -2,17 +2,25 @@
 """Build the custom PICRUSt2 trait table from dbCAN + SignalP6 annotations of
 the PICRUSt2 bac_ref reference genomes.
 
-For each genome, for each CAZyme gene sitting in a CGC that also has a
-predicted signal peptide (any non-OTHER SignalP6 call), we take the distinct
-set of digestive (GH/PL/CE) families the gene's Gene Annotation carries
-(deduping repeated same-family domains, keeping genuinely different
-families). For each such family we try to resolve a specific EC using the
-gene's own dbCAN-sub (eCAMI) domain hits:
+For each genome, for each gene sitting in a CGC that also has a predicted
+signal peptide (any non-OTHER SignalP6 call), we take the distinct set of
+digestive (GH/PL/CE) families the gene's Gene Annotation carries (deduping
+repeated same-family domains, keeping genuinely different families). For each
+such family we try to resolve a specific EC using the gene's own dbCAN-sub
+(eCAMI) domain hits for that family:
   - no EC candidates at all             -> "<family>_unresolved"
   - exactly one distinct EC candidate   -> "<family>_<EC>" (always resolved)
   - >=2 distinct EC candidates          -> resolved to the top-support EC only
                                            if top/total >= 0.70 AND
                                            total >= 5; else "<family>_unresolved"
+
+Genes are NOT filtered on dbCAN's `Gene Type` column. For genes carrying both
+a CAZyme and a transporter/TF annotation, dbCAN collapses the annotations with
+`'+'.join(set(...))` and then takes the first '|' field as Gene Type, so the
+label of a fused gene is decided by Python set ordering (empirically a ~50/50
+coin flip across the reference set) rather than by biology. Selecting on the
+digestive family found in the annotation itself is therefore both broader and
+more deterministic.
 
 No CGC-level GT exclusion: a GT gene elsewhere in a CGC does not disqualify
 a digestive CAZyme gene in the same cluster (GT genes simply have no
@@ -80,6 +88,7 @@ def load_dbcan_sub(path):
     if not os.path.isfile(path):
         return by_protein
     with open(path) as f:
+        next(f, None)  # header: Subfam Name / Subfam Composition / Subfam EC / ...
         for line in f:
             parts = line.rstrip("\n").split("\t")
             if len(parts) < 6:
@@ -108,9 +117,9 @@ def parse_ec_field(ec_field):
 
 
 def gene_domain_tokens(gene_annotation):
-    """Split a CAZyme Gene Annotation string into raw domain tokens, dropping
-    the leading 'CAZyme' field and truncating each token at its first '+'
-    (which marks a fused non-CAZy annotation such as '+TC|8.A.9.1.3')."""
+    """Split a Gene Annotation string into raw domain tokens, dropping the
+    leading type field and truncating each token at its first '+' (which marks
+    a fused annotation boundary such as '...+CAZyme' or '+TC|8.A.9.1.3')."""
     fields = gene_annotation.split("|")[1:]
     return [field.split("+")[0] for field in fields]
 
@@ -150,7 +159,6 @@ def process_genome(accession):
     with open(cgc_path) as f:
         header = f.readline().rstrip("\n").split("\t")
         try:
-            gt_idx = header.index("Gene Type")
             pid_idx = header.index("Protein ID")
             ga_idx = header.index("Gene Annotation")
         except ValueError:
@@ -158,9 +166,7 @@ def process_genome(accession):
 
         for line in f:
             parts = line.rstrip("\n").split("\t")
-            if len(parts) <= max(gt_idx, pid_idx, ga_idx):
-                continue
-            if parts[gt_idx] != "CAZyme":
+            if len(parts) <= max(pid_idx, ga_idx):
                 continue
             protein_id = parts[pid_idx]
             if protein_id not in signalp_positive:
@@ -175,11 +181,13 @@ def process_genome(accession):
                     family_tokens.setdefault(m.group(0), []).append(token)
 
             gene_rows = dbcan_sub.get(protein_id, [])
-            for family, fam_toks in family_tokens.items():
-                fam_tok_set = set(fam_toks)
+            for family in family_tokens:
                 merged = {}
                 for subfamily_name, ec_field in gene_rows:
-                    if subfamily_name not in fam_tok_set:
+                    # match on family, not exact subfamily label: the annotation
+                    # may carry an HMM-style label (GH13_14) while dbCAN-sub
+                    # always reports eCAMI-style ones (GH13_e180)
+                    if subfamily_name.split("_")[0] != family:
                         continue
                     for ec, cnt in parse_ec_field(ec_field):
                         merged[ec] = merged.get(ec, 0) + cnt

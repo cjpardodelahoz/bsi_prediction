@@ -199,18 +199,34 @@ digestive-CAZyme + secretion framing used in `bacteroides_pul.qmd`'s CGC
 analyses, with a few deliberate refinements worked out before running the
 full build:
 
-**Family.** For each `CAZyme`-type gene in a CGC (`cgc_standard_out.tsv`), we
-extract every domain token from its `Gene Annotation` field (splitting on
-`|`, dropping the leading `CAZyme` field, and truncating each remaining token
-at its first `+`, which strips fused non-CAZy annotations such as
-`+TC|8.A.9.1.3`), then keep the **distinct set** of digestive (`GH`/`PL`/`CE`)
-families the gene carries. Repeated domains of the *same* family (tandem
-modules, e.g. `CBM50_e974` appearing many times in one multi-modular protein)
-are deduped to one count; genuinely *different* digestive families in the
-same gene (rare but real — confirmed empirically at 0.87% of digestive-family
-genes across the full 1,932,407-gene compiled set, with recurring,
-biologically sensible combinations like `GH13`+`GH77`, `CE4`+`GH153`,
-`GH5`+`GH147`, `GH144`+`GH94`) each get their own count.
+**Family.** For each gene in a CGC (`cgc_standard_out.tsv`), we extract every
+domain token from its `Gene Annotation` field (splitting on `|`, dropping the
+leading type field, and truncating each remaining token at its first `+`,
+which marks a fused-annotation boundary such as `+TC|8.A.9.1.3`), then keep
+the **distinct set** of digestive (`GH`/`PL`/`CE`) families the gene carries.
+Repeated domains of the *same* family (tandem modules, e.g. `CBM50_e974`
+appearing many times in one multi-modular protein) are deduped to one count;
+genuinely *different* digestive families in the same gene (rare but real —
+confirmed empirically at 0.87% of digestive-family genes across the full
+1,932,407-gene compiled set, with recurring, biologically sensible
+combinations like `GH13`+`GH77`, `CE4`+`GH153`, `GH5`+`GH147`, `GH144`+`GH94`)
+each get their own count.
+
+**No filtering on dbCAN's `Gene Type`.** An earlier version of this script
+only processed rows with `Gene Type == "CAZyme"`. That turns out to discard a
+*random half* of fused CAZyme genes. dbCAN merges a protein's multiple
+annotations in `IO/gff.py` with `'+'.join(set(x))` — a Python `set`, whose
+iteration order is arbitrary — and then `annotation/CGCFinder.py:215` assigns
+`Gene Type` as simply the first `|`-delimited field of that merged string.
+So a gene carrying both a CAZyme and a transporter domain is typed by
+whichever annotation happened to come out of the set first. Measured across
+all 26,868 genomes on fused annotations that contain a digestive CAZyme
+domain, the split is **49,387 typed `TC` vs 49,319 typed `CAZyme`**
+(50.03%/49.97%) — a coin flip on the same kind of biological entity, e.g.
+`TC|8.A.49.1.2+CAZyme|GH1_e13` vs `CAZyme|GH1_e113+TC|8.A.49.1.3`. Selecting
+instead on the digestive family found in the annotation itself is both
+deterministic and broader; it recovers **14,293** signal-peptide-positive
+counts that the `Gene Type` filter was dropping at random.
 
 **No CGC-level GT exclusion.** `bacteroides_pul.qmd` drops an entire CGC if
 *any* gene in it is a glycosyltransferase (GT), in both the MAG-level
@@ -227,24 +243,28 @@ GT gene itself simply never counts, since it has no digestive family).
 flattened `overview.tsv` (whose `EC#` column can't be reliably split back
 into one value per domain — its `|` separator is reused both between domains
 *and* between a single domain's own multiple candidate ECs). For each
-distinct digestive family in a gene, we pool the EC:count pairs from all of
-that gene's dbCAN-sub domain hits belonging to that family, then:
+distinct digestive family in a gene, we pool the EC:count pairs from that
+gene's dbCAN-sub rows **belonging to that family**, matching on the family
+prefix rather than on the exact subfamily label. The two files use different
+label styles — `Gene Annotation` may carry an HMM-style subfamily
+(`GH13_14`) while `dbCANsub_hmm_results.tsv` always reports eCAMI-style ones
+(`GH13_e180`) — so an exact-string match silently fails whenever dbCAN
+recommended the HMM label, forcing the gene to `_unresolved` even when EC
+data was available for it. Having pooled the candidates:
 
-- **No EC candidates at all** (e.g. the domain was only called by the
-  family-level `dbCAN_hmm` tool, with no matching dbCAN-sub hit; empirically
-  57% of digestive-family domains) → `<family>_unresolved`.
-- **Exactly one distinct EC candidate** (65% of the remaining 43%) → always
-  resolved to that EC, however low its support count — a single-candidate
-  call reflects zero competing evidence in dbCAN-sub's training data, which
-  is categorically different from a contested tie, even when thin.
-- **Two or more distinct EC candidates** (35% of the remaining 43%) →
-  resolved to the top-support candidate only if its share of the total
-  support is ≥70% **and** the total support count is ≥5; otherwise
-  → `<family>_unresolved`. Both the ratio and the floor were checked against
-  the actual data before being fixed: thin-evidence ties (total support < 5)
-  almost never clear a 70-80% ratio on their own (mean top-fraction 0.54), so
-  the floor mostly acts as a documented backstop rather than doing most of
-  the work.
+- **No EC candidates at all** (the family has no dbCAN-sub hit on this gene)
+  → `<family>_unresolved`.
+- **Exactly one distinct EC candidate** → always resolved to that EC, however
+  low its support count — a single-candidate call reflects zero competing
+  evidence in dbCAN-sub's training data, which is categorically different
+  from a contested tie, even when thin.
+- **Two or more distinct EC candidates** → resolved to the top-support
+  candidate only if its share of the total support is ≥70% **and** the total
+  support count is ≥5; otherwise → `<family>_unresolved`. Both the ratio and
+  the floor were checked against the actual data before being fixed:
+  thin-evidence ties (total support < 5) almost never clear a 70-80% ratio on
+  their own (mean top-fraction 0.54), so the floor mostly acts as a
+  documented backstop rather than doing most of the work.
 
 **Signal peptide.** A hard filter, identical to `bacteroides_pul.qmd`
 throughout: `Prediction != "OTHER"` (collapsing all 5 non-`OTHER` SignalP6
@@ -274,20 +294,72 @@ sbatch --chdir=/data1/xavierj/carlos/bsi_prediction code/scripts/picrust_custom_
 
 Script: [code/scripts/picrust_custom_traits/build_custom_trait_table.py](../scripts/picrust_custom_traits/build_custom_trait_table.py).
 
-Completed in 1m25s: **26,868 genomes × 502 trait columns**
+Completed in ~1.5 min: **26,868 genomes × 540 trait columns**
 (`analyses/picrust_custom_traits/custom_trait_table.tsv`). Verified against
 the known failure cases and overall sanity stats:
 
 - The 4 dbCAN-crash genomes and a sample of genuinely-empty-`CGC.faa` genomes
   all have all-zero rows, as designed.
-- 1,178/26,868 genomes (4.4%) are all-zero overall — more than just the 149
+- 1,134/26,868 genomes (4.2%) are all-zero overall — more than just the 149
   with no CGC data at all, because requiring a gene to be *both* a digestive
-  CAZyme *and* signal-peptide-positive is genuinely restrictive (e.g. one
-  spot-checked genome, `GCA_000010565.1`, had 8 digestive CAZyme genes and 8
-  signal-peptide-positive genes among its CGCs, but only 1 gene satisfied
-  both).
-- Grand total across the table: 514,884 gene-copy counts; max single-genome
-  row total: 409.
+  CAZyme *and* signal-peptide-positive is genuinely restrictive.
+- Grand total across the table: 529,286 gene-copy counts, of which 170,651
+  (32.2%) carry a resolved EC and 358,635 (67.8%) sit in `_unresolved`
+  buckets.
+
+### Verification
+
+Two independent checks were run against the finished annotations, since the
+filtering has enough layered assumptions that a happy-path test would not
+catch much. Both are kept in `misc_files/picrust_custom_traits/`.
+
+**1. Edge-case scan** ([edge_case_scan.py](../../misc_files/picrust_custom_traits/edge_case_scan.py))
+probes the script's *format assumptions* across all 26,868 genomes rather
+than its outputs. These assumptions were confirmed with zero violations: no
+protein ID contains a `|` (so the SignalP ID parsing is safe); no protein
+appears under more than one `CGC#` (no double counting); no digestive family
+is lost by the tokenisation, and none is stranded after a `+`; no
+short/malformed rows; all SignalP headers as expected; and exactly 149
+genomes lack usable CGC data (4 missing `cgc_standard_out.tsv` + 145 missing
+SignalP output), matching the known count. The scan also surfaced the
+`Gene Type` and subfamily-label problems described above, plus two harmless
+observations: `dbCANsub_hmm_results.tsv` carries a header row (now skipped
+explicitly), and a minority of ECs are provisional identifiers such as
+`4.2.2.n1`, which are legitimate dbCAN content and become column names like
+`GH23_4.2.2.n1`.
+
+**2. Ground-truth audit** ([audit_trait_table.py](../../misc_files/picrust_custom_traits/audit_trait_table.py))
+prints the complete decision trail for every contributing gene in a chosen
+genome (tokens → families → matched dbCAN-sub rows → EC candidates and their
+support counts → threshold decision → final column), then independently
+recomputes that genome's row and diffs it against the committed table. All
+audited genomes reproduce their committed rows exactly.
+
+A useful worked example is `GCF_900129985.1`, which carries three separate
+`GH13` genes — `CAZyme|GH13_2`, `CAZyme|CBM41_e6|CBM48_e41|GH13_14`, and
+`CAZyme|GH13_36+TC|8.A.9.1.1`. Each contributes one count (deduplication only
+collapses repeated domains of the same family *within* a gene, never across
+genes), and with family-level matching they resolve to
+`{CE1_unresolved: 1, GH13_3.2.1.1: 2, GH13_3.2.1.41: 1}` instead of the
+`{CE1_unresolved: 1, GH13_unresolved: 3}` the exact-match rule produced.
+
+The same genome also illustrates why `(family, EC)` is the right key. Its
+multi-modular protein `NZ_FQXN01000005.1_175` has three domains at
+non-overlapping coordinates, all sharing EC `3.2.1.41`, yet dbCAN assigns
+each a different substrate:
+
+| Subfam | Subfam EC | Substrate | Target From–To |
+|---|---|---|---|
+| `CBM41_e6` | `3.2.1.41:14` | beta-glucan | 22–120 |
+| `CBM48_e41` | `3.2.1.41:14` | glycogen | 223–306 |
+| `GH13_e180` | `3.2.1.41:2` | starch | 383–700 |
+
+EC alone cannot produce that three-way split — only the family+EC pair can,
+which is exactly dbCAN's own internal `subs_dict[(Family, EC)]` lookup. (The
+`Subfam Composition` column, e.g. `CBM41:52|GH13_14:52|CBM48:47`, is the CAZy
+family membership of that eCAMI cluster's *training* sequences, which is why
+it lists several families: the training proteins are themselves
+multi-modular.)
 
 ### Validation: digestive CAZyme content across bacterial phyla
 

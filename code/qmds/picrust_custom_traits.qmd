@@ -499,3 +499,189 @@ deep-branching candidate phyla with few sequenced representatives. This
 biologically sensible signal supports that the annotation and trait-table
 pipeline above is behaving as intended, not producing noise.
 
+## Step 9: Figure 1E with a functional feature
+
+### Design
+
+The frozen `figure1E_minimal` design is preserved exactly — the same matched
+sets, the same per-history stool membership, the same cumulative-maximum
+summary, and the same conditional-logistic model
+(`outcome ~ feature + n_samples_interval + strata(set_id)`, Efron). **Only the
+per-stool quantity changes.**
+
+The functional analogue of "residual *Bacteroides* relative abundance" is a
+**community-weighted mean (CWM)** of predicted secreted digestive CAZymes over
+the assessable residual community:
+
+$$\mathrm{CWM}_s=\frac{\sum_{i\in R} (n_{si}/m_i)\, t_i}{\sum_{i\in R} (n_{si}/m_i)}$$
+
+where $n_{si}$ is reads of ASV $i$ in stool $s$, $m_i$ its predicted 16S copy
+number, $t_i$ its predicted total secreted digestive CAZymes (the row sum of
+the Step 8 prediction table), and $R$ the **assessable residual community** —
+non-Pseudomonadota ASVs that are placed and have NSTI ≤ 2.
+
+Four choices are worth recording:
+
+- **Copy-number correction.** Abundances are divided by predicted 16S copy
+  number, as PICRUSt2's own `metagenome_pipeline.py` does. The frozen
+  *Bacteroides* feature deliberately does *not* do this ("uncorrected 16S read
+  proportions"), so this is one place we differ; it matters because
+  Bacteroidota typically carry fewer rRNA operons than Bacillota, so
+  uncorrected proportions under-weight the clade carrying the signal.
+- **Pseudomonadota excluded from numerator and denominator.** The collaborator
+  README instructs this explicitly for residual-microbiota tests, and it avoids
+  circularity since Pseudomonadota expansion is the outcome.
+- **Ratio, not sum.** Relative-abundance data has no absolute scale, so an
+  extensive total would partly track depth and richness.
+- **Transform chosen on distributional grounds, not on p-value.** Raw CWM
+  skewness is 5.96 versus 1.01 after `log10`, so `log10` is used.
+
+Coverage is excellent: all 4,706 stools yield a CWM, with median read-weighted
+assessable coverage of the residual community of 1.0000 (minimum 0.904). Only
+17 of the 10,444 Figure 1E ASVs lack a prediction, and only 3 ASVs in the whole
+cohort exceed NSTI 2.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/fig1e_functional_feature.R
+```
+
+Script: [code/scripts/picrust_custom_traits/fig1e_functional_feature.R](../scripts/picrust_custom_traits/fig1e_functional_feature.R).
+
+### Results
+
+The benchmark feature, recomputed inside the same script, reproduces the frozen
+result **exactly** (OR 1.160735, CI 1.046853–1.28701, P 0.00466802; 112 matched
+sets, 73,558 rows, 920 patients), so any difference below is attributable to the
+feature rather than the plumbing.
+
+| Model | OR per SD | 95% CI | p |
+|---|---|---|---|
+| residual *Bacteroides* (log10) | 1.353 | 1.097–1.669 | 0.0047 |
+| CWM, all taxa (log10) | 0.825 | 0.662–1.030 | 0.089 |
+| CWM adjusted for *Bacteroides* | 0.622 | 0.481–0.804 | 2.8×10⁻⁴ |
+
+Alone, the community CAZyme feature is **not significant**. Added to the
+*Bacteroides* model it is strongly protective, and the likelihood-ratio test for
+its addition gives χ² = 14.52, df = 1, p = 1.4×10⁻⁴. Notably the *Bacteroides*
+coefficient also *strengthens* when CWM is included (OR per log10 1.16 → 1.33).
+
+This pattern is **mutual suppression**: two predictors that are positively
+correlated with each other (Pearson r = 0.40) but carry opposite-signed
+associations with the outcome each mask the other when examined alone. The
+all-taxa CWM mixes a *Bacteroides*-derived component (risk-associated) with an
+everyone-else component (protective), and the two partially cancel — which is
+exactly why it is null on its own.
+
+Because part of the CWM is *made of* *Bacteroides*, "adjusting for
+*Bacteroides*" is a somewhat incoherent question, so the joint model is treated
+here as a **diagnostic**, not as the primary analysis. Step 10 replaces it with
+a cleaner formulation.
+
+## Step 10: Taxonomic partition of the CAZyme signal
+
+### Who actually supplies the community CAZyme pool
+
+Per-stool contributions to the CWM numerator were retained per taxon, allowing
+the pool to be decomposed without recomputation. The headline numbers depend
+critically on **which denominator is used**, and the two are easy to conflate:
+
+| Genus | Grand-total share¹ | % stools present | Mean rel. abundance | Per-cell content | **Median within-stool share²** |
+|---|---|---|---|---|---|
+| *Bacteroides* | 36.4% | 58.7% | 3.5% | 158.7 | **5.18%** |
+| *Streptococcus* | 9.4% | 98.0% | 18.1% | 3.3 | 4.62% |
+| *Enterococcus* | 8.4% | 86.0% | 18.2% | 14.0 | 0.51% |
+| *Akkermansia* | 8.1% | 45.5% | 4.8% | 32.0 | 0.31% |
+| *Erysipelatoclostridium* | 5.7% | 69.4% | 10.4% | 5.0 | 0.98% |
+| *Parabacteroides* | 4.3% | 33.5% | 1.3% | 78.0 | 0.88% |
+
+¹ summed over all 4,706 stools; ² among stools where the genus is present.
+
+*Streptococcus* and *Enterococcus* rank high on the **grand total** not because
+they are CAZyme-rich — their per-cell content is low — but because they are
+present in 86–98% of stools at very high abundance (~18% of the community
+each). By **median within-stool share**, *Bacteroides* is the largest single
+contributor. The distributions are also strongly bimodal: *Enterococcus* has a
+mean within-stool share of 22.3% against a median of 0.51%, i.e. negligible in
+most stools and near-total in bloom stools.
+
+Two denominators, both correct, easily confused: across *all* stools
+*Bacteroides* supplies a median of 0.3% of the pool (it is absent from 41% of
+them), whereas among stools where it is present the median is 5.18%.
+
+### The decisive test
+
+Rather than statistically adjusting a feature that partly contains
+*Bacteroides*, the cleaner formulation is to **exclude *Bacteroides* from the
+feature itself** and ask whether non-*Bacteroides* CAZyme capacity predicts
+expansion on its own.
+
+| Model | OR per SD | 95% CI | p |
+|---|---|---|---|
+| *Bacteroides* alone (benchmark) | 1.355 | 1.099–1.671 | 0.0045 |
+| CWM all taxa, alone | 0.827 | 0.663–1.031 | 0.092 |
+| **CWM excluding *Bacteroides*, alone** | **0.677** | **0.534–0.858** | **0.0012** |
+| CWM all taxa, adjusted for *Bacteroides* | 0.624 | 0.483–0.806 | 3.0×10⁻⁴ |
+| CWM excl. *Bacteroides*, adjusted | 0.657 | 0.518–0.834 | 5.4×10⁻⁴ |
+
+The excluded-*Bacteroides* feature is **significant on its own, with no
+adjustment**, which is the result that distinguishes a real association from a
+modelling artifact. Both routes — removing *Bacteroides* from the feature, or
+leaving it in and adjusting — converge on OR ≈ 0.62–0.68. Critically, this
+feature correlates with residual *Bacteroides* at only **r = 0.157**, so it is
+not the benchmark feature in disguise.
+
+Sixteen of 17,141 histories have an assessable community consisting entirely of
+*Bacteroides*, leaving the excluded feature undefined; these were dropped
+(73,508 of 73,558 rows retained, all 112 matched sets still usable).
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/fig1e_taxonomic_partition.R
+```
+
+Script: [code/scripts/picrust_custom_traits/fig1e_taxonomic_partition.R](../scripts/picrust_custom_traits/fig1e_taxonomic_partition.R).
+
+### Is the signal simply community diversity?
+
+A natural alternative explanation is that this protective signal is a proxy for
+an intact, diverse anaerobic community — and, by extension, for the
+non-Pseudomonadota *consumers* that antibiotics deplete. Shannon diversity of
+the assessable residual community (raw read proportions; copy-corrected as
+sensitivity) was therefore added as an adjuster.
+
+| Model | OR per SD | 95% CI | p |
+|---|---|---|---|
+| Shannon alone | 1.454 | 1.154–1.832 | 0.0015 |
+| CWM excl. *Bacteroides* alone | 0.677 | 0.534–0.858 | 0.0012 |
+| **CWM excl. *Bacteroides* + Shannon** | **0.710** | 0.556–0.906 | **0.0059** |
+| CWM excl. *Bacteroides* + Shannon + *Bacteroides* | 0.677 | 0.530–0.865 | 0.0018 |
+
+The CAZyme signal **survives essentially unchanged**, and the reason is that the
+two are nearly independent: `cwm_nobact` correlates with Shannon at r = −0.166
+and with richness at r = +0.018. So the protective association is not a
+diversity proxy.
+
+Unexpectedly, Shannon diversity is itself a **risk** factor in this cohort
+(OR 1.45), opposite to the usual colonization-resistance expectation. It
+correlates with residual *Bacteroides* at r = 0.478, so some of this may be
+*Bacteroides*; this is not yet resolved.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/fig1e_level0_diversity.R
+```
+
+Script: [code/scripts/picrust_custom_traits/fig1e_level0_diversity.R](../scripts/picrust_custom_traits/fig1e_level0_diversity.R).
+
+### Caveats
+
+- The linearity diagnostic on the all-taxa CWM was **non-monotone** across
+  quintiles (q2 +0.03, q3 −0.39, q4 −0.90, q5 −0.12), so a single linear term
+  may not capture the shape. This has not yet been rechecked on the
+  *Bacteroides*-excluded feature.
+- Excluding overall diversity does **not** exclude the more specific hypothesis
+  that the signal reflects depletion of non-Pseudomonadota *consumers* of
+  liberated sugars. Shannon is a poor proxy for consumer capacity, since a
+  community can be diverse in taxa unable to use the relevant products. That
+  hypothesis requires an explicit producer–consumer contrast.
+- None of this establishes flux: 16S-predicted gene content cannot demonstrate
+  expression, secretion, release of public goods, or uptake.
+

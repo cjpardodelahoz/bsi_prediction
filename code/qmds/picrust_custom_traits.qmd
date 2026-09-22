@@ -413,6 +413,51 @@ For comparison, the reference CAZy predictions covered the same 17,831 ASVs
 across 151 family-level columns; ours covers them across 540
 `(family, EC, secreted)` columns.
 
+### Validation: predicted digestive CAZyme content across ASV families
+
+The genome-level check in Step 7 confirmed the *trait table* behaves sensibly.
+This second check confirms the *predictions* do too, at the level we actually
+use downstream: per-ASV. For each of the 17,831 placed ASVs we take the row
+sum of the prediction table (total predicted digestive CAZymes carrying a
+signal peptide) and summarise it by the GTDB family of that ASV's **closest
+reference genome**, taken from the reference workspace's
+`closest_reference_genome` column and joined to the same GTDB r226 taxonomy
+used in Step 7.
+
+15,488/17,831 ASVs (86.9%) resolve to a GTDB r226 family; restricting to
+families with ≥10 ASVs leaves **75 families covering 15,022 ASVs (97%)**,
+which is a readable tree at this scale (unlike the 1,753 families spanned by
+the full reference genome set).
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/plot_asv_family_tree_validation.R
+```
+
+Script: [code/scripts/picrust_custom_traits/plot_asv_family_tree_validation.R](../scripts/picrust_custom_traits/plot_asv_family_tree_validation.R).
+
+![Median (dot) and 95% range (line) of PICRUSt2-predicted digestive CAZymes with a signal peptide per Liao ASV, summarised by the GTDB family of each ASV's closest reference genome (75 families with ≥10 ASVs, 15,022 ASVs), against a representative-tip GTDB bac120 tree.](../../document/plots/picrust_custom_traits_asv_family_tree.png)
+
+**The predictions recover the expected gut biology, and the signal tracks the
+phylogeny rather than being scattered.** The entire Bacteroidota clade sits
+together at the bottom of the tree and is uniformly elevated, led by
+*Bacteroidaceae* (median 91 predicted CAZymes per ASV) and *Tannerellaceae*
+(69), followed by *Barnesiellaceae* (47), *Flavobacteriaceae* (39),
+*Rikenellaceae* (33), *Muribaculaceae* (21), *Porphyromonadaceae* (16) and
+*Marinifilaceae* (14). *Akkermansiaceae* (31) is also high, as expected for a
+mucin-degrading lineage. At the other end, the asaccharolytic and
+fermentative lineages are at or near zero — *Fusobacteriaceae*,
+*Coriobacteriaceae*, *Atopobiaceae*, *Dialisteraceae*, *Synergistaceae* — as
+are most *Bacillota* (*Lachnospiraceae*, *Lactobacillaceae*,
+*Streptococcaceae*, *Enterococcaceae*) and *Actinomycetota*
+(*Bifidobacteriaceae*). *Enterobacteriaceae* is intermediate (18).
+
+This ordering is the same one recovered independently from the isabl1 MAGs in
+`bacteroides_pul.qmd` ("Dynamics of Bacteroidota families following antibiotic
+exposure"), where *Bacteroidaceae*, *Tannerellaceae*, *Rikenellaceae*,
+*Barnesiellaceae* and *Marinifilaceae* were the high-CGC families of interest
+— reached here through a completely different route (PICRUSt2 prediction from
+16S placement rather than direct metagenomic annotation).
+
 ### Validation: digestive CAZyme content across bacterial phyla
 
 As a sanity check before using the table for anything downstream, we plot the

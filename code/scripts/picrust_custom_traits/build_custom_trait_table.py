@@ -217,7 +217,8 @@ def main():
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", newline="") as f:
         writer = csv.writer(f, delimiter="\t")
-        writer.writerow(["genome"] + columns)
+        # PICRUSt2's wrap_hsp.py indexes on a column literally named "assembly"
+        writer.writerow(["assembly"] + columns)
         for accession in genomes:
             counts = all_counts.get(accession, {})
             writer.writerow([accession] + [counts.get(c, 0) for c in columns])

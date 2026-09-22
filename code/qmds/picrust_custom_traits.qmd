@@ -361,6 +361,58 @@ family membership of that eCAMI cluster's *training* sequences, which is why
 it lists several families: the training proteins are themselves
 multi-modular.)
 
+## Step 8: Re-run PICRUSt2 on the Liao ASVs with the custom trait table
+
+We reuse the reference workspace's **existing placed tree**
+(`predictions/out.tre`) rather than re-running `place_seqs.py`, so the ASV
+placement, the set of placed ASVs, and their NSTI values are all inherited
+unchanged from the collaborator's run. Only the trait table is swapped, which
+keeps the result directly comparable to their Figure 1E benchmark.
+
+Before running, we confirmed the tree and trait table line up exactly
+([check_tree_vs_table.py](../../misc_files/picrust_custom_traits/check_tree_vs_table.py)):
+the tree has 44,699 tips = **26,868 reference (`GCA_*`/`GCF_*`) tips + 17,831
+study ASV tips**, and every one of the 26,868 reference tips has a row in our
+trait table, with no table entries missing from the tree.
+
+Two format requirements are worth recording, since both are silent failures:
+
+- PICRUSt2's `wrap_hsp.py` does `trait_tab.set_index('assembly')`, so the
+  trait table's ID column **must** literally be named `assembly` (the build
+  script writes this; a different name raises a `KeyError`).
+- The default `--chunk_size` of 500 would split our 540 traits into just 2
+  chunks, leaving most requested cores idle. We set `--chunk_size 34` so all
+  16 processes get work.
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/picrust_custom_traits/hsp_custom_traits.sh
+```
+
+Script: [code/scripts/picrust_custom_traits/hsp_custom_traits.sh](../scripts/picrust_custom_traits/hsp_custom_traits.sh),
+which runs `hsp.py --observed_trait_table ... --hsp_method mp --check`
+(maximum parsimony, the discrete-trait method appropriate for gene copy-number
+tables, matching what PICRUSt2 uses for its own CAZy table).
+
+Completed in 24 s. Output:
+`analyses/picrust_custom_traits/liao_rerun/cazy_custom_predicted.tsv.gz` —
+**17,831 ASVs × 540 traits**.
+
+Validated with
+[validate_hsp_output.py](../../misc_files/picrust_custom_traits/validate_hsp_output.py):
+
+- The predicted ASV set is **identical** to the reference workspace's original
+  `cazy_predicted.tsv.gz` (17,831 ASVs, zero on either side only) — confirming
+  we inherited their placement exactly and changed nothing but the traits.
+- The table is appropriately sparse: 110,450 / 9,628,740 cells (1.1%) are
+  non-zero, as expected for secreted-digestive-CAZyme traits resolved to
+  specific ECs.
+- Per-ASV predicted totals span min 0, median 3, max 326.
+
+For comparison, the reference CAZy predictions covered the same 17,831 ASVs
+across 151 family-level columns; ours covers them across 540
+`(family, EC, secreted)` columns.
+
 ### Validation: digestive CAZyme content across bacterial phyla
 
 As a sanity check before using the table for anything downstream, we plot the

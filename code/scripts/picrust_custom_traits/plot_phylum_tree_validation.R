@@ -14,8 +14,8 @@ suppressPackageStartupMessages({
 # --- Load the custom trait table and compute per-genome totals ---
 trait_table <- read_tsv("analyses/picrust_custom_traits/custom_trait_table.tsv", show_col_types = FALSE)
 genome_totals <- trait_table %>%
-  mutate(total_digestive_cazymes = rowSums(across(-genome))) %>%
-  select(genome, total_digestive_cazymes)
+  mutate(total_digestive_cazymes = rowSums(across(-assembly))) %>%
+  select(genome = assembly, total_digestive_cazymes)
 
 cat(sprintf("Genomes in trait table: %d\n", nrow(genome_totals)))
 

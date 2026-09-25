@@ -404,6 +404,46 @@ ggsave("document/plots/signalp_gh_iqr.pdf", signalp_gh_iqr_plot, width = 9, heig
 ggsave("document/plots/signalp_pl_iqr.pdf", signalp_pl_iqr_plot, width = 9, height = 9)
 ```
 
+#### Multi-panel version with substrate-resolved secreted CAZymes
+
+The figure above shows a single feature (CGCs with a signal peptide) mapped on
+top of a horizontal family tree. I made a second, self-contained version with a
+different layout and a richer feature set: the ladderized family tree sits on
+the **left**, and four aligned distribution panels run to its right, ordered
+from tree-proximal to tree-distal:
+
+1. digestive CAZymes per genome (GH/PL/CE genes inside CGCs),
+2. secreted digestive CAZymes per genome (SignalP6 call other than `OTHER`),
+3. secreted digestive CAZymes annotated as **host glycan** active,
+4. secreted digestive CAZymes annotated as **pectin** active.
+
+Substrates come from the `Substrate` (high-level) field of dbCAN-sub's
+per-subfamily HMM output (`dbCANsub_hmm_results.tsv`), matched to each CGC gene
+on MAG + protein ID + CAZyme family. Those per-MAG files only live on the HPC,
+so they are first compiled into a single table:
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/bacteroides_pul/compile_dbcansub_substrates.sh
+rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/bacteroides_pul/mag_pul_summary/compiled_dbcansub_substrates.tsv.gz \
+  analyses/bacteroides_pul/mag_pul_summary/
+```
+
+The figure itself is then generated locally. The alternating grey strip that
+marks phylum blocks is repeated next to the tree and between every panel so the
+splits can be followed across the whole figure; the phylum names are written
+only once, to the right of the last panel. The same CGC conventions as the
+original figure are kept (CGCs containing a glycosyltransferase are dropped,
+and family distributions are medians with 2.5-97.5th percentile ranges).
+
+```{bash, eval=FALSE}
+Rscript code/scripts/bacteroides_pul/plot_cgc_family_tree_panels.R
+```
+
+Output: [document/plots/cgc_family_tree_panels.pdf](../../document/plots/cgc_family_tree_panels.pdf),
+with the underlying per-family summary written to
+`document/plots/cgc_family_tree_panels_family_stats.csv`.
+
 ### Dynamics of Bacteroidota families following antibiotic exposure
 
 Based on the previous comparison, the families in the phylum Bacteroidota are clearly the ones with the highest content of CGCs with potential for extracellular polysaccharide degradation. That includes some families that seem common, such as Tannerellaceae and Rikenellaceae. Now, I want to test whether there is differential prevalence of taxa in this phylum after the antibiotic prophylaxis to determine what lineages beyond Bacteroides with high CGC content could also engage in cooperative polysaccharide breakdown in our patients. For that, I performed a linear mixed regression of detection (>0.1% relative abundance) of each family after at least one day of quinolone prophylaxis and plotted the family-specific coefficients:
@@ -501,6 +541,19 @@ bacteroidota_detection <- ggplot(prevalence_effects, aes(x = factor(family, leve
 ggsave("document/plots/bacteroidota_prophylaxis_effect.pdf", width = 3.5, height = 5)
 ```
 
+I also generated a version of this prophylaxis detection-effect plot with
+*Akkermansiaceae* appended at the right end, using the same detection
+threshold (>0.1% relative abundance), time window, and mixed-effects model:
+
+```bash
+Rscript code/scripts/bacteroides_pul/plot_bacteroidota_prophylaxis_effect_with_akkermansiaceae.R
+```
+
+Output: [document/plots/bacteroidota_prophylaxis_effect_with_akkermansiaceae.pdf](../../document/plots/bacteroidota_prophylaxis_effect_with_akkermansiaceae.pdf).
+In this extended model, the post-prophylaxis effect for *Akkermansiaceae*
+detection was near zero (log-odds estimate -0.090, p=0.44), whereas the
+original Bacteroidota-family effects were unchanged in direction.
+
 Let's also plot the distribution of median relative abundances per patient after quinolone prophylaxis for each family: 
 
 ```{r}
@@ -538,6 +591,60 @@ bacteroidota_fam_abund <- ggplot(patient_medians,
 # Save plot
 ggsave("document/plots/bacteroidota_fam_abund.pdf", bacteroidota_fam_abund, width = 9, height = 5)
 ```
+
+Given the pectin/host-glycan contributor analysis later identified
+*Akkermansia*/*Akkermansiaceae* as a major non-*Bacteroidaceae* contributor,
+I also generated an extended version of the same post-quinolone family-level
+abundance plot with *Akkermansiaceae* appended at the right end. This keeps
+the Bacteroidota family ordering unchanged while adding the Verrucomicrobiota
+family as a comparator.
+
+```{r}
+# Extended version with Akkermansiaceae appended as the right-most comparator
+family_order_with_akkermansiaceae <- c(
+  "Bacteroidaceae", "Tannerellaceae", "Prevotellaceae", "Rikenellaceae",
+  "Barnesiellaceae", "Marinifilaceae", "Dysgonomonadaceae", "Akkermansiaceae"
+)
+
+patient_medians_with_akkermansiaceae <- post_tbl %>%
+  filter(prophylaxis_status == "post") %>%
+  select(PatientID, all_of(paste0(family_order_with_akkermansiaceae, "_abund"))) %>%
+  pivot_longer(
+    cols = ends_with("_abund"),
+    names_to = "family",
+    values_to = "abundance"
+  ) %>%
+  mutate(family = str_remove(family, "_abund$")) %>%
+  group_by(PatientID, family) %>%
+  summarise(median_abundance = median(abundance, na.rm = TRUE), .groups = "drop")
+
+bacteroidota_fam_abund_with_akkermansiaceae <- ggplot(patient_medians_with_akkermansiaceae,
+  aes(x = factor(family, levels = family_order_with_akkermansiaceae),
+    y = log10(median_abundance + 1e-5))) +
+  geom_boxplot(outlier.shape = NA, alpha = 0.7, fill = "gray75") +
+  geom_jitter(width = 0.2, alpha = 0.2, color = "gray20") +
+  labs(
+  x = "Family",
+  y = "log10(median relative abundance per patient)"
+  ) +
+  custom_theme +
+  theme(legend.position = "none",
+        axis.text.x = element_text(angle = 45, hjust = 1))
+
+ggsave("document/plots/bacteroidota_fam_abund_with_akkermansiaceae.pdf",
+       bacteroidota_fam_abund_with_akkermansiaceae, width = 10, height = 5)
+```
+
+Output: [document/plots/bacteroidota_fam_abund_with_akkermansiaceae.pdf](../../document/plots/bacteroidota_fam_abund_with_akkermansiaceae.pdf).
+
+Using these same post-prophylaxis patient-level medians, I tested whether
+*Bacteroidaceae* abundance is higher than *Akkermansiaceae* abundance with a
+paired one-sided Wilcoxon signed-rank test. The median patient-level value was
+2.36e-4 for *Bacteroidaceae* and 0 for *Akkermansiaceae* (865 patients; 534
+patients with nonzero *Bacteroidaceae* median, 406 with nonzero
+*Akkermansiaceae* median), but this difference was not significant at 0.05
+(V=109,868, p=0.0592). Result CSV:
+[analyses/bacteroides_pul/bacteroidaceae_vs_akkermansiaceae_post_quinolone_wilcox.csv](../../analyses/bacteroides_pul/bacteroidaceae_vs_akkermansiaceae_post_quinolone_wilcox.csv).
 
 And run a Friedman test and paired Wilcoxon signed-rank test between all pairs of families to compare:
 

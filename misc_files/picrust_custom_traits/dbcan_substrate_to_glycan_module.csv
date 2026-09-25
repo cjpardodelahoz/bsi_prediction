@@ -1,0 +1,74 @@
+dbcan_substrate,primary_module,weight,evidence_class,include_in_primary_score,rationale,curation_version
+alpha-glucan,alpha_glucan,1.00,core,1,"Direct dbCAN high-level substrate match to reference alpha-glucan module",v0.1
+starch,alpha_glucan,1.00,core,1,"Starch is an alpha-glucan and maps directly to the alpha-glucan module",v0.1
+glycogen,alpha_glucan,1.00,core,1,"Glycogen is an alpha-glucan and maps directly to the alpha-glucan module",v0.1
+glucooligosaccharide,alpha_glucan,1.00,supporting,1,"Alpha-glucan-derived oligosaccharide substrate; retained in the alpha-glucan module",v0.1
+palatinose,alpha_glucan,0.50,broad,1,"Alpha-glucoside disaccharide rather than a polymer; partial support for alpha-glucan-derived products",v0.1
+trehalose,alpha_glucan,0.50,broad,1,"Alpha-glucoside disaccharide rather than a polymer; partial support for alpha-glucan-derived products",v0.1
+sucrose,alpha_glucan,0.25,broad,1,"Sucrose-active enzymes indicate alpha-glucoside/fructoside handling but not polymer degradation; low weight",v0.1
+beta-glucan,beta_glucan_cellulose,1.00,core,1,"Direct dbCAN high-level substrate match to reference beta-glucan/cellulose module",v0.1
+cellulose,beta_glucan_cellulose,1.00,core,1,"Direct dbCAN high-level substrate match to reference beta-glucan/cellulose module",v0.1
+cellooligosaccharide,beta_glucan_cellulose,1.00,supporting,1,"Cellulose-derived oligosaccharide substrate; retained in beta-glucan/cellulose module",v0.1
+beta-glycan,beta_glucan_cellulose,0.50,broad,1,"Broad beta-glycan call; partial support for beta-glucan/cellulose module",v0.1
+fructan,fructan,1.00,core,1,"Direct dbCAN high-level substrate match to reference fructan module",v0.1
+xylan,xylan_arabinoxylan,1.00,core,1,"Direct dbCAN high-level substrate match to reference xylan/arabinoxylan module",v0.1
+xyloglucan,beta_glucan_cellulose,0.50,broad,1,"Xyloglucan has a beta-glucan backbone; split with xylan/arabinoxylan for xylose-containing side chains",v0.1
+xyloglucan,xylan_arabinoxylan,0.50,broad,1,"Xyloglucan contains xylose-decorated glucan; split with beta-glucan/cellulose",v0.1
+galactoxyloglucan,beta_glucan_cellulose,0.50,broad,1,"Token produced when parsing composite dbCAN labels; xyloglucan backbone assigned partly to beta-glucan/cellulose",v0.1
+galactoxyloglucan,xylan_arabinoxylan,0.50,broad,1,"Token produced when parsing composite dbCAN labels; xylose-containing side chains assigned partly to xylan/arabinoxylan",v0.1
+galactoxyloglucan and galactomannan,beta_glucan_cellulose,0.25,broad,1,"Composite dbCAN substrate including xyloglucan-like and galactomannan terms; split across relevant modules",v0.1
+galactoxyloglucan and galactomannan,xylan_arabinoxylan,0.25,broad,1,"Composite dbCAN substrate including xyloglucan-like and galactomannan terms; split across relevant modules",v0.1
+galactoxyloglucan and galactomannan,mannan,0.50,broad,1,"Composite dbCAN substrate includes galactomannan; largest share assigned to mannan",v0.1
+arabinan,arabinan,1.00,core,1,"Direct dbCAN high-level substrate match to reference arabinan module",v0.1
+pectin,pectin,1.00,core,1,"Direct dbCAN high-level substrate match to reference pectin module",v0.1
+alpha-rhamnoside,pectin,0.50,broad,1,"Rhamnoside activity can support rhamnogalacturonan or pectin products; low-confidence pectin assignment",v0.1
+rhamnose,pectin,0.50,broad,1,"Rhamnose is a rhamnogalacturonan backbone product in the reference pectin product map; low-confidence pectin assignment",v0.1
+mannan,mannan,1.00,core,1,"Direct dbCAN high-level substrate match to reference mannan module",v0.1
+beta-mannan,mannan,1.00,core,1,"Beta-mannan is the main mannan backbone represented by the reference module",v0.1
+alpha-mannan,mannan,1.00,core,1,"Alpha-mannan is assigned to the broad mannan module",v0.1
+glucomannan,mannan,0.75,supporting,1,"Glucomannan primarily supports mannan utilization with some glucose-containing structure not separately represented",v0.1
+arabinogalactan and galactomannan,galactan_arabinogalactan,0.50,broad,1,"Composite dbCAN substrate split between arabinogalactan and mannan modules",v0.1
+arabinogalactan and galactomannan,mannan,0.50,broad,1,"Composite dbCAN substrate split between arabinogalactan and mannan modules",v0.1
+galactomannan,mannan,0.75,supporting,1,"Token produced when parsing composite dbCAN labels; galactomannan primarily supports the mannan module",v0.1
+galactomannan,galactan_arabinogalactan,0.25,broad,1,"Token produced when parsing composite dbCAN labels; galactose side chains give weaker support to galactan/arabinogalactan products",v0.1
+beta-galactan,galactan_arabinogalactan,1.00,core,1,"Direct galactan substrate match to reference galactan/arabinogalactan module",v0.1
+alpha-galactan,galactan_arabinogalactan,1.00,core,1,"Galactan substrate assigned to reference galactan/arabinogalactan module",v0.1
+arabinogalactan,galactan_arabinogalactan,1.00,core,1,"Direct dbCAN high-level substrate match to reference galactan/arabinogalactan module",v0.1
+arabinogalactan protein,galactan_arabinogalactan,1.00,supporting,1,"Arabinogalactan protein shares the arabinogalactan carbohydrate module",v0.1
+host glycan,host_glycan_mucin_HMO,1.00,core,1,"Direct dbCAN high-level substrate match to reference host-glycan/mucin/HMO module",v0.1
+human milk polysaccharide,host_glycan_mucin_HMO,1.00,core,1,"HMO-like substrate maps directly to reference host-glycan/mucin/HMO module",v0.1
+sialic acid,host_glycan_mucin_HMO,0.75,supporting,1,"Terminal host-glycan monosaccharide included in host-glycan product module",v0.1
+fucose,host_glycan_mucin_HMO,0.50,broad,1,"Fucose can mark host glycans or marine algal glycans; split between host and marine modules",v0.1
+fucose,marine_algal,0.50,broad,1,"Fucose can mark host glycans or marine algal glycans; split between host and marine modules",v0.1
+beta-fucosides,host_glycan_mucin_HMO,0.50,broad,1,"Fucosides can be host-glycan or algal-glycan products; split between host and marine modules",v0.1
+beta-fucosides,marine_algal,0.50,broad,1,"Fucosides can be host-glycan or algal-glycan products; split between host and marine modules",v0.1
+glycosaminoglycan,glycosaminoglycan,1.00,core,1,"Direct dbCAN high-level substrate match to reference glycosaminoglycan module",v0.1
+beta-glucuronan,glycosaminoglycan,0.50,broad,1,"Uronic-acid glycan assigned with low confidence to glycosaminoglycan-like products",v0.1
+chitin,chitin,1.00,core,1,"Direct dbCAN high-level substrate match to reference chitin module",v0.1
+chitooligosaccharide,chitin,1.00,supporting,1,"Chitin-derived oligosaccharide substrate; retained in chitin module",v0.1
+chitosan,chitin,0.75,supporting,1,"Deacetylated chitin-like polymer assigned to chitin module",v0.1
+agarose,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+alginate,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+carrageenan,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+fucoidan,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+porphyran,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+ulvan,marine_algal,1.00,core,1,"Marine algal glycan represented by reference marine_algal module",v0.1
+gellan,marine_algal,0.25,broad,0,"Exopolysaccharide not represented by product modules; excluded from primary score",v0.1
+xanthan,marine_algal,0.25,broad,0,"Exopolysaccharide not represented by product modules; excluded from primary score",v0.1
+exo-polysaccharide,marine_algal,0.25,broad,0,"Generic exopolysaccharide call lacks a matching product module; excluded from primary score",v0.1
+raffinose,alpha_glucan,0.00,excluded,0,"Low-molecular-weight oligosaccharide handled by consumer modules but not a primary glycan supply module",v0.1
+peptidoglycan,host_glycan_mucin_HMO,0.00,excluded,0,"Bacterial cell-wall substrate, not a dietary/host glycan producer module for this contrast",v0.1
+lipopolysaccharide,host_glycan_mucin_HMO,0.00,excluded,0,"Bacterial outer-membrane substrate, not a producer module for this contrast",v0.1
+glycolipid,host_glycan_mucin_HMO,0.00,excluded,0,"Broad glycolipid term; excluded from primary score",v0.1
+glycosidases,host_glycan_mucin_HMO,0.00,excluded,0,"dbCAN functional descriptor rather than a substrate",v0.1
+lignin,marine_algal,0.00,excluded,0,"Non-carbohydrate aromatic polymer; excluded",v0.1
+cutin,marine_algal,0.00,excluded,0,"Plant polyester rather than glycan module; excluded",v0.1
+polyphenol,marine_algal,0.00,excluded,0,"Non-carbohydrate substrate; excluded",v0.1
+alkaloid,marine_algal,0.00,excluded,0,"Non-carbohydrate substrate; excluded",v0.1
+abscisic acid,marine_algal,0.00,excluded,0,"Plant hormone; excluded",v0.1
+cephalosporin C,marine_algal,0.00,excluded,0,"Antibiotic substrate; excluded",v0.1
+porphyran,galactan_arabinogalactan,0.00,excluded,0,"Captured under marine_algal only to avoid double-counting",v0.1
+uric acid,marine_algal,0.00,excluded,0,"Non-carbohydrate substrate; excluded",v0.1
+glucosylglycerate,alpha_glucan,0.00,excluded,0,"Small glycoside/osmolyte, not a primary glycan supply module",v0.1
+glucosylglycerol,alpha_glucan,0.00,excluded,0,"Small glycoside/osmolyte, not a primary glycan supply module",v0.1
+galactosaminogalactan,glycosaminoglycan,0.50,broad,1,"Amino-sugar polysaccharide not directly represented; assigned to glycosaminoglycan-like products at low confidence",v0.1

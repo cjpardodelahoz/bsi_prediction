@@ -12,11 +12,20 @@ suppressPackageStartupMessages({
   library(aplot)
 })
 
+args <- commandArgs(trailingOnly = TRUE)
+prediction_path <- if (length(args) >= 1) args[[1]] else "analyses/picrust_custom_traits/liao_rerun/cazy_custom_predicted.tsv.gz"
+output_stem <- if (length(args) >= 2) args[[2]] else "picrust_custom_traits_asv_family_tree"
+axis_label <- if (grepl("all_digestive", output_stem)) {
+  "Predicted digestive CAZymes (secreted + non-secreted) per ASV"
+} else {
+  "Predicted digestive CAZymes with signal peptide (per ASV)"
+}
+
 REF_WS <- "analyses/picrust_custom_traits/reference"
 MIN_ASVS_PER_FAMILY <- 10
 
 # --- Per-ASV predicted digestive CAZyme total (row sums of the prediction table) ---
-pred <- read_tsv("analyses/picrust_custom_traits/liao_rerun/cazy_custom_predicted.tsv.gz",
+pred <- read_tsv(prediction_path,
                  show_col_types = FALSE)
 asv_totals <- pred %>%
   mutate(predicted_digestive_cazymes = rowSums(across(-sequence))) %>%
@@ -103,7 +112,7 @@ make_percentile_plot <- function(summary_data, variable, tip_order, group_col = 
   p <- ggplot(plot_df, aes(y = y_plot)) +
     geom_linerange(aes(xmin = p2.5, xmax = p97.5), linewidth = 1, color = line_color) +
     geom_point(aes(x = median), size = 1.8, color = dot_color) +
-    labs(x = "Predicted digestive CAZymes with signal peptide (per ASV)", y = NULL) +
+    labs(x = axis_label, y = NULL) +
     theme_minimal(base_size = 10) +
     theme(
       axis.text.y = element_blank(),
@@ -134,12 +143,12 @@ asv_cazyme_iqr <- make_percentile_plot(plot_data, predicted_digestive_cazymes, t
 asv_cazyme_plot <- asv_cazyme_iqr %>% insert_left(family_tree_plot, width = 2.2)
 
 dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
-ggsave("document/plots/picrust_custom_traits_asv_family_tree.pdf", asv_cazyme_plot,
+ggsave(file.path("document/plots", paste0(output_stem, ".pdf")), asv_cazyme_plot,
        width = 13, height = 14)
-ggsave("document/plots/picrust_custom_traits_asv_family_tree.png", asv_cazyme_plot,
+ggsave(file.path("document/plots", paste0(output_stem, ".png")), asv_cazyme_plot,
        width = 13, height = 14, dpi = 150)
 
-cat("Plot saved to document/plots/picrust_custom_traits_asv_family_tree.pdf\n")
+cat(sprintf("Plot saved to document/plots/%s.pdf\n", output_stem))
 
 # Quick numeric summary for the write-up
 top_tbl <- plot_data %>%

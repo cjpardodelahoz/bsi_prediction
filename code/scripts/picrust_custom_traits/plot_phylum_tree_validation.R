@@ -11,8 +11,12 @@ suppressPackageStartupMessages({
   library(aplot)
 })
 
+args <- commandArgs(trailingOnly = TRUE)
+trait_table_path <- if (length(args) >= 1) args[[1]] else "analyses/picrust_custom_traits/custom_trait_table.tsv"
+output_stem <- if (length(args) >= 2) args[[2]] else "picrust_custom_traits_phylum_tree"
+
 # --- Load the custom trait table and compute per-genome totals ---
-trait_table <- read_tsv("analyses/picrust_custom_traits/custom_trait_table.tsv", show_col_types = FALSE)
+trait_table <- read_tsv(trait_table_path, show_col_types = FALSE)
 genome_totals <- trait_table %>%
   mutate(total_digestive_cazymes = rowSums(across(-assembly))) %>%
   select(genome = assembly, total_digestive_cazymes)
@@ -138,9 +142,9 @@ cazyme_signalp_iqr <- make_percentile_plot(plot_data, total_digestive_cazymes, t
 cazyme_signalp_iqr_plot <- cazyme_signalp_iqr %>% insert_left(phylum_tree_plot, width = 5)
 
 dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
-ggsave("document/plots/picrust_custom_traits_phylum_tree.pdf", cazyme_signalp_iqr_plot,
+ggsave(file.path("document/plots", paste0(output_stem, ".pdf")), cazyme_signalp_iqr_plot,
        width = 20, height = 13)
-ggsave("document/plots/picrust_custom_traits_phylum_tree.png", cazyme_signalp_iqr_plot,
+ggsave(file.path("document/plots", paste0(output_stem, ".png")), cazyme_signalp_iqr_plot,
        width = 20, height = 13, dpi = 150)
 
-cat("Plot saved to document/plots/picrust_custom_traits_phylum_tree.pdf\n")
+cat(sprintf("Plot saved to document/plots/%s.pdf\n", output_stem))

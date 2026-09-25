@@ -2,9 +2,9 @@
 """Build the custom PICRUSt2 trait table from dbCAN + SignalP6 annotations of
 the PICRUSt2 bac_ref reference genomes.
 
-For each genome, for each gene sitting in a CGC that also has a predicted
-signal peptide (any non-OTHER SignalP6 call), we take the distinct set of
-digestive (GH/PL/CE) families the gene's Gene Annotation carries (deduping
+By default, for each genome and each gene sitting in a CGC with a predicted
+signal peptide, we take the distinct set of digestive (GH/PL/CE) families the
+gene's Gene Annotation carries (deduping
 repeated same-family domains, keeping genuinely different families). For each
 such family we try to resolve a specific EC using the gene's own dbCAN-sub
 (eCAMI) domain hits for that family:
@@ -28,7 +28,9 @@ digestive family themselves, so they never contribute).
 
 Output: one row per PICRUSt2 bac_ref genome accession (all 26,868, zero-filled
 for genomes with no CGC data), one column per "<family>_<EC>" or
-"<family>_unresolved" trait.
+"<family>_unresolved" trait. The optional ``all_digestive`` mode includes
+both signal-peptide-positive and signal-peptide-negative genes while retaining
+the existing table header.
 """
 import csv
 import os
@@ -139,18 +141,19 @@ def resolve_family_ec(candidates):
     return "unresolved"
 
 
-def process_genome(accession):
-    """Return dict: column_name -> count, for one genome. Empty dict if the
-    genome has no CGC data at all."""
+def process_genome(accession, require_signalp=True):
+    """Return dict: column_name -> count, for one genome."""
     genome_dir = os.path.join(PUL_DIR, accession)
     cgc_path = os.path.join(genome_dir, "cgc_standard_out.tsv")
     if not os.path.isfile(cgc_path):
         return {}
 
-    signalp_path = os.path.join(genome_dir, "signalp", "prediction_results.txt")
-    signalp_positive = load_signalp_positive(signalp_path)
-    if not signalp_positive:
-        return {}
+    signalp_positive = set()
+    if require_signalp:
+        signalp_path = os.path.join(genome_dir, "signalp", "prediction_results.txt")
+        signalp_positive = load_signalp_positive(signalp_path)
+        if not signalp_positive:
+            return {}
 
     dbcan_sub_path = os.path.join(genome_dir, "dbCANsub_hmm_results.tsv")
     dbcan_sub = load_dbcan_sub(dbcan_sub_path)
@@ -169,7 +172,7 @@ def process_genome(accession):
             if len(parts) <= max(pid_idx, ga_idx):
                 continue
             protein_id = parts[pid_idx]
-            if protein_id not in signalp_positive:
+            if require_signalp and protein_id not in signalp_positive:
                 continue
 
             tokens = gene_domain_tokens(parts[ga_idx])
@@ -201,19 +204,24 @@ def process_genome(accession):
 def main():
     genome_list_path = sys.argv[1] if len(sys.argv) > 1 else GENOME_LIST
     out_path = sys.argv[2] if len(sys.argv) > 2 else OUT_TSV
+    require_signalp = len(sys.argv) <= 3 or sys.argv[3] != "all_digestive"
+    reference_table = "analyses/picrust_custom_traits/custom_trait_table.tsv"
 
     genomes = load_genome_list(genome_list_path)
     all_counts = {}
     all_columns = set()
 
     for i, accession in enumerate(genomes, 1):
-        counts = process_genome(accession)
+        counts = process_genome(accession, require_signalp=require_signalp)
         all_counts[accession] = counts
         all_columns.update(counts.keys())
         if i % 1000 == 0:
             print("Processed %d/%d genomes" % (i, len(genomes)), file=sys.stderr, flush=True)
 
     columns = sorted(all_columns)
+    if not require_signalp and os.path.isfile(reference_table):
+        with open(reference_table) as f:
+            columns = next(csv.reader(f, delimiter="\t"))[1:]
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
     with open(out_path, "w", newline="") as f:
         writer = csv.writer(f, delimiter="\t")

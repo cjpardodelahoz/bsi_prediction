@@ -307,6 +307,23 @@ the known failure cases and overall sanity stats:
   (32.2%) carry a resolved EC and 358,635 (67.8%) sit in `_unresolved`
   buckets.
 
+### Non-secreted-inclusive trait table
+
+We repeated the same table construction without requiring a SignalP-positive
+call. The output keeps the original trait-table header and therefore changes
+only the counts: each column now includes both secreted and non-secreted
+digestive CAZyme genes.
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/picrust_custom_traits/build_custom_trait_table_all_digestive.sh
+```
+
+Script: [build_custom_trait_table_all_digestive.sh](../scripts/picrust_custom_traits/build_custom_trait_table_all_digestive.sh),
+using the `all_digestive` mode in
+[build_custom_trait_table.py](../scripts/picrust_custom_traits/build_custom_trait_table.py).
+Output: `analyses/picrust_custom_traits/custom_trait_table_all_digestive.tsv`.
+
 ### Verification
 
 Two independent checks were run against the finished annotations, since the
@@ -413,6 +430,19 @@ For comparison, the reference CAZy predictions covered the same 17,831 ASVs
 across 151 family-level columns; ours covers them across 540
 `(family, EC, secreted)` columns.
 
+### Non-secreted-inclusive Liao predictions
+
+We reran HSP on the same placed tree with only the custom trait table changed;
+the all-digestive table includes both secreted and non-secreted counts.
+
+```{bash, eval=FALSE}
+sbatch --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/picrust_custom_traits/hsp_custom_traits_all_digestive.sh
+```
+
+Script: [hsp_custom_traits_all_digestive.sh](../scripts/picrust_custom_traits/hsp_custom_traits_all_digestive.sh).
+Output: `analyses/picrust_custom_traits/liao_rerun_all_digestive/cazy_custom_predicted_all_digestive.tsv.gz`.
+
 ### Validation: predicted digestive CAZyme content across ASV families
 
 The genome-level check in Step 7 confirmed the *trait table* behaves sensibly.
@@ -436,6 +466,18 @@ Rscript code/scripts/picrust_custom_traits/plot_asv_family_tree_validation.R
 Script: [code/scripts/picrust_custom_traits/plot_asv_family_tree_validation.R](../scripts/picrust_custom_traits/plot_asv_family_tree_validation.R).
 
 ![Median (dot) and 95% range (line) of PICRUSt2-predicted digestive CAZymes with a signal peptide per Liao ASV, summarised by the GTDB family of each ASV's closest reference genome (75 families with ≥10 ASVs, 15,022 ASVs), against a representative-tip GTDB bac120 tree.](../../document/plots/picrust_custom_traits_asv_family_tree.png)
+
+#### Non-secreted-inclusive ASV-family validation
+
+The same family-level validation was repeated for the all-digestive
+predictions, using the same family cutoff and tree.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/plot_asv_family_tree_validation_all_digestive.R
+```
+
+Script: [plot_asv_family_tree_validation_all_digestive.R](../scripts/picrust_custom_traits/plot_asv_family_tree_validation_all_digestive.R).
+Output: `document/plots/picrust_custom_traits_asv_family_tree_all_digestive.png`.
 
 **The predictions recover the expected gut biology, and the signal tracks the
 phylogeny rather than being scattered.** The entire Bacteroidota clade sits
@@ -485,6 +527,18 @@ Script: [code/scripts/picrust_custom_traits/plot_phylum_tree_validation.R](../sc
 
 ![Median (dot) and 95% range (line) of total digestive-CAZyme(+signal peptide) gene copies per genome, by bacterial phylum (≥5 genomes each, 57 phyla, 25,727 genomes), plotted against a representative-tip GTDB bac120 tree.](../../document/plots/picrust_custom_traits_phylum_tree.png)
 
+#### Non-secreted-inclusive reference validation
+
+The reference-genome validation was likewise repeated with the
+non-secreted-inclusive table, keeping the same phylum cutoff and tree.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/plot_phylum_tree_validation_all_digestive.R
+```
+
+Script: [plot_phylum_tree_validation_all_digestive.R](../scripts/picrust_custom_traits/plot_phylum_tree_validation_all_digestive.R).
+Output: `document/plots/picrust_custom_traits_phylum_tree_all_digestive.png`.
+
 **The pattern matches known biology well.** Phyla with classic
 polysaccharide-degrading lineages score highest: `Fibrobacterota` (classic
 cellulose/fiber degraders), `Bacteroidota` (the canonical gut
@@ -499,189 +553,604 @@ deep-branching candidate phyla with few sequenced representatives. This
 biologically sensible signal supports that the annotation and trait-table
 pipeline above is behaving as intended, not producing noise.
 
-## Step 9: Figure 1E with a functional feature
+## Step 9: Producer capacity, partitioned by taxonomic source
 
 ### Design
 
-The frozen `figure1E_minimal` design is preserved exactly — the same matched
-sets, the same per-history stool membership, the same cumulative-maximum
-summary, and the same conditional-logistic model
-(`outcome ~ feature + n_samples_interval + strata(set_id)`, Efron). **Only the
-per-stool quantity changes.**
+The frozen `figure1E_minimal` design is preserved exactly throughout Steps
+9–11 — the same matched sets, the same per-history stool membership, the same
+cumulative-maximum summary, and the same conditional-logistic model
+(`outcome ~ feature + n_samples_interval + strata(set_id)`, Efron, matched
+sets 1:1 case:control on nearest-neighbour propensity, 112 usable sets,
+73,558 model rows). **Only the per-stool feature changes.**
 
-The functional analogue of "residual *Bacteroides* relative abundance" is a
-**community-weighted mean (CWM)** of predicted secreted digestive CAZymes over
-the assessable residual community:
+Every feature below is a variant of the same **community-weighted mean
+(CWM)** construction used previously for residual *Bacteroides* abundance:
 
-$$\mathrm{CWM}_s=\frac{\sum_{i\in R} (n_{si}/m_i)\, t_i}{\sum_{i\in R} (n_{si}/m_i)}$$
+$$\mathrm{Supply}_s=\frac{\sum_{i\in G} (n_{si}/m_i)\, u_i}{\sum_{i\in R} (n_{si}/m_i)}$$
 
 where $n_{si}$ is reads of ASV $i$ in stool $s$, $m_i$ its predicted 16S copy
-number, $t_i$ its predicted total secreted digestive CAZymes (the row sum of
-the Step 8 prediction table), and $R$ the **assessable residual community** —
-non-Pseudomonadota ASVs that are placed and have NSTI ≤ 2.
+number, $u_i$ is a per-ASV predicted trait score (defined below), $R$ is the
+**assessable residual community** (non-Pseudomonadota ASVs that are placed and
+have NSTI ≤ 2), and $G$ is either all of $R$ ("all"), just the *Bacteroidaceae*
+ASVs in $R$ ("source"), or just the non-*Bacteroidaceae* ASVs in $R$ ("other").
+Because $G$ always draws from the same $R$ denominator, the source and other
+features are additive components of the all-taxa feature, which is what makes
+the partition below a clean decomposition rather than a different quantity.
+Copy-number correction, Pseudomonadota exclusion, the ratio (not sum)
+construction, and the `log10` transform all follow the same reasoning as the
+original *Bacteroides* feature (division by predicted 16S copy number per
+PICRUSt2's own `metagenome_pipeline.py`; Pseudomonadota excluded from
+numerator and denominator per the collaborator README, to avoid circularity
+with the expansion outcome; a ratio rather than an extensive sum, since
+relative-abundance data has no absolute scale).
 
-Four choices are worth recording:
+Taxonomic source is read from the full SILVA taxonomy table
+(`tblASVtaxonomy_silva132_v4v5_filter.csv`), which — unlike the frozen
+Figure 1E `taxonomy.csv` — carries a `Family` field. All 17,803 Figure 1E ASVs
+match this table (100%); **369 are *Bacteroidaceae*, and every one of them is
+genus *Bacteroides*** (no other *Bacteroidaceae* genus appears in this ASV
+set), so "*Bacteroidaceae*" and "*Bacteroides*" are the same 369-ASV bucket
+here. The other 16,653 assessable, non-*Bacteroidaceae* ASVs form the "other"
+bucket.
 
-- **Copy-number correction.** Abundances are divided by predicted 16S copy
-  number, as PICRUSt2's own `metagenome_pipeline.py` does. The frozen
-  *Bacteroides* feature deliberately does *not* do this ("uncorrected 16S read
-  proportions"), so this is one place we differ; it matters because
-  Bacteroidota typically carry fewer rRNA operons than Bacillota, so
-  uncorrected proportions under-weight the clade carrying the signal.
-- **Pseudomonadota excluded from numerator and denominator.** The collaborator
-  README instructs this explicitly for residual-microbiota tests, and it avoids
-  circularity since Pseudomonadota expansion is the outcome.
-- **Ratio, not sum.** Relative-abundance data has no absolute scale, so an
-  extensive total would partly track depth and richness.
-- **Transform chosen on distributional grounds, not on p-value.** Raw CWM
-  skewness is 5.96 versus 1.01 after `log10`, so `log10` is used.
+### The per-ASV trait score ($u_i$)
 
-Coverage is excellent: all 4,706 stools yield a CWM, with median read-weighted
-assessable coverage of the residual community of 1.0000 (minimum 0.904). Only
-17 of the 10,444 Figure 1E ASVs lack a prediction, and only 3 ASVs in the whole
-cohort exceed NSTI 2.
+$u_i$ is the **raw total predicted secreted digestive CAZyme count** — the
+row sum, per ASV, of all 540 trait columns in the Step 8 prediction table.
+This is deliberately independent of dbCAN's substrate/module assignment (no
+`(Family, EC)` → substrate → module mapping is involved, unlike the
+substrate- and function-level tests in Steps 10–11): it counts *all* predicted
+secreted digestive CAZyme gene copies uniformly, regardless of which
+substrate they act on or whether dbCAN could resolve their EC at all.
 
 ```{bash, eval=FALSE}
-Rscript code/scripts/picrust_custom_traits/fig1e_functional_feature.R
+Rscript code/scripts/picrust_custom_traits/level3_raw_cwm_bacteroidaceae_partition.R
 ```
 
-Script: [code/scripts/picrust_custom_traits/fig1e_functional_feature.R](../scripts/picrust_custom_traits/fig1e_functional_feature.R).
+Script: [code/scripts/picrust_custom_traits/level3_raw_cwm_bacteroidaceae_partition.R](../scripts/picrust_custom_traits/level3_raw_cwm_bacteroidaceae_partition.R).
 
 ### Results
 
-The benchmark feature, recomputed inside the same script, reproduces the frozen
-result **exactly** (OR 1.160735, CI 1.046853–1.28701, P 0.00466802; 112 matched
-sets, 73,558 rows, 920 patients), so any difference below is attributable to the
-feature rather than the plumbing.
+| Model | β (log-odds) | OR per SD | 95% CI | p |
+|---|---|---|---|---|
+| CWM, all taxa | −0.489 | 0.825 | 0.662–1.030 | 0.089 |
+| **CWM, *Bacteroidaceae*-supplied** | **0.110** | **1.370** | **1.101–1.704** | **0.0047** |
+| **CWM, other-residual-supplied** | **−0.425** | **0.870** | **0.791–0.957** | **0.0041** |
+| joint model: *Bacteroidaceae* term | 0.105 | 1.353 | 1.087–1.683 | 0.0068 |
+| joint model: other-residual term | −0.368 | 0.886 | 0.807–0.973 | 0.0111 |
 
-| Model | OR per SD | 95% CI | p |
+Pooled across all producers, secreted digestive CAZyme content is **not
+significantly associated** with expansion risk. Splitting the exact same
+quantity by who supplies it reveals two **opposing, individually significant**
+associations: capacity supplied by *Bacteroidaceae* is risk-associated, while
+the same capacity supplied by everyone else in the residual community is
+protective. Both terms survive essentially unchanged when fit **jointly** in
+the same model, which rules out the opposing signs being a collinearity
+artifact of splitting one signal in two — the *Bacteroidaceae*- and
+other-supplied features correlate at only **r = 0.057**. This is a
+mutual-suppression structure: a source-blind average can be null even when its
+components are both real and significant, because they carry opposite signs
+and partly cancel.
+
+### Non-secreted-inclusive predictions
+
+We repeated the same five models using the non-secreted-inclusive Step 8
+predictions; the matched-set structure and model terms were unchanged.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/level3_raw_cwm_bacteroidaceae_partition.R \
+  analyses/picrust_custom_traits/liao_rerun_all_digestive/cazy_custom_predicted_all_digestive.tsv.gz \
+  analyses/picrust_custom_traits/level3_metabolic_contrast \
+  fig1e_level3_raw_cwm_bacteroidaceae_partition_all_digestive
+```
+
+Script: [level3_raw_cwm_bacteroidaceae_partition.R](../scripts/picrust_custom_traits/level3_raw_cwm_bacteroidaceae_partition.R).
+Results: [fig1e_level3_raw_cwm_bacteroidaceae_partition_all_digestive_results.csv](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_raw_cwm_bacteroidaceae_partition_all_digestive_results.csv).
+
+| Model | β (log-odds) | OR per SD | 95% CI | p |
+|---|---:|---:|---:|---:|
+| CWM, all taxa | −1.186 | 0.814 | 0.660–1.003 | 0.053 |
+| **CWM, *Bacteroidaceae*-supplied** | **0.109** | **1.372** | **1.103–1.708** | **0.0046** |
+| CWM, other-residual-supplied | −0.263 | 0.936 | 0.846–1.035 | 0.197 |
+| joint model: *Bacteroidaceae* term | 0.106 | 1.361 | 1.093–1.695 | 0.0058 |
+| joint model: other-residual term | −0.187 | 0.954 | 0.857–1.062 | 0.390 |
+
+All models used 73,558 rows across 112 matched sets.
+
+## Step 10: Is the enzymatic *potential* itself different between the two guilds?
+
+### Design
+
+The opposing signs in Step 9 raise a prior question: are *Bacteroidaceae* and
+the rest of the residual community even degrading the **same substrates**, or
+does the risk/protective split track a difference in *what* each guild is
+built to digest? This is tested directly and independently of the clinical
+outcome — a pure **compositional comparison of predicted enzymatic content**
+between the two guilds' ASVs.
+
+For every one of the 17,022 assessable ASVs (369 *Bacteroidaceae*, 16,653
+other; NSTI ≤ 2), two feature levels are compared:
+
+- **30 dbCAN substrates** — the same substrate-level scores used to build
+  primary modules above (a `(Family, EC)`-weighted sum per substrate token,
+  from resolved columns only, since this is a per-ASV comparison rather than a
+  supply aggregation and does not need the `unresolved_weighted` rescue).
+- **275 individual resolved `Family_EC` functions** — the raw trait columns
+  themselves, i.e. specific enzyme activities rather than substrate classes.
+
+Three tests are run per feature, each addressing a different way the raw
+comparison could mislead:
+
+1. **Raw Wilcoxon** (as originally reported here) — a two-sided Wilcoxon
+   rank-sum test on each ASV's raw substrate/function score,
+   *Bacteroidaceae* vs. all other ASVs. This is sensitive to genome-size/
+   total-CAZyme-burden differences between the two guilds, since a substrate
+   score that simply scales with how many CAZymes an ASV carries overall
+   would look "enriched" even with no real difference in *diet preference*.
+2. **Compositional enrichment** — the same Wilcoxon test, but on each ASV's
+   score expressed as a **share of that ASV's own total predicted secreted
+   digestive CAZyme burden** (the row sum across all 540 trait columns, the
+   same denominator as the Step 9 raw-CWM feature). ASVs with a zero total
+   burden are excluded (score undefined, not zero). This isolates a
+   preference for the substrate from a difference in overall enzymatic
+   capacity.
+3. **Two-part test** — combines a prevalence test (Fisher's exact test on
+   presence/absence: is the substrate/function detected at all more often in
+   one guild?) with a magnitude test (Wilcoxon rank-sum restricted to ASVs
+   where the score is nonzero in both guilds). The two component p-values are
+   combined with Fisher's method ($-2\sum \ln p \sim \chi^2_{2k}$). This
+   targets substrates that are mostly a presence/absence effect (most ASVs at
+   exactly zero), which a single all-values Wilcoxon test underpowers.
+
+Benjamini–Hochberg FDR is applied **separately within each of the two feature
+levels, for each test** (substrates and Family_EC functions are different
+hypothesis families of very different size, and the three tests answer
+different questions). The original raw-Wilcoxon results below use a 10%
+cutoff (as originally reported); the compositional and two-part tests are
+held to the stricter **q<0.05** cutoff throughout.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/level3_bacteroidaceae_enrichment.R
+```
+
+Script: [code/scripts/picrust_custom_traits/level3_bacteroidaceae_enrichment.R](../scripts/picrust_custom_traits/level3_bacteroidaceae_enrichment.R).
+Full per-feature results for **all three tests**, at both the substrate and
+`Family_EC` level, are written to
+[analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_bacteroidaceae_vs_other_enrichment.csv](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_bacteroidaceae_vs_other_enrichment.csv).
+
+### Results: raw Wilcoxon test
+
+The two guilds' potential is overwhelmingly different, at both resolutions:
+
+| Level | *Bacteroidaceae*-enriched (q<0.10) | Other-enriched (q<0.10) | Not significant |
 |---|---|---|---|
-| residual *Bacteroides* (log10) | 1.353 | 1.097–1.669 | 0.0047 |
-| CWM, all taxa (log10) | 0.825 | 0.662–1.030 | 0.089 |
-| CWM adjusted for *Bacteroides* | 0.622 | 0.481–0.804 | 2.8×10⁻⁴ |
+| Substrate (n=30) | 22 | 3 | 5 |
+| Family_EC (n=275) | 86 | 11 | 178 |
 
-Alone, the community CAZyme feature is **not significant**. Added to the
-*Bacteroides* model it is strongly protective, and the likelihood-ratio test for
-its addition gives χ² = 14.52, df = 1, p = 1.4×10⁻⁴. Notably the *Bacteroides*
-coefficient also *strengthens* when CWM is included (OR per log10 1.16 → 1.33).
+*Bacteroidaceae* is enriched for a broad, classically Bacteroidota
+polysaccharide-foraging portfolio: **host glycan** (log2 ratio +5.0), **pectin**
+(+6.2), **xylan** (+6.0), **beta-galactan** (+5.3), **ulvan** (+9.0),
+**beta-glucuronan** (+7.4), **alpha-/beta-glucan, alpha-/beta-mannan,
+arabinan, arabinogalactan protein, sialic acid, carrageenan, xyloglucan,
+alpha-rhamnoside, beta-fucosides, fructan, starch, alginate** — all q≈0 to
+q<10⁻⁷⁰. The corresponding `Family_EC` hits are dominated by pectin-active
+families (`GH105`, `GH106`, `GH138`, `GH139`, `GH140`), xylan/arabinan
+families (`GH10`, `GH115`, `GH146`), and mannan/host-glycan families
+(`GH125`, `GH110`).
 
-This pattern is **mutual suppression**: two predictors that are positively
-correlated with each other (Pearson r = 0.40) but carry opposite-signed
-associations with the outcome each mask the other when examined alone. The
-all-taxa CWM mixes a *Bacteroides*-derived component (risk-associated) with an
-everyone-else component (protective), and the two partially cancel — which is
-exactly why it is null on its own.
+The much smaller other-enriched set is essentially the complementary
+niche — **chitin** (log2 ratio −2.6, q=0.0012), **human milk polysaccharide**
+(−14.0, q=0.019), and **cellulose** (−14.0, q=0.092) at the substrate level;
+at the `Family_EC` level several **host-glycan/mucin/HMO** activities are
+specifically *depleted* in *Bacteroidaceae* relative to the rest of the
+community (`GH85`, `GH101`, `GH109`, `GH136`, q<0.05), alongside a mannan
+family (`GH26`), a chitin family (`GH18`), a fructan family (`GH32`), and two
+alpha-glucan families (`GH87`, `GH70`).
 
-Because part of the CWM is *made of* *Bacteroides*, "adjusting for
-*Bacteroides*" is a somewhat incoherent question, so the joint model is treated
-here as a **diagnostic**, not as the primary analysis. Step 10 replaces it with
-a cleaner formulation.
+All 25 substrate hits significant at q<0.10, ranked by significance and then
+by effect size:
 
-## Step 10: Taxonomic partition of the CAZyme signal
-
-### Who actually supplies the community CAZyme pool
-
-Per-stool contributions to the CWM numerator were retained per taxon, allowing
-the pool to be decomposed without recomputation. The headline numbers depend
-critically on **which denominator is used**, and the two are easy to conflate:
-
-| Genus | Grand-total share¹ | % stools present | Mean rel. abundance | Per-cell content | **Median within-stool share²** |
+| Substrate | Direction | q | log2 ratio | median copies, *Bacteroidaceae* | median copies, other |
 |---|---|---|---|---|---|
-| *Bacteroides* | 36.4% | 58.7% | 3.5% | 158.7 | **5.18%** |
-| *Streptococcus* | 9.4% | 98.0% | 18.1% | 3.3 | 4.62% |
-| *Enterococcus* | 8.4% | 86.0% | 18.2% | 14.0 | 0.51% |
-| *Akkermansia* | 8.1% | 45.5% | 4.8% | 32.0 | 0.31% |
-| *Erysipelatoclostridium* | 5.7% | 69.4% | 10.4% | 5.0 | 0.98% |
-| *Parabacteroides* | 4.3% | 33.5% | 1.3% | 78.0 | 0.88% |
+| ulvan | *Bacteroidaceae*-enriched | <1e-300 | 9.04 | 1.0 | 0.0 |
+| beta-glucuronan | *Bacteroidaceae*-enriched | <1e-300 | 7.43 | 1.0 | 0.0 |
+| beta-fucosides | *Bacteroidaceae*-enriched | <1e-300 | 6.25 | 0.0 | 0.0 |
+| pectin | *Bacteroidaceae*-enriched | <1e-300 | 6.22 | 12.5 | 0.0 |
+| xylan | *Bacteroidaceae*-enriched | <1e-300 | 6.02 | 6.0 | 0.0 |
+| alpha-mannan | *Bacteroidaceae*-enriched | <1e-300 | 5.32 | 0.0 | 0.0 |
+| beta-galactan | *Bacteroidaceae*-enriched | <1e-300 | 5.25 | 6.0 | 0.0 |
+| alpha-glucan | *Bacteroidaceae*-enriched | <1e-300 | 5.25 | 3.0 | 0.0 |
+| arabinan | *Bacteroidaceae*-enriched | <1e-300 | 5.09 | 1.0 | 0.0 |
+| xyloglucan | *Bacteroidaceae*-enriched | <1e-300 | 5.08 | 1.5 | 0.0 |
+| carrageenan | *Bacteroidaceae*-enriched | <1e-300 | 5.03 | 0.5 | 0.0 |
+| host glycan | *Bacteroidaceae*-enriched | <1e-300 | 5.02 | 18.0 | 0.0 |
+| alpha-galactan | *Bacteroidaceae*-enriched | <1e-300 | 5.02 | 1.0 | 0.0 |
+| beta-glucan | *Bacteroidaceae*-enriched | <1e-300 | 4.94 | 2.0 | 0.0 |
+| sialic acid | *Bacteroidaceae*-enriched | <1e-300 | 4.93 | 1.0 | 0.0 |
+| arabinogalactan protein | *Bacteroidaceae*-enriched | <1e-300 | 4.81 | 1.0 | 0.0 |
+| alpha-rhamnoside | *Bacteroidaceae*-enriched | <1e-300 | 4.65 | 0.0 | 0.0 |
+| beta-mannan | *Bacteroidaceae*-enriched | <1e-300 | 4.23 | 1.0 | 0.0 |
+| fructan | *Bacteroidaceae*-enriched | 7.4e-176 | 3.76 | 0.0 | 0.0 |
+| beta-glycan | *Bacteroidaceae*-enriched | 2.6e-152 | 4.45 | 0.0 | 0.0 |
+| starch | *Bacteroidaceae*-enriched | 1.1e-86 | 2.45 | 0.0 | 0.0 |
+| alginate | *Bacteroidaceae*-enriched | 7.7e-71 | 4.73 | 0.0 | 0.0 |
+| chitin | Other-enriched | 1.2e-03 | −2.57 | 0.0 | 0.0 |
+| human milk polysaccharide | Other-enriched | 1.9e-02 | −13.98 | 0.0 | 0.0 |
+| cellulose | Other-enriched | 9.2e-02 | −13.97 | 0.0 | 0.0 |
 
-¹ summed over all 4,706 stools; ² among stools where the genus is present.
+Many substrates share a low integer median (predicted copy number is coarse
+per ASV, especially near zero), so a large log2 ratio can coexist with a
+small or zero median — the ratio is driven by *Bacteroidaceae*'s much higher
+prevalence and mean, not necessarily a large typical copy number. Plotting
+the two together makes this explicit for the 22 *Bacteroidaceae*-enriched
+substrates:
 
-*Streptococcus* and *Enterococcus* rank high on the **grand total** not because
-they are CAZyme-rich — their per-cell content is low — but because they are
-present in 86–98% of stools at very high abundance (~18% of the community
-each). By **median within-stool share**, *Bacteroides* is the largest single
-contributor. The distributions are also strongly bimodal: *Enterococcus* has a
-mean within-stool share of 22.3% against a median of 0.51%, i.e. negligible in
-most stools and near-total in bloom stools.
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/plot_bacteroidaceae_substrate_scatter.R
+```
 
-Two denominators, both correct, easily confused: across *all* stools
-*Bacteroides* supplies a median of 0.3% of the pool (it is absent from 41% of
-them), whereas among stools where it is present the median is 5.18%.
+Script: [code/scripts/picrust_custom_traits/plot_bacteroidaceae_substrate_scatter.R](../scripts/picrust_custom_traits/plot_bacteroidaceae_substrate_scatter.R).
 
-### The decisive test
+![Raw-Wilcoxon enrichment effect size (log2 mean ratio, x-axis) versus the median predicted enzyme copy number per *Bacteroidaceae* ASV (y-axis), for the 22 substrates significantly *Bacteroidaceae*-enriched at q<0.10.](../../document/plots/picrust_custom_traits_bacteroidaceae_substrate_scatter.png)
 
-Rather than statistically adjusting a feature that partly contains
-*Bacteroides*, the cleaner formulation is to **exclude *Bacteroides* from the
-feature itself** and ask whether non-*Bacteroides* CAZyme capacity predicts
-expansion on its own.
+**Effect size and typical copy number are largely decoupled.** `host glycan`
+and `pectin` stand out as the only substrates with both a strong ratio and a
+high median copy number per *Bacteroidaceae* ASV (18 and 12.5 respectively),
+followed by `xylan` and `beta-galactan` (6 each) and `alpha-glucan` (3).
+Substrates with the single largest ratios (`ulvan`, `beta-glucuronan`,
+`beta-fucosides`) sit at or near zero median copies — their significance
+comes from a small but consistent number of *Bacteroidaceae* ASVs carrying
+1+ copies against an *other* guild that is essentially always at zero, not
+from a uniformly high per-ASV count.
+
+**The two guilds are not competing for the same substrates.** *Bacteroidaceae*
+carries a much larger and more diverse plant/host-glycan-foraging enzyme
+repertoire, while the substrates where the rest of the community is
+comparatively enriched are a narrow, different set (chitin, HMP, cellulose,
+and specific host-glycan activities). This means the opposing associations in
+Step 9 cannot simply reflect the same chemistry being supplied by two
+interchangeable guilds — the guilds are functionally distinct, which is a
+prerequisite for the source-specific associations to be biologically
+meaningful rather than a statistical artifact of splitting one signal in two.
+
+### Results: compositional enrichment and two-part test (q<0.05)
+
+Both robustness tests confirm essentially the same substrate-level picture as
+the raw test, at the stricter q<0.05 cutoff: **24/30 substrates** are
+significant in the compositional test and **24/30** in the two-part test (vs.
+25/30 at q<0.10 for the raw test).
+
+| Substrate | Direction | q (compositional) | log2 ratio (compositional) | q (two-part) | log2 ratio (raw) |
+|---|---|---|---|---|---|
+| ulvan | *Bacteroidaceae* | <1e-300 | 8.57 | 9.5e-304 | 9.04 |
+| beta-glucuronan | *Bacteroidaceae* | <1e-300 | 5.76 | 2.3e-306 | 7.43 |
+| beta-fucosides | *Bacteroidaceae* | <1e-300 | 4.69 | 2.9e-239 | 6.25 |
+| alpha-mannan | *Bacteroidaceae* | <1e-300 | 3.71 | 6.5e-175 | 5.32 |
+| alpha-galactan | *Bacteroidaceae* | <1e-300 | 3.06 | 2.3e-298 | 5.02 |
+| xylan | *Bacteroidaceae* | <1e-300 | 2.83 | <1e-300 | 6.02 |
+| pectin | *Bacteroidaceae* | <1e-300 | 2.82 | <1e-300 | 6.22 |
+| alpha-rhamnoside | *Bacteroidaceae* | <1e-300 | 2.38 | 1.5e-177 | 4.65 |
+| beta-galactan | *Bacteroidaceae* | <1e-300 | 2.34 | <1e-300 | 5.25 |
+| carrageenan | *Bacteroidaceae* | <1e-300 | 2.21 | 2.7e-288 | 5.03 |
+| sialic acid | *Bacteroidaceae* | <1e-300 | 1.92 | 7.1e-298 | 4.93 |
+| beta-glucan | *Bacteroidaceae* | <1e-300 | 1.85 | 1.1e-308 | 4.94 |
+| xyloglucan | *Bacteroidaceae* | <1e-300 | 1.29 | <1e-300 | 5.08 |
+| arabinan | *Bacteroidaceae* | <1e-300 | 0.99 | 1.8e-264 | 5.09 |
+| alpha-glucan | *Bacteroidaceae* | <1e-300 | 0.88 | <1e-300 | 5.25 |
+| beta-mannan | *Bacteroidaceae* | <1e-300 | 0.65 | 3.4e-287 | 4.23 |
+| arabinogalactan protein | *Bacteroidaceae* | <1e-300 | 0.05 | 1.6e-302 | 4.81 |
+| host glycan | *Bacteroidaceae* | 1.7e-283 | 1.88 | <1e-300 | 5.02 |
+| beta-glycan | *Bacteroidaceae* | 2.6e-139 | 3.16 | 3.7e-46 | 4.45 |
+| alginate | *Bacteroidaceae* | 2.6e-65 | 3.11 | 9.7e-19 | 4.73 |
+| fructan | Other (flips vs. raw) | 1.8e-157 | **−0.11** | 3.5e-63 | +3.76 |
+| starch | Other (flips vs. raw) | 1.6e-75 | **−1.81** | 2.3e-45 | +2.45 |
+| chitin | Other | 4.4e-04 | −7.94 | 7.5e-04 | −2.57 |
+| human milk polysaccharide | Other | 1.5e-02 | −11.16 | 9.3e-03 | −13.98 |
+
+Ranked by significance (q, ascending) within each test; effect size is the
+test's own scale (log2 mean-ratio of compositional shares for the
+compositional test; log2 mean-ratio of raw means, reflecting the combined
+prevalence+magnitude difference, for the two-part test — the raw and
+two-part tests necessarily share the same directionality since the two-part
+test's prevalence and magnitude components are both computed on the same raw
+scores). Full results, including 6 substrates not significant in either
+robustness test (`cellulose`, `chitosan`, `trehalose`, `agarose`, `fucoidan`,
+`porphyran`), are in the CSV linked above; the `Family_EC`-level results (93
+and 94 of 275 functions significant at q<0.05 for the compositional and
+two-part tests respectively) are in the same file. The substrate-level
+significant-hit rows shown here (both tests, q<0.05) are also isolated on
+their own in
+[analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_significant_substrate_hits_q05.csv](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_significant_substrate_hits_q05.csv).
+
+**Two substrates change interpretation once genome-wide CAZyme burden is
+accounted for.** `fructan` and `starch` are *Bacteroidaceae*-enriched by the
+raw test (positive log2 ratio, matching their listing among the
+*Bacteroidaceae*-enriched substrates above), but the compositional test finds
+them **slightly *other*-enriched** (negative log2 ratio) once each ASV's
+score is expressed as a share of its own total CAZyme content — i.e.
+*Bacteroidaceae* ASVs carry more raw fructan/starch-active gene copies
+mostly *because* they carry more CAZymes overall, not because
+fructan/starch make up a larger fraction of their enzymatic repertoire
+specifically. Both remain significant (q<0.05) in all three tests; only the
+*sign* of the compositional comparison differs. Every other significant
+substrate agrees in direction across all three tests, including the two
+substrates depleted in *Bacteroidaceae* (`chitin`, `human milk
+polysaccharide`), which show consistent negative ratios throughout.
+
+## Step 11: Does the association depend on source even *within* the substrates *Bacteroidaceae* dominates?
+
+### Design
+
+Step 10 identifies substrates/functions that are genuinely, specifically
+enriched in *Bacteroidaceae*. The remaining question is whether *those
+substrates specifically*, taken as a group and without regard to which guild
+happens to supply them in a given stool, predict expansion risk — i.e.
+whether the risk association is a property of the *substrate chemistry* or of
+*who is producing it*.
+
+This is a two-stage construction, and the two stages use source information
+differently. First, **which columns count as the signature is decided
+source-blind**: a substrate/function qualifies (22 substrates, 86 `Family_EC`
+functions, both filtered to require ≥5% prevalence in the enriched guild) purely
+from the Step 10 enrichment test — i.e., its *average* per-ASV level is higher
+in *Bacteroidaceae* than in the rest of the community. "Enriched" does not mean
+*exclusive*: every one of these features has a nonzero `mean_other` in the
+Step 10 table, so non-*Bacteroidaceae* ASVs still carry it, just at a lower
+average level. Second, each ASV's own predicted score is summed across the
+selected columns, and **this per-ASV score is then partitioned by each ASV's
+actual taxonomic identity in that stool** — `source` sums only the
+contribution from *Bacteroidaceae* ASVs present in the stool, `other` sums
+only the contribution from non-*Bacteroidaceae* ASVs present in the stool, and
+`all` pools both — using the same shared $R$ denominator as Step 9. All three
+are tested in the frozen clogit design, and BH-FDR is applied across the
+resulting 9 signature tests.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/level3_bacteroidaceae_enrichment.R
+```
+
+(same script as Step 10; it builds and tests the signatures after the
+enrichment scan.)
+
+### Results
+
+| Signature (feature level, source) | OR per SD | 95% CI | p | q |
+|---|---|---|---|---|
+| Substrate, *Bacteroidaceae*-supplied | 1.356 | 1.093–1.684 | 0.0057 | 0.026 |
+| Substrate, other-supplied | 0.850 | 0.724–0.997 | 0.0456 | 0.073 |
+| Substrate, pooled (all) | 0.889 | 0.726–1.089 | 0.257 | 0.331 |
+| Family_EC, *Bacteroidaceae*-supplied | 1.356 | 1.093–1.684 | 0.0057 | 0.026 |
+| Family_EC, other-supplied | 0.844 | 0.715–0.997 | 0.0456 | 0.073 |
+| Family_EC, pooled (all) | 0.901 | 0.736–1.102 | 0.311 | 0.350 |
+
+**The source split reproduces even when the feature is restricted to
+substrates *Bacteroidaceae* is specifically enriched for.** Restricting to
+exactly the substrate/function set that Step 10 shows *Bacteroidaceae*
+dominates, the *Bacteroidaceae*-supplied signature is still risk-associated,
+the everyone-else-supplied signature of the very same substrates is still
+protective, and pooling the two by source (answering literally "is enriched
+capacity, from any producer, associated with risk?") is again **null**
+(q≈0.33–0.35) — the same mutual-suppression pattern as Step 9, not resolved by
+narrowing to the enriched substrate set. This indicates the risk/protective
+split tracks **identity of the producer**, not the chemical identity of the
+substrate: the same degradation potential is harmful when it comes from
+*Bacteroidaceae* and protective when it comes from anyone else, even for the
+substrates *Bacteroidaceae* is best known for.
+
+### Individual substrates, pooled (source-blind), no signature aggregation
+
+The signature test above answers "is enriched capacity, pooled across
+producers, associated with risk?" for one *combined* score built from 22
+substrates at once. Two further, more granular versions of the same
+source-blind question are run here: **(A)** every substrate significant in
+the Step 10 raw Wilcoxon test, tested *individually* (not combined into one
+signature) as a pooled, source-blind CWM (same construction as Step 9's
+"all taxa" feature, restricted to one substrate at a time), with BH-FDR
+applied across all 25 tests; and **(B)** `host glycan` and `pectin`
+specifically — the two substrates with the highest median per-ASV content in
+*Bacteroidaceae* (Step 10 scatter plot) — each tested alone and again with
+**Bacteroides relative abundance** (the frozen Figure 1E benchmark feature,
+identical construction to Step 2/`fig1e_taxonomic_partition.R`: Bacteroides
+reads / residual non-Pseudomonadota reads, log10-transformed) added as a
+covariate, to see whether a substrate's pooled association survives once the
+genus that supplies most of it is already in the model.
+
+```{bash, eval=FALSE}
+Rscript code/scripts/picrust_custom_traits/level3_substrate_pooled_tests.R
+```
+
+Script: [code/scripts/picrust_custom_traits/level3_substrate_pooled_tests.R](../scripts/picrust_custom_traits/level3_substrate_pooled_tests.R).
+Full results:
+[fig1e_level3_all_substrates_pooled_results.csv](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_all_substrates_pooled_results.csv)
+(version A) and
+[fig1e_level3_pectin_hostglycan_bacteroides_adjusted_results.csv](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_pectin_hostglycan_bacteroides_adjusted_results.csv)
+(version B).
+
+**(A) All 25 substrates, pooled/source-blind, individually tested, ranked by significance:**
+
+| Substrate | OR per SD | 95% CI | p | q |
+|---|---|---|---|---|
+| pectin | 1.331 | 1.054–1.680 | 0.0163 | 0.125 |
+| beta-glucuronan | 1.280 | 1.041–1.574 | 0.0192 | 0.125 |
+| ulvan | 1.276 | 1.040–1.565 | 0.0193 | 0.125 |
+| arabinan | 1.325 | 1.043–1.684 | 0.0213 | 0.125 |
+| fructan | 1.289 | 1.031–1.612 | 0.0261 | 0.125 |
+| xyloglucan | 1.277 | 1.019–1.599 | 0.0337 | 0.125 |
+| sialic acid | 1.274 | 1.012–1.605 | 0.0394 | 0.125 |
+| alpha-galactan | 1.251 | 1.010–1.548 | 0.0400 | 0.125 |
+| chitin | 0.829 | 0.689–0.999 | 0.0486 | 0.128 |
+| alpha-mannan | 1.227 | 0.999–1.507 | 0.0511 | 0.128 |
+| beta-glucan | 1.224 | 0.969–1.546 | 0.0896 | 0.202 |
+| cellulose | 1.158 | 0.973–1.378 | 0.0980 | 0.202 |
+| human milk polysaccharide | 1.177 | 0.967–1.432 | 0.1052 | 0.202 |
+| carrageenan | 1.170 | 0.951–1.439 | 0.1379 | 0.237 |
+| xylan | 1.171 | 0.948–1.446 | 0.1421 | 0.237 |
+| beta-mannan | 1.150 | 0.932–1.420 | 0.1929 | 0.282 |
+| arabinogalactan protein | 0.886 | 0.736–1.067 | 0.2008 | 0.282 |
+| alginate | 1.112 | 0.944–1.310 | 0.2028 | 0.282 |
+| beta-glycan | 1.123 | 0.927–1.359 | 0.2349 | 0.309 |
+| alpha-glucan | 1.145 | 0.909–1.442 | 0.2519 | 0.315 |
+| beta-fucosides | 1.101 | 0.902–1.345 | 0.3423 | 0.403 |
+| alpha-rhamnoside | 1.096 | 0.896–1.340 | 0.3722 | 0.403 |
+| host glycan | 1.106 | 0.881–1.389 | 0.3850 | 0.403 |
+| beta-galactan | 1.106 | 0.881–1.389 | 0.3866 | 0.403 |
+| starch | 1.088 | 0.889–1.332 | 0.4127 | 0.413 |
+
+**No substrate survives BH-FDR at q<0.05 when tested individually and
+source-blind** — the strongest nominal hit (`pectin`, p=0.016) still only
+reaches q=0.125. This is consistent with, and extends, the aggregated
+signature result above: neither one combined signature nor any single
+substrate's raw pooled content is an FDR-robust predictor of expansion risk
+on its own. The substrates that do best nominally
+(`pectin`, `beta-glucuronan`, `ulvan`, `arabinan`, `fructan`, `xyloglucan`,
+`sialic acid`, `alpha-galactan`) are all ones *Bacteroidaceae*-enriched in
+Step 10, in the risk-associated direction (OR>1); the only two substrates
+trending protective (`chitin`, `arabinogalactan protein`, OR<1) were the
+*other*-enriched and near-null cases in Step 10, respectively.
+
+**(B) `host glycan` and `pectin`, alone vs. adjusted for Bacteroides:**
 
 | Model | OR per SD | 95% CI | p |
 |---|---|---|---|
-| *Bacteroides* alone (benchmark) | 1.355 | 1.099–1.671 | 0.0045 |
-| CWM all taxa, alone | 0.827 | 0.663–1.031 | 0.092 |
-| **CWM excluding *Bacteroides*, alone** | **0.677** | **0.534–0.858** | **0.0012** |
-| CWM all taxa, adjusted for *Bacteroides* | 0.624 | 0.483–0.806 | 3.0×10⁻⁴ |
-| CWM excl. *Bacteroides*, adjusted | 0.657 | 0.518–0.834 | 5.4×10⁻⁴ |
+| pectin — alone | 1.331 | 1.054–1.680 | 0.0163 |
+| host glycan — alone | 1.106 | 0.881–1.389 | 0.3850 |
+| pectin — adj. Bacteroides | 1.080 | 0.751–1.555 | 0.6774 |
+| host glycan — adj. Bacteroides | 0.885 | 0.693–1.131 | 0.3298 |
+| Bacteroides relative abundance (benchmark) | 1.353 | 1.097–1.669 | 0.0047 |
 
-The excluded-*Bacteroides* feature is **significant on its own, with no
-adjustment**, which is the result that distinguishes a real association from a
-modelling artifact. Both routes — removing *Bacteroides* from the feature, or
-leaving it in and adjusting — converge on OR ≈ 0.62–0.68. Critically, this
-feature correlates with residual *Bacteroides* at only **r = 0.157**, so it is
-not the benchmark feature in disguise.
+### Summary of model coefficients
 
-Sixteen of 17,141 histories have an assessable community consisting entirely of
-*Bacteroides*, leaving the excluded feature undefined; these were dropped
-(73,508 of 73,558 rows retained, all 112 matched sets still usable).
+The model estimates are summarized as standardized log-odds coefficients with
+95% confidence intervals; for the substrate models, these are `log(OR per
+SD)` because the saved results report odds ratios per SD.
 
 ```{bash, eval=FALSE}
-Rscript code/scripts/picrust_custom_traits/fig1e_taxonomic_partition.R
+Rscript code/scripts/picrust_custom_traits/plot_fig1e_model_summary.R
 ```
 
-Script: [code/scripts/picrust_custom_traits/fig1e_taxonomic_partition.R](../scripts/picrust_custom_traits/fig1e_taxonomic_partition.R).
+Script: [plot_fig1e_model_summary.R](../scripts/picrust_custom_traits/plot_fig1e_model_summary.R).
 
-### Is the signal simply community diversity?
+![Point-range summary of standardized model coefficients and 95% confidence intervals.](../../document/plots/picrust_custom_traits_fig1e_model_summary.png)
 
-A natural alternative explanation is that this protective signal is a proxy for
-an intact, diverse anaerobic community — and, by extension, for the
-non-Pseudomonadota *consumers* that antibiotics deplete. Shannon diversity of
-the assessable residual community (raw read proportions; copy-corrected as
-sensitivity) was therefore added as an adjuster.
+As a direct taxonomic comparator, I repeated the frozen Figure 1E model with
+*Akkermansia* relative abundance substituted for *Bacteroides*. Everything
+else was held constant: the same contribution-derived sample universe, the
+same residual denominator (all reads minus Pseudomonadota reads), the same
+log10 transformation, history-level cumulative maximum, matched sets,
+`n_samples_interval` covariate, and Efron conditional-logistic model. The
+unchanged *Bacteroides* term reproduced the benchmark (OR 1.355, 95% CI
+1.099–1.671, p=0.0045; 73,508 rows across 112 matched sets). The
+*Akkermansia* term was not associated with expansion risk (OR 1.065, 95% CI
+0.882–1.287, p=0.513). The reproducible analysis is implemented in
+[code/scripts/picrust_custom_traits/fig1e_akkermansia_association.R](../scripts/picrust_custom_traits/fig1e_akkermansia_association.R),
+with results in
+[fig1e_bacteroides_akkermansia_association_results.csv](../../analyses/picrust_custom_traits/fig1e_functional/fig1e_bacteroides_akkermansia_association_results.csv).
 
-| Model | OR per SD | 95% CI | p |
-|---|---|---|---|
-| Shannon alone | 1.454 | 1.154–1.832 | 0.0015 |
-| CWM excl. *Bacteroides* alone | 0.677 | 0.534–0.858 | 0.0012 |
-| **CWM excl. *Bacteroides* + Shannon** | **0.710** | 0.556–0.906 | **0.0059** |
-| CWM excl. *Bacteroides* + Shannon + *Bacteroides* | 0.677 | 0.530–0.865 | 0.0018 |
+`pectin`'s nominal association is **largely explained by Bacteroides
+abundance itself**: adjusting for Bacteroides relative abundance in the same
+model attenuates `pectin`'s OR from 1.33 (p=0.016) to 1.08 (p=0.677) — the
+Bacteroides term remains solidly significant (p=0.0047, matching the Step 2
+benchmark reproduction almost exactly), while `pectin`'s own coefficient
+loses essentially all its signal. This is expected given Step 10: pectin is
+one of the most heavily *Bacteroidaceae*-dominated substrates by per-ASV
+content, so pooled pectin capacity and Bacteroides abundance are highly
+collinear in practice, even though this test never partitions pectin content
+by source the way Steps 9 and 11's signature test do. `host glycan` shows no
+pooled association either alone or adjusted, despite having the single
+highest median per-ASV content of any substrate in the Step 10 scatter plot
+— reinforcing that a substrate's typical per-ASV enzyme copy number does not
+predict whether it will carry an outcome association, pooled or otherwise.
 
-The CAZyme signal **survives essentially unchanged**, and the reason is that the
-two are nearly independent: `cwm_nobact` correlates with Shannon at r = −0.166
-and with richness at r = +0.018. So the protective association is not a
-diversity proxy.
+### Taxa carrying pectin and host-glycan potential
 
-Unexpectedly, Shannon diversity is itself a **risk** factor in this cohort
-(OR 1.45), opposite to the usual colonization-resistance expectation. It
-correlates with residual *Bacteroides* at r = 0.478, so some of this may be
-*Bacteroides*; this is not yet resolved.
+Because the Bacteroides-adjusted models do not behave identically for the two
+focused substrates — `pectin` stays weakly risk-directional (OR>1), whereas
+`host glycan` flips below 1 after adjustment — I also extracted the observed
+taxa that carry predicted pectin or host-glycan degradation potential. This
+is not an outcome model; it is a lookup table for later
+antibiotic-prophylaxis dynamics work.
+
+For each substrate $s$ (`pectin` or `host glycan`), each ASV $i$ first gets a
+PICRUSt2-predicted substrate score $v_{is}$ from the same resolved
+`Family_EC`→dbCAN-substrate weighting used above. In each observed stool
+sample $j$, the ASV-sample contribution is then
+
+$$
+c_{ijs} = \frac{\mathrm{Count}_{ij}}{\mathrm{16S\ copy\ number}_i} \times v_{is}
+$$
+
+using only assessable ASVs (`NSTI <= 2`) and retaining positive contributions
+only. For a taxon/group $g$, the reported `Total contribution` is
+
+$$
+C_{gs} = \sum_{j}\sum_{i \in g} c_{ijs},
+$$
+
+summed over all stool samples in the Figure 1E count table. The reported
+`Share of total contribution` is
+
+$$
+\frac{C_{gs}}{\sum_{j}\sum_i c_{ijs}},
+$$
+
+where the denominator includes **all assessable ASVs with positive predicted
+contribution**, not only non-*Bacteroidaceae* taxa. Family-level
+*Bacteroidaceae* ASVs, plus genus-level `Bacteroides` ASVs where family
+annotation is missing, are collapsed into one *Bacteroidaceae* contributor
+row. The totals are therefore abundance-weighted, 16S-copy-corrected predicted
+capacity summed across observed samples; they are meant for ranking likely
+contributors, not as per-sample relative abundances or independent effect
+estimates.
 
 ```{bash, eval=FALSE}
-Rscript code/scripts/picrust_custom_traits/fig1e_level0_diversity.R
+Rscript code/scripts/picrust_custom_traits/level3_non_bacteroidaceae_contributors.R
 ```
 
-Script: [code/scripts/picrust_custom_traits/fig1e_level0_diversity.R](../scripts/picrust_custom_traits/fig1e_level0_diversity.R).
+Script: [code/scripts/picrust_custom_traits/level3_non_bacteroidaceae_contributors.R](../scripts/picrust_custom_traits/level3_non_bacteroidaceae_contributors.R).
+Outputs:
+[ASV contributors](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_pectin_hostglycan_asv_contributors_total.csv),
+[taxon contributors](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_pectin_hostglycan_taxon_contributors_total.csv), and
+[sample-by-taxon contributions](../../analyses/picrust_custom_traits/level3_metabolic_contrast/fig1e_level3_pectin_hostglycan_sample_taxon_contributions_total.csv).
+
+Top genus/family-level contributors by total contribution:
+
+| Substrate | Contributor | Phylum | Family | Genus | ASVs | Samples | Total contribution | Share of total contribution |
+|---|---|---|---|---|---:|---:|---:|---:|
+| pectin | *Bacteroidaceae* | Bacteroidota | Bacteroidaceae | all *Bacteroidaceae* | 210 | 2,762 | 26,331,692 | 73.3% |
+| pectin | other | Verrucomicrobiota | Akkermansiaceae | Akkermansia | 27 | 2,143 | 5,554,611 | 15.5% |
+| pectin | other | Bacteroidota | Tannerellaceae | Parabacteroides | 101 | 1,577 | 1,044,902 | 2.9% |
+| pectin | other | Firmicutes | Ruminococcaceae | not present | 66 | 869 | 537,868 | 1.5% |
+| pectin | other | Bacteroidota | Dysgonomonadaceae | Dysgonomonas | 2 | 15 | 516,432 | 1.4% |
+| pectin | other | Firmicutes | Lachnospiraceae | not present | 26 | 638 | 423,355 | 1.2% |
+| host glycan | *Bacteroidaceae* | Bacteroidota | Bacteroidaceae | all *Bacteroidaceae* | 210 | 2,762 | 49,712,683 | 40.0% |
+| host glycan | other | Verrucomicrobiota | Akkermansiaceae | Akkermansia | 27 | 2,143 | 26,176,165 | 21.0% |
+| host glycan | other | Firmicutes | Erysipelotrichaceae | Erysipelatoclostridium | 124 | 3,245 | 12,791,682 | 10.3% |
+| host glycan | other | Bacteroidota | Tannerellaceae | Parabacteroides | 101 | 1,577 | 9,500,047 | 7.6% |
+| host glycan | other | Firmicutes | Streptococcaceae | Streptococcus | 76 | 3,402 | 9,398,325 | 7.6% |
+| host glycan | other | Bacteroidota | Prevotellaceae | Prevotella | 118 | 1,106 | 3,190,191 | 2.6% |
+
+With the all-contributor denominator, the contrast is sharper: pectin is much
+more *Bacteroidaceae*-dominated (73% of total observed contribution) than host
+glycan (40%). *Akkermansia* is still the largest non-*Bacteroidaceae* lead for
+both substrates, but it accounts for a much larger share of host-glycan
+capacity (21%) than pectin capacity (15%). Host glycan is also distributed
+across Erysipelotrichaceae/Erysipelatoclostridium and
+Streptococcaceae/Streptococcus, which remain good candidates for later
+prophylaxis-dynamics checks if the adjusted OR flip reflects non-*Bacteroides*
+host-glycan ecology rather than residual collinearity.
 
 ### Caveats
 
-- The linearity diagnostic on the all-taxa CWM was **non-monotone** across
-  quintiles (q2 +0.03, q3 −0.39, q4 −0.90, q5 −0.12), so a single linear term
-  may not capture the shape. This has not yet been rechecked on the
-  *Bacteroides*-excluded feature.
-- Excluding overall diversity does **not** exclude the more specific hypothesis
-  that the signal reflects depletion of non-Pseudomonadota *consumers* of
-  liberated sugars. Shannon is a poor proxy for consumer capacity, since a
-  community can be diverse in taxa unable to use the relevant products. That
-  hypothesis requires an explicit producer–consumer contrast.
-- None of this establishes flux: 16S-predicted gene content cannot demonstrate
-  expression, secretion, release of public goods, or uptake.
+- These are association, not mechanistic, tests: 16S-predicted gene content
+  cannot demonstrate expression, secretion, release of public goods, or
+  uptake by any consumer.
+- The `Family_EC` and substrate signatures are highly overlapping in practice
+  (dominated by the same *Bacteroidaceae*-enriched pectin/xylan/host-glycan
+  families), which is why their outcome associations are numerically almost
+  identical; they should not be read as two independent replications of the
+  same effect.
+- We return to the supply–consumer contrast (whether the unconsumed *product*
+  of this potential, rather than the potential itself, is what matters) as a
+  separate, more refined question later.
 

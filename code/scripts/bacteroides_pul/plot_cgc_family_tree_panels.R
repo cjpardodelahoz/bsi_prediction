@@ -3,8 +3,8 @@
 # left and four aligned distribution panels on the right.
 #
 # Panels (tree-proximal to tree-distal):
-#   1. digestive CAZymes per genome (in CGCs)
-#   2. secreted digestive CAZymes per genome
+#   1. digestive CGCs per genome (CGCs holding at least one GH/PL/CE gene)
+#   2. digestive CGCs per genome holding at least one secreted digestive CAZyme
 #   3. secreted digestive CAZymes annotated as host-glycan active
 #   4. secreted digestive CAZymes annotated as pectin active
 #
@@ -34,6 +34,11 @@ OUT_STEM     <- "document/plots/cgc_family_tree_panels"
 
 SEED <- 1
 STRIP_FILLS <- c("gray82", "gray45")
+# Same teal/red used for Bacteroidaceae and Pseudomonadota in the BSI-prediction plots.
+BACTEROIDACEAE_TEAL <- "#4ae1d9"
+PSEUDOMONADOTA_RED <- "#e15454"
+LABEL_FAMILIES <- c("Bacteroidaceae", "Akkermansiaceae", "Tannerellaceae",
+                    "Enterobacteriaceae", "Pseudomonadaceae")
 
 split_ranks <- function(dt, col) {
   ranks <- c("domain", "phylum", "class", "order", "family", "genus", "species")
@@ -86,7 +91,7 @@ if (length(needs_scan)) {
 caz[, cazy_subfam := subfam]
 caz <- caz[grepl("GH|PL|CE", cazy_subfam)]
 caz[, cazy_fam := sub("_.*$", "", cazy_subfam)]
-cat(sprintf("Digestive CAZyme genes in CGCs: %d\n", nrow(caz)))
+cat(sprintf("Digestive CAZyme genes in CGCs: %d across %d CGCs\n", nrow(caz), nrow(unique(caz[, .(mag, cgc_id)]))))
 
 # --- Step 3: signal-peptide calls ---
 cat("Reading compiled SignalP...\n")
@@ -112,10 +117,10 @@ caz[is.na(pectin), pectin := FALSE]
 
 # --- Step 5: per-genome counts ---
 mag_counts <- caz[, .(
-  n_digestive          = .N,
-  n_digestive_secreted = sum(secreted),
-  n_secreted_hostglycan = sum(secreted & host_glycan),
-  n_secreted_pectin     = sum(secreted & pectin)
+  n_digestive_cgcs          = uniqueN(cgc_id),
+  n_digestive_cgcs_secreted = uniqueN(cgc_id[secreted]),
+  n_secreted_hostglycan     = sum(secreted & host_glycan),
+  n_secreted_pectin         = sum(secreted & pectin)
 ), by = mag]
 mag_counts <- merge(mag_counts, quality[, .(mag, family)], by = "mag")
 
@@ -141,7 +146,7 @@ cat(sprintf("Families on the tree: %d\n", n_tips))
 
 # --- Step 7: family-level distributions ---
 stats <- merge(mag_counts, key[, .(family, y, phylum)], by = "family")
-metrics <- c("n_digestive", "n_digestive_secreted", "n_secreted_hostglycan", "n_secreted_pectin")
+metrics <- c("n_digestive_cgcs", "n_digestive_cgcs_secreted", "n_secreted_hostglycan", "n_secreted_pectin")
 long <- melt(stats, id.vars = c("family", "y", "phylum"), measure.vars = metrics,
              variable.name = "metric", value.name = "count")
 fam_stats <- long[, .(
@@ -182,13 +187,21 @@ make_strip <- function(with_labels = FALSE) {
   p
 }
 
-make_panel <- function(metric_id, x_label) {
+make_panel <- function(metric_id, x_label, wrap_width = 20, label_families = FALSE) {
   d <- fam_stats[metric == metric_id]
-  ggplot(d, aes(y = y)) +
-    geom_linerange(aes(xmin = lo, xmax = hi), linewidth = 0.55, colour = "gray55") +
-    geom_point(aes(x = median), size = 0.9, colour = "black") +
+  d[, dot_colour := fifelse(family == "Bacteroidaceae", BACTEROIDACEAE_TEAL,
+                            fifelse(phylum == "Pseudomonadota", PSEUDOMONADOTA_RED, "black"))]
+  d[, line_colour := fifelse(family == "Bacteroidaceae", BACTEROIDACEAE_TEAL,
+                             fifelse(phylum == "Pseudomonadota", PSEUDOMONADOTA_RED, "gray55"))]
+  x_max <- max(d$hi, na.rm = TRUE)
+
+  p <- ggplot(d, aes(y = y)) +
+    geom_linerange(aes(xmin = lo, xmax = hi, colour = line_colour), linewidth = 0.55) +
+    geom_point(aes(x = median, colour = dot_colour), size = 0.9) +
+    scale_colour_identity() +
+    scale_x_continuous(expand = expansion(mult = c(0.06, 0.02))) +
     scale_y_continuous(limits = y_limits, expand = c(0, 0)) +
-    labs(x = x_label, y = NULL) +
+    labs(x = paste(strwrap(x_label, width = wrap_width), collapse = "\n"), y = NULL) +
     theme_minimal(base_size = 8) +
     theme(
       axis.text.y = element_blank(),
@@ -199,6 +212,21 @@ make_panel <- function(metric_id, x_label) {
       panel.border = element_rect(colour = "black", fill = NA, linewidth = 0.5),
       plot.margin = margin(2, 2, 2, 2)
     )
+
+  if (label_families) {
+    lab <- d[family %chin% LABEL_FAMILIES]
+    beside <- lab[family != "Bacteroidaceae"]
+    # Bacteroidaceae reaches the right edge, so its label sits above the interval.
+    above <- lab[family == "Bacteroidaceae"]
+    p <- p +
+      geom_text(data = beside, aes(x = hi + x_max * 0.03, label = family),
+                hjust = 0, size = 2.3, fontface = "italic") +
+      geom_segment(data = above, aes(x = hi, xend = hi, y = y + 0.35, yend = y + 1.2),
+                   linewidth = 0.25, colour = "gray40") +
+      geom_text(data = above, aes(x = hi, y = y + 1.7, label = family),
+                hjust = 1, size = 2.3, fontface = "italic")
+  }
+  p
 }
 
 tree_panel <- tree_plot +
@@ -206,10 +234,10 @@ tree_panel <- tree_plot +
   theme(plot.margin = margin(2, 0, 2, 2))
 
 panels <- list(
-  make_panel("n_digestive", "Digestive CAZymes"),
-  make_panel("n_digestive_secreted", "Secreted digestive CAZymes"),
-  make_panel("n_secreted_hostglycan", "Secreted, host glycan"),
-  make_panel("n_secreted_pectin", "Secreted, pectin")
+  make_panel("n_digestive_cgcs", "Digestive CGCs"),
+  make_panel("n_digestive_cgcs_secreted", "Digestive CGCs with secreted CAZymes"),
+  make_panel("n_secreted_hostglycan", "Secreted CAZymes, host glycan"),
+  make_panel("n_secreted_pectin", "Secreted CAZymes, pectin", label_families = TRUE)
 )
 
 figure <- wrap_plots(

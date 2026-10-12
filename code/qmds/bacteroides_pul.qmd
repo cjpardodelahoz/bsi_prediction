@@ -412,8 +412,9 @@ different layout and a richer feature set: the ladderized family tree sits on
 the **left**, and four aligned distribution panels run to its right, ordered
 from tree-proximal to tree-distal:
 
-1. digestive CAZymes per genome (GH/PL/CE genes inside CGCs),
-2. secreted digestive CAZymes per genome (SignalP6 call other than `OTHER`),
+1. digestive CGCs per genome (CGCs holding at least one GH/PL/CE gene),
+2. digestive CGCs per genome holding at least one **secreted** digestive CAZyme
+   (SignalP6 call other than `OTHER`),
 3. secreted digestive CAZymes annotated as **host glycan** active,
 4. secreted digestive CAZymes annotated as **pectin** active.
 
@@ -432,9 +433,14 @@ rsync -avz pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/anal
 The figure itself is then generated locally. The alternating grey strip that
 marks phylum blocks is repeated next to the tree and between every panel so the
 splits can be followed across the whole figure; the phylum names are written
-only once, to the right of the last panel. The same CGC conventions as the
-original figure are kept (CGCs containing a glycosyltransferase are dropped,
-and family distributions are medians with 2.5-97.5th percentile ranges).
+only once, to the right of the last panel. *Bacteroidaceae* is drawn in teal and
+every Pseudomonadota family in red, matching the colours used for those clades
+in the BSI-prediction model plots, and the rightmost panel labels the five
+families of interest (*Bacteroidaceae*, *Akkermansiaceae*, *Tannerellaceae*,
+*Enterobacteriaceae*, *Pseudomonadaceae*).
+The same CGC conventions as the original figure are kept (CGCs containing a
+glycosyltransferase are dropped, and family distributions are medians with
+2.5-97.5th percentile ranges).
 
 ```{bash, eval=FALSE}
 Rscript code/scripts/bacteroides_pul/plot_cgc_family_tree_panels.R

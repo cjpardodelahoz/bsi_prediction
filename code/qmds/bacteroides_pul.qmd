@@ -601,12 +601,12 @@ ggsave("document/plots/bacteroidota_fam_abund.pdf", bacteroidota_fam_abund, widt
 Given the pectin/host-glycan contributor analysis later identified
 *Akkermansia*/*Akkermansiaceae* as a major non-*Bacteroidaceae* contributor,
 I also generated an extended version of the same post-quinolone family-level
-abundance plot with *Akkermansiaceae* appended at the right end. This keeps
-the Bacteroidota family ordering unchanged while adding the Verrucomicrobiota
-family as a comparator.
+abundance plot including *Akkermansiaceae*, reordering all families by descending
+median relative abundance per patient (*Bacteroidaceae* followed by
+*Akkermansiaceae*, *Tannerellaceae*, and the remaining families).
 
 ```{r}
-# Extended version with Akkermansiaceae appended as the right-most comparator
+# Extended version with Akkermansiaceae reordered by descending median relative abundance
 family_order_with_akkermansiaceae <- c(
   "Bacteroidaceae", "Tannerellaceae", "Prevotellaceae", "Rikenellaceae",
   "Barnesiellaceae", "Marinifilaceae", "Dysgonomonadaceae", "Akkermansiaceae"
@@ -624,8 +624,19 @@ patient_medians_with_akkermansiaceae <- post_tbl %>%
   group_by(PatientID, family) %>%
   summarise(median_abundance = median(abundance, na.rm = TRUE), .groups = "drop")
 
+family_order_descending <- patient_medians_with_akkermansiaceae %>%
+  group_by(family) %>%
+  summarise(
+    med = median(median_abundance, na.rm = TRUE),
+    p75 = quantile(median_abundance, 0.75, na.rm = TRUE),
+    mean_val = mean(median_abundance, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  arrange(desc(med), desc(p75), desc(mean_val)) %>%
+  pull(family)
+
 bacteroidota_fam_abund_with_akkermansiaceae <- ggplot(patient_medians_with_akkermansiaceae,
-  aes(x = factor(family, levels = family_order_with_akkermansiaceae),
+  aes(x = factor(family, levels = family_order_descending),
     y = log10(median_abundance + 1e-5))) +
   geom_boxplot(outlier.shape = NA, alpha = 0.7, fill = "gray75") +
   geom_jitter(width = 0.2, alpha = 0.2, color = "gray20") +

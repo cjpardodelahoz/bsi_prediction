@@ -1042,3 +1042,54 @@ turning a ~2.3-fold CP18 lead into a ~2.1-fold CP30 lead by the end of the
 time course. Full per-timepoint values are in
 `fig6_coculture_growth_curves_stats.csv`.
 
+### Fig. 7 — CP18/ST18 vs CP30/ST736: monoculture and co-culture growth curves
+
+**Data source:** Experiment 5 (July 4, 2026), using the same CP18 and CP30
+monoculture and co-culture wells at 0 and 128 µg/mL ampicillin. This combines
+the conditions shown separately in Figures 5 and 6 into a 2 × 2 comparison:
+rows show 0 and 128 µg/mL; columns show monoculture and co-culture.
+
+**Methods.** Curves are calculated from the raw blank-subtracted OD data,
+with each replicate transformed to log~10~ OD~600~ before calculating the
+timepoint mean and ± SD ribbon. To avoid allowing background-level startup readings to
+dominate the log-scale range, a timepoint-specific detection threshold is
+estimated as 3 × the SD among the clean blank wells in the raw Experiment 5
+plate; QC-excluded blank wells B1, C1, and C4 are not used. Replicate readings
+at or below this threshold are treated as below detection and omitted at that
+timepoint. This is a blank-noise rule applied uniformly across strains and
+conditions, not manual trimming of visually selected points. The CP18,
+0 µg/mL co-culture condition has one replicate well (E1 was excluded during
+QC; see Experiment 5), so its SD ribbon is zero. The per-timepoint CSV records
+the threshold and number of wells above it.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/amiga/bin/python3 \
+    code/scripts/strain_dynamics/lab_meeting_20260725_fig7_growth_curves_2x2.py
+```
+
+![CP18 (Fast, ST18) and CP30 (Slow, ST736) growth curves in Experiment 5. Top row: 0 µg/mL ampicillin; bottom row: 128 µg/mL. Left column: monoculture; right column: co-culture. Lines = mean log~10~ OD~600~ across replicate wells; ribbons = ± SD.](../../analyses/strain_dynamics/lab_meeting_20260725/figures/fig7_growth_curves_2x2.png){width=80%}
+
+The figure makes the culture-context contrast explicit: without ampicillin,
+CP18 reaches higher OD than CP30 in both culture types, while at 128 µg/mL
+CP30 reaches higher OD in both monoculture and co-culture by the later time
+points. In co-culture at 128 µg/mL, CP30's curve overtakes CP18's, matching
+the reversal described for Fig. 6. Full per-timepoint summaries are in
+`fig7_growth_curves_2x2_stats.csv`.
+
+### Fig. 8 — Same four-panel comparison on the raw OD~600~ scale
+
+This version uses the same Experiment 5 wells and panel layout as Fig. 7, but
+plots blank-subtracted OD~600~ directly instead of log~10~-transformed OD. The
+mean and ± SD ribbon are calculated across replicate wells on the raw OD scale;
+non-positive readings are retained.
+
+```{bash, eval=FALSE}
+/Users/pardodc/miniconda3/envs/amiga/bin/python3 \
+    code/scripts/strain_dynamics/lab_meeting_20260725_fig8_growth_curves_2x2_raw_od.py
+```
+
+![CP18 (Fast, ST18) and CP30 (Slow, ST736) growth curves in Experiment 5 on the blank-subtracted OD~600~ scale. Top row: 0 µg/mL ampicillin; bottom row: 128 µg/mL. Left column: monoculture; right column: co-culture. Lines = mean OD~600~ across replicate wells; ribbons = ± SD.](../../analyses/strain_dynamics/lab_meeting_20260725/figures/fig8_growth_curves_2x2_raw_od.png){width=80%}
+
+Full per-timepoint summaries are in
+`fig8_growth_curves_2x2_raw_od_stats.csv`.
+

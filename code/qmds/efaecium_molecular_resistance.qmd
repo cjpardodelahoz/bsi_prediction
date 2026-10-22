@@ -137,6 +137,17 @@ The 22 mismatch positions span both the N-terminal transglycosylase module (posi
 
 **Correction (post hoc, see "Visualizing the mismatch pattern" below):** an earlier draft of this section flagged position 778 as the transpeptidase catalytic SXXK motif, based on a cross-species mapping of Ser402 (*E. faecalis* PbpF, Arbeloa et al. 2004) to "Ser776" in *E. faecium* numbering. A direct HMM-validated domain scan (`hmmscan_pbp1b_domains.sh`) shows the Pfam transpeptidase domain (PF00905) actually spans residues 394–637 in the `1179C_ST18` reference — well short of 778. Searching the reference sequence directly for the SxxK signature within that confirmed domain reveals the true catalytic box at **S429-S430-I431-K432** (`...QAGSSIKPVLVYGP...`), the canonical position for a class A PBP's active-site serine near the N-terminal end of the transpeptidase fold. This motif is **identical across all four STs** (not one of the 23 mismatch positions), so the catalytic centre itself is fully conserved. Position 778 is a real mismatch but sits ~140 residues past the confirmed transpeptidase domain boundary and coincidentally matches an "SxxK-like" 4-mer (S776-D777-E778-K779) by chance rather than function; its earlier "active-site" framing was incorrect and has been removed above. Its functional consequence, if any, is unknown.
 
+For a whole-protein comparison, the four patient 1044/1179 sequences were globally aligned pairwise (BLOSUM62; gap open −10, extension −0.5). Percent identity is calculated over aligned residue pairs, excluding gaps. Recreate the pairwise table and heatmap with:
+
+```{bash, eval=FALSE}
+conda run -n biopython python code/scripts/efaecium_molecular_resistance/compute_pbp1b_four_strain_identity.py
+Rscript code/scripts/efaecium_molecular_resistance/plot_pbp1b_four_strain_identity.R
+```
+
+The pairwise identity table is saved to `analyses/efaecium_molecular_resistance/four_strain_heatmap/pbp1b_pairwise_identity.tsv`.
+
+![Pairwise whole-protein amino-acid similarity among the fast- and slow-type pbp1B sequences from patients 1044 and 1179.](../../document/plots/pbp1b_four_strain_identity_heatmap.png)
+
 ### Visualizing the mismatch pattern
 
 Because ST18 and novel-ST are perfectly colinear (zero indels) over the full 781-aa pbp1B protein, both patient comparisons can be plotted against a **single shared reference backbone** (the fast-strain allele, ST18/novel-ST) with the two patients' slow-strain mutations drawn as mirrored lollipops — patient 1179 (ST736) pointing up, patient 1044 (ST789) pointing down. This makes it immediately visible that all 21 shared positions carry a lollipop on both sides at the same x-coordinate, and — now that the ST736 column has been corrected above — that the labelled mutation is the **same amino acid change** in both directions at every shared site.

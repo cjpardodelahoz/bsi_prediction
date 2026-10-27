@@ -84,7 +84,7 @@ used as the alignment anchor in `analyze_pbp1b_mismatches.py`.
 
 ### Results
 
-![Within-patient pairwise AA identity for PBPs and cell wall enzymes. Mismatches > 0 are labelled with % identity and AA count. Dashed line separates PBPs (above) from cell wall enzymes (below).](../../analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png)
+![Within-patient pairwise AA identity for PBPs and cell wall enzymes, with each patient comparison in a separate frame. Mismatches > 0 are labelled with % identity and AA count. Genes are ordered independently from lowest to highest identity in each patient panel, with gene labels shown beside each panel.](../../analyses/enterococcus_diversity_III/figures/fig_pbp_identity_heatmap.png)
 
 **Key findings:**
 
@@ -651,5 +651,3 @@ shift in the circulating slow-type lineage's prevalence, a change in which STs/c
 happened to be sequenced and deposited in different years, or both — the collection-year
 trend and the source (blood/stool) trend are observational associations, not a controlled
 longitudinal design.
-
-

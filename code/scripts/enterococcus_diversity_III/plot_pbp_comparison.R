@@ -79,32 +79,34 @@ wp_dedup <- wp %>%
   slice_max(pident, n = 1, with_ties = FALSE) %>%
   ungroup()
 
-# Gene ordering: PBPs first (by divergence), then cell wall enzymes
+# Sort all genes independently by identity within each patient panel.
+pair_order <- c("Patient 1179\nFast vs slow", "Patient 1044\nFast vs slow")
 pbp_genes   <- c("ponA", "pbp1B", "pbp2A", "pbp2B", "pbp2B2", "pbpA", "pbp5")
 cw_genes    <- c("dacA", "ddlA", "murA", "murB", "murC", "murD", "murE", "murF", "murG",
                  "ftsW", "ftsW3", "lrgA", "lrgB")
 gene_order  <- c(pbp_genes, cw_genes)
 present_genes <- intersect(gene_order, unique(wp_dedup$gene_label))
-
 wp_dedup <- wp_dedup %>%
   filter(gene_label %in% present_genes) %>%
-  mutate(gene_label = factor(gene_label, levels = rev(present_genes)))
-
-# Category colour strip
-category <- data.frame(
-  gene_label = factor(present_genes, levels = rev(present_genes)),
-  category   = ifelse(present_genes %in% pbp_genes, "PBP", "Cell wall enzyme")
-)
+  arrange(match(pair_label, pair_order), pident, match(gene_label, gene_order)) %>%
+  mutate(
+    pair_label = factor(pair_label, levels = pair_order),
+    gene_panel = paste(pair_label, gene_label, sep = "___"),
+    gene_panel = factor(gene_panel, levels = rev(unique(gene_panel)))
+  )
+gene_panel_labels <- setNames(wp_dedup$gene_label, as.character(wp_dedup$gene_panel))
 
 # Main heatmap
-# Styling matched to plot_pbp1b_lollipop.R: theme_minimal (no panel border box),
+# Styling matched to plot_pbp1b_lollipop.R: theme_minimal with framed columns,
 # no gridlines, base_size 12, black text throughout, top legend, ~3mm in-tile
 # labels, tile borders at the same linewidth as the lollipop's backbone rect.
 pct_label_size_mm <- 3.0           # in-tile % identity label size (mm, geom_text units) -- matches lollipop mutation labels
 axis_label_size_pt <- 11           # shared X/Y axis label size (pt)
 base_size_pt        <- 12          # matches theme_minimal(base_size = 12) in plot_pbp1b_lollipop.R
 
-p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)) +
+p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_panel, fill = pident)) +
+  facet_wrap(vars(pair_label), nrow = 1, scales = "free") +
+  scale_y_discrete(labels = gene_panel_labels) +
   geom_tile(colour = "white", linewidth = 0.4) +
   geom_text(aes(label = ifelse(mismatch > 0,
                                paste0(round(pident, 1), "% (", mismatch, " AA)"),
@@ -117,9 +119,6 @@ p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)
     oob     = scales::squish,
     name    = "% AA identity"
   ) +
-  # Separator between PBPs and cell wall enzymes
-  geom_hline(yintercept = length(cw_genes) + 0.5,
-             linetype = "dashed", colour = "grey40", linewidth = 0.5) +
   labs(x = NULL, y = NULL) +
   guides(fill = guide_colorbar(direction = "horizontal", title.position = "top",
                                 barwidth = unit(5, "cm"), barheight = unit(0.3, "cm"))) +
@@ -132,14 +131,16 @@ p_heatmap <- ggplot(wp_dedup, aes(x = pair_label, y = gene_label, fill = pident)
     legend.title     = element_text(colour = "black", size = base_size_pt),
     legend.position  = "top",
     panel.grid       = element_blank(),
+    strip.text       = element_blank(),
+    panel.spacing.x  = unit(0.3, "cm"),
     panel.border     = element_rect(colour = "black", fill = NA, linewidth = 0.5),
     axis.ticks       = element_blank()
   )
 
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 3.6, height = 5.4)
-ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 3.6, height = 5.4, dpi = 300)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.pdf"), p_heatmap, width = 4.4, height = 5.4)
+ggsave(file.path(OUT, "fig_pbp_identity_heatmap.png"), p_heatmap, width = 4.4, height = 5.4, dpi = 300)
 dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
-ggsave("document/plots/fig_pbp_identity_heatmap.pdf", p_heatmap, width = 3.6, height = 5.4)
+ggsave("document/plots/fig_pbp_identity_heatmap.pdf", p_heatmap, width = 4.4, height = 5.4)
 message("[OK] fig_pbp_identity_heatmap")
 
 # ---------------------------------------------------------------------------

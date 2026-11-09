@@ -1,0 +1,238 @@
+---
+title: "*Enterococcus faecium* inoculum standardization"
+engine: knitr
+format:
+  html:
+    code-fold: true
+    code-summary: "Show the code"
+---
+
+Growth experiments to identify a reproducible physiological stage for preparing
+inocula. Each experiment records the setup, growth curves, and harvest criterion.
+
+```{r}
+#| label: setup
+#| include: false
+library(tidyverse)
+library(readxl)
+theme_set(theme_bw(base_size = 12))
+```
+
+## Experiment 1 (November 6, 2026)
+
+### Setup
+
+Six-well plate; 2 mL per well, BHI inoculated with a 1:20 dilution of an
+overnight culture (except the uninoculated controls).
+
+| Wells | Contents |
+|-------|----------|
+| A1, B1 | CP18 |
+| A2, B2 | CP30 |
+| A3, B3 | BHI only |
+
+Raw data: [midlog_CP_20261107_113638.xlsx](../../data/lab_raw/growth/midlog_CP_20261107_113638.xlsx).
+The filename is the export date; the workbook records a November 6 start.
+The Spark method specifies 37 degrees C, OD~600~ every 3 minutes, and
+10 seconds of orbital shaking (150 rpm, 4 mm) per cycle.
+
+### Processing
+
+As in [strain dynamics](strain_dynamics.qmd), subtract the **mean of the
+blank wells at each time point**. Retain individual wells rather than pooling
+them for phase selection. These duplicate wells are not independent experimental
+repeats. OD values refer to this reader/plate/volume, not a 1-cm-pathlength OD.
+
+```{r}
+#| label: exp1-import
+path <- "data/lab_raw/growth/midlog_CP_20261107_113638.xlsx"
+sheet <- read_excel(path, sheet = "Result sheet", col_names = FALSE,
+                   col_types = "text", .name_repair = "minimal")
+header <- which(sheet[[1]] == "Cycle Nr.")
+if (length(header) != 1L) stop("Expected one kinetic data header.")
+plate <- read_excel(path, sheet = "Result sheet", skip = header - 1L,
+                    col_types = "text")
+required <- c("Cycle Nr.", "Time [s]", "A1", "B1", "A2", "B2", "A3", "B3")
+if (!all(required %in% names(plate))) stop("Missing expected plate columns.")
+plate <- plate %>%
+  filter(!is.na(`Cycle Nr.`), str_detect(`Cycle Nr.`, "^[0-9]+$")) %>%
+  select(all_of(required)) %>%
+  mutate(across(everything(), as.numeric))
+if (nrow(plate) < 21L || any(!is.finite(as.matrix(plate))) ||
+    any(diff(plate$`Time [s]`) <= 0)) {
+  stop("Expected complete numeric measurements with increasing times.")
+}
+plate <- plate %>%
+  mutate(time_h = (`Time [s]` - first(`Time [s]`)) / 3600,
+         blank = (A3 + B3) / 2)
+growth <- plate %>%
+  select(time_h, blank, A1, B1, A2, B2) %>%
+  pivot_longer(A1:B2, names_to = "well", values_to = "raw_od") %>%
+  mutate(strain = if_else(well %in% c("A1", "B1"), "CP18", "CP30"),
+         od = raw_od - blank)
+if (any(growth$od <= 0)) {
+  stop("Nonpositive corrected OD: review blank correction before log fitting.")
+}
+```
+
+The controls range from `r sprintf("%.4f", min(plate$A3, plate$B3))` to
+`r sprintf("%.4f", max(plate$A3, plate$B3))` raw OD;
+`r nrow(plate)` cycles cover `r sprintf("%.2f", max(plate$time_h))` hours.
+No pseudocounts or starting-OD normalization are applied.
+
+```{r}
+#| label: exp1-phase-selection
+#| include: false
+window_n <- 21L
+if (any(abs(diff(plate$time_h) * 3600 - 180) > 2)) {
+  stop("Recheck the rolling window length: sampling is not every 3 minutes.")
+}
+windows <- growth %>%
+  group_by(strain, well) %>%
+  group_modify(function(.x, .y) {
+    map_dfr(seq_len(nrow(.x) - window_n + 1L), function(i) {
+      segment <- .x[i:(i + window_n - 1L), ]
+      fit <- lm(log(od) ~ time_h, data = segment)
+      centre <- mean(range(segment$time_h))
+      tibble(index = i, time_h = centre,
+             od = exp(predict(fit, newdata = tibble(time_h = centre))[[1]]),
+             mu = unname(coef(fit)[["time_h"]]),
+             r2 = summary(fit)$r.squared)
+    })
+  }) %>%
+  ungroup()
+phase <- windows %>%
+  group_by(strain, well) %>%
+  group_modify(function(.x, .y) {
+    candidates <- filter(.x, r2 >= 0.98, mu > 0)
+    if (nrow(candidates) == 0L) stop("No qualifying exponential window.")
+    peak <- slice_max(candidates, mu, n = 1, with_ties = FALSE)
+    runs <- .x %>%
+      mutate(eligible = r2 >= 0.98 & mu >= 0.90 * peak$mu,
+             run = cumsum(eligible != lag(eligible, default = FALSE)))
+    peak_run <- runs$run[runs$index == peak$index]
+    stable <- filter(runs, eligible, run == peak_run)
+    if (nrow(stable) < 2L) stop("No sustained fast log-linear region.")
+    tibble(peak_mu = peak$mu,
+           time_low = min(stable$time_h), time_high = max(stable$time_h),
+           od_low = min(stable$od), od_high = max(stable$od))
+  }) %>%
+  ungroup()
+shared_low <- max(phase$od_low)
+shared_high <- min(phase$od_high)
+if (shared_low >= shared_high) {
+  stop("No shared OD interval: assess strain-specific harvest criteria.")
+}
+target_od <- sqrt(shared_low * shared_high)
+```
+
+### Growth curves
+
+Lines show individual wells. The shaded band is the shared supported OD
+interval; the dotted line is its geometric midpoint. The log-scale plot uses
+the same corrected data (straight segments indicate exponential growth).
+
+```{r}
+#| label: exp1-linear
+#| include: false
+figure_dir <- "analyses/standard_inoculum/exp1/figures"
+dir.create(figure_dir, recursive = TRUE, showWarnings = FALSE)
+growth_plot <- ggplot(growth, aes(time_h, od)) +
+  annotate("rect", xmin = -Inf, xmax = Inf,
+           ymin = shared_low, ymax = shared_high, alpha = 0.15,
+           fill = "#009E73") +
+  geom_hline(yintercept = target_od, linetype = "dotted") +
+  geom_line(aes(colour = strain, linetype = well), linewidth = 0.6) +
+  scale_colour_manual(values = c(CP18 = "#D55E00", CP30 = "#0072B2")) +
+  labs(x = "Time since first reading (h)",
+       y = "Blank-corrected OD600", colour = "Strain", linetype = "Well")
+ggsave(file.path(figure_dir, "exp1_linear.png"), growth_plot,
+       width = 9, height = 4, dpi = 200)
+```
+
+![Linear growth curves, with the provisional shared harvest band.](../../analyses/standard_inoculum/exp1/figures/exp1_linear.png){width=100%}
+
+```{r}
+#| label: exp1-log-linear
+#| include: false
+log_growth_plot <- growth_plot + scale_y_log10() +
+  labs(y = "Blank-corrected OD600 (log10 scale)")
+ggsave(file.path(figure_dir, "exp1_log_linear.png"), log_growth_plot,
+       width = 9, height = 4, dpi = 200)
+```
+
+![Log-linear growth curves: linear time and logarithmic corrected OD.](../../analyses/standard_inoculum/exp1/figures/exp1_log_linear.png){width=100%}
+
+### Provisional phase criterion
+
+#### Fit overlapping 1-hour intervals
+
+For **each well separately**, fit a line using 21 consecutive readings, spaced
+3 minutes apart:
+
+- First fit: approximately **0-60 minutes**.
+- Next fit: **3-63 minutes**.
+- Then **6-66 minutes**, and so on.
+
+Each fit is **ln(corrected OD) = intercept + μ × time**. Thus, every 3 minutes
+we obtain a new estimate of the growth rate averaged over the surrounding
+hour, not an instantaneous rate. The windows overlap heavily and are not
+independent tests.
+
+#### Retain the region around the fastest reliable growth
+
+For each well:
+
+1. Discard windows with R² < 0.98 or a nonpositive slope.
+2. Find the remaining window with the **largest slope**, μ~peak~.
+3. Starting there, extend backward and forward through consecutive windows while
+   both conditions hold:
+   - **R² ≥ 0.98**;
+   - **μ ≥ 0.90 × μ~peak~**.
+4. Stop in each direction at the first failing window.
+
+For example, A1 has μ~peak~ approximately
+**`r sprintf("%.3f", phase$peak_mu[phase$well == "A1"])` h⁻¹**, so its rate
+threshold is approximately
+**`r sprintf("%.3f", 0.9 * phase$peak_mu[phase$well == "A1"])` h⁻¹**.
+A separate qualifying region elsewhere is not included. Each well is judged
+against its own peak, so CP30 need not grow as fast as CP18.
+
+Strictly, the code searches for the fastest qualifying window across the entire
+experiment. In these data it falls in the initial growth phase; the algorithm
+does not explicitly enforce "first phase."
+
+#### Intersect the four supported OD ranges
+
+For every retained window, calculate the **fitted OD at its centre time**.
+For a 3-4 h window, that means the predicted OD at 3.5 h, not every OD observed
+during that hour. This keeps the proposed harvest point away from the edges of
+the fitted interval.
+
+The minimum and maximum of those centre estimates give:
+
+```{r}
+#| label: exp1-phase-summary
+phase %>%
+  transmute(Strain = strain, Well = well,
+            `Peak rate (1/h)` = round(peak_mu, 3),
+            `Window centres (h)` = sprintf("%.2f-%.2f", time_low, time_high),
+            `Supported corrected OD` = sprintf("%.3f-%.3f", od_low, od_high)) %>%
+  knitr::kable()
+```
+
+The common interval starts at the **largest lower bound**
+(`r sprintf("%.3f", shared_low)`, B1) and ends at the **smallest upper bound**
+(`r sprintf("%.3f", shared_high)`, A2).
+
+So **`r sprintf("%.3f-%.3f", shared_low, shared_high)` is supported by all four
+wells**, although they reach it at different times. This is an empirical overlap
+from one experiment, not a confidence interval or a validated harvest tolerance.
+Its geometric midpoint is **`r sprintf("%.3f", target_od)`**, rounded to
+**`r sprintf("%.2f", target_od)` corrected OD~600~**, the provisional harvest
+target shown by the dotted line.
+
+This operationally identifies **near-maximal exponential growth**, not a proven
+biological midpoint. The 1-hour, 0.98, and 90% thresholds are provisional choices.
+Independent repeats should establish whether this OD consistently captures the
+same growth state; CFU measurements should separately establish inoculum size.

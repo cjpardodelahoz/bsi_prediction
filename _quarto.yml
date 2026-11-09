@@ -34,6 +34,7 @@ website:
           - code/qmds/enterococcus_diversity_II.qmd
           - code/qmds/domination_ecology.qmd
           - code/qmds/molecular_strain_dynamics.qmd
+          - code/qmds/standard_inoculum.qmd
           - code/qmds/enterococcus_mouse.qmd
 format:
   html:

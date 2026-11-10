@@ -1,10 +1,8 @@
 #!/bin/bash
 # make_prodigal_genome_list.sh
 #
-# Builds the combined genome list for the fresh Prodigal ORF-calling array job
-# (prodigal_efaecium_public.sh): only genomes that do NOT already have Prokka
-# output from the earlier core-RefSeq run (analyses/efaecium_public/prokka/),
-# i.e. the Mills et al. and Grieshop/Behr et al. additions.
+# Builds the Prodigal input list for all available assemblies in the manifest.
+# Missing assemblies are reported separately, never silently dropped.
 #
 # Lightweight directory listing only -- run directly on the login node, no
 # sbatch needed:
@@ -15,25 +13,56 @@
 
 set -euo pipefail
 
-PROJECT=/data1/xavierj/carlos/bsi_prediction
+PROJECT=${PROJECT:-/data1/xavierj/carlos/bsi_prediction}
 ANA=${PROJECT}/analyses/efaecium_public
 OUT=${ANA}/prodigal_genome_list.tsv
+MANIFEST=${PROJECT}/document/tables/efaecium_public_genome_manifest.csv
+MISSING=${ANA}/prodigal_missing_assemblies.tsv
 
-: > "${OUT}"
+[[ -s "${MANIFEST}" ]] || { echo "[ERROR] Missing manifest: ${MANIFEST}" >&2; exit 1; }
+mkdir -p "${ANA}"
+TMP=$(mktemp "${OUT}.XXXXXX")
+MISSING_TMP=$(mktemp "${MISSING}.XXXXXX")
+trap 'rm -f -- "${TMP}" "${MISSING_TMP}"' EXIT
+shopt -s nullglob
 
-# Mills et al. genomes downloaded fresh (missing from core RefSeq collection)
-for dir in "${ANA}"/mills/ncbi/ncbi_dataset/data/GCA_*; do
-    [[ -d "$dir" ]] || continue
-    acc=$(basename "$dir")
-    fasta=$(ls "$dir"/${acc}_*_genomic.fna 2>/dev/null | head -1)
-    [[ -n "$fasta" ]] && printf '%s\t%s\n' "$acc" "$fasta" >> "${OUT}"
-done
+# Only the first two CSV columns are used; neither contains commas or quotes.
+while IFS=, read -r acc collection remainder; do
+    [[ "${acc}" == "accession" ]] && continue
+    [[ "${acc}" =~ ^[A-Za-z0-9_.-]+$ ]] || {
+        echo "[ERROR] Invalid accession: ${acc}" >&2; exit 1;
+    }
+    case "${collection}" in
+        ncbi_refseq_efaecium)
+            candidates=("${ANA}"/ncbi/ncbi_dataset/data/"${acc}"/*_genomic.fna) ;;
+        mills_et_al_natmicro)
+            candidates=("${ANA}"/mills/ncbi/ncbi_dataset/data/"${acc}"/*_genomic.fna) ;;
+        grieshop_behr_et_al_nature)
+            candidates=("${ANA}/grieshop_behr/fastas/${acc}.fna") ;;
+        *)
+            echo "[ERROR] Unknown collection for ${acc}: ${collection}" >&2; exit 1 ;;
+    esac
+    if [[ ${#candidates[@]} -eq 0 ]]; then
+        printf '%s\t%s\n' "${acc}" "${collection}" >> "${MISSING_TMP}"
+    elif [[ ${#candidates[@]} -ne 1 ]]; then
+        echo "[ERROR] Multiple assemblies for ${acc}" >&2
+        exit 1
+    elif [[ ! -s "${candidates[0]}" ]]; then
+        printf '%s\t%s\n' "${acc}" "${collection}" >> "${MISSING_TMP}"
+    else
+        printf '%s\t%s\n' "${acc}" "${candidates[0]}" >> "${TMP}"
+    fi
+done < "${MANIFEST}"
 
-# Grieshop/Behr et al. local assemblies
-for fasta in "${ANA}"/grieshop_behr/fastas/*.fna; do
-    [[ -s "$fasta" ]] || continue
-    acc=$(basename "$fasta" .fna)
-    printf '%s\t%s\n' "$acc" "$fasta" >> "${OUT}"
-done
+[[ -s "${TMP}" ]] || { echo "[ERROR] No available assemblies" >&2; exit 1; }
+awk -F '\t' 'seen[$1]++ { print "[ERROR] Duplicate accession: " $1 > "/dev/stderr"; bad=1 }
+    END { exit bad }' "${TMP}"
+mv "${TMP}" "${OUT}"
+mv "${MISSING_TMP}" "${MISSING}"
 
 echo "Wrote $(wc -l < "${OUT}") genomes to ${OUT}"
+if [[ -s "${MISSING}" ]]; then
+    echo "[WARNING] $(wc -l < "${MISSING}") unavailable assemblies listed in ${MISSING}" >&2
+fi
+N=$(wc -l < "${OUT}")
+echo "Submit with --array=1-$(( (N + 24) / 25 ))%100 (25 genomes per task)"

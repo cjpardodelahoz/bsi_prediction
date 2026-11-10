@@ -316,10 +316,17 @@ the 1,910-genome Prokka-only QC-pass subset used in an earlier version of this s
 
 #### 1. ORF source
 
-Reuses the two-source Prodigal ORF set already built in `efaecium_public_genomes.qmd` Step
+The results below used the historical two-source Prodigal ORF set built in `efaecium_public_genomes.qmd` Step
 11: the 1,910 core RefSeq QC-pass genomes' ORFs are reused directly from their existing
 Prokka annotation; the remaining 15,585 Mills et al. + Grieshop/Behr et al. genomes were
 called fresh with plain Prodigal via a chunked SLURM array.
+
+For future reruns, Step 11 now supplies uniform standalone Prodigal calls for
+all available assemblies. `make_public_orf_faa_list.sh` requires complete
+protein/CDS/GFF outputs and completion records from that run, and no longer
+reads Prokka proteins. Rebuild the list only after the array finishes; its
+genome count may differ from the historical 17,495 below. Existing survey
+results are not automatically regenerated.
 
 #### 2. Per-genome HMM search array
 

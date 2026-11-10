@@ -343,6 +343,16 @@ classify_sample_source <- function(raw) {
 
 manifest <- bind_cols(manifest, classify_sample_source(manifest$sample_source))
 
+qc_path <- file.path(ANA, "checkm2/qc_metrics.tsv")
+if (file.exists(qc_path)) {
+  qc <- read_tsv(qc_path, show_col_types = FALSE)
+  if (anyDuplicated(qc$accession)) stop("Duplicate accessions in ", qc_path)
+  if (any(!qc$accession %in% manifest$accession)) {
+    stop("CheckM2 QC table contains accessions absent from the manifest")
+  }
+  manifest <- left_join(manifest, qc, by = "accession")
+}
+
 cat("Genome manifest summary:\n")
 cat("  Total genomes:", nrow(manifest), "\n")
 print(count(manifest, source_collection, sort = TRUE))

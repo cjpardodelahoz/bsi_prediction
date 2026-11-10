@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# Filter E. faecium public genomes: human-associated + NCBI CheckM2 QC pass
+# Filter E. faecium public genomes: human-associated + NCBI CheckM v1 QC pass
 # Writes:
 #   analyses/efaecium_public/final_genome_metadata.csv
 #   analyses/efaecium_public/qc_pass_accessions.txt
@@ -32,7 +32,7 @@ cat("After host filter (excl. non-human):", nrow(human_meta), "\n")
 
 write_csv(human_meta, file.path(ANA, "human_genome_metadata.csv"))
 
-# ── Step 4: QC filter (NCBI CheckM2 fields) ──────────────────────────────────
+# ── Step 4: QC filter (NCBI CheckM v1 fields) ────────────────────────────────
 final_meta <- human_meta |>
   filter(
     !is.na(checkm_completeness),

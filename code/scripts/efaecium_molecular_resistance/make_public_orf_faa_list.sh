@@ -3,8 +3,7 @@
 #
 # Builds the combined genome->ORF-FASTA list for the per-genome HMM search
 # array job (hmm_search_public_genomes_array.sh): one row per genome across
-# all three public genome sources, pointing at wherever its predicted-protein
-# FASTA already lives (no need to concatenate genomes together).
+# all three sources using only completed, uniform standalone Prodigal calls.
 #
 # Lightweight directory listing only -- run directly on the login node, no
 # sbatch needed:
@@ -22,23 +21,19 @@ OUT_DIR=${PROJECT}/analyses/efaecium_molecular_resistance/public_survey
 OUT=${OUT_DIR}/public_orf_faa_list.tsv
 
 mkdir -p "${OUT_DIR}"
-: > "${OUT}"
-
-# Core RefSeq QC-pass subset -- reused from prokka_efaecium_pub.sh
-# (match only "{accession}/{accession}.faa" -- Prokka's output directories
-# also contain "proteins.faa", the --proteins reference DB, not genome ORFs)
-for f in "${PUB}"/prokka/*/; do
-    acc=$(basename "${f%/}")
-    faa="${f}${acc}.faa"
-    [[ -s "${faa}" ]] || continue
-    printf '%s\t%s\n' "$acc" "$faa" >> "${OUT}"
-done
-
-# Mills et al. + Grieshop/Behr et al. additions -- fresh Prodigal calls
-for f in "${PUB}"/prodigal/*.faa; do
-    [[ -s "$f" ]] || continue
-    acc=$(basename "$f" .faa)
-    printf '%s\t%s\n' "$acc" "$f" >> "${OUT}"
-done
+LIST=${PUB}/prodigal_genome_list.tsv
+[[ -s "${LIST}" ]] || { echo "[ERROR] Missing input list: ${LIST}" >&2; exit 1; }
+TMP=$(mktemp "${OUT}.XXXXXX")
+trap 'rm -f -- "${TMP}"' EXIT
+while IFS=$'\t' read -r acc assembly; do
+    for ext in faa fna gff complete.tsv; do
+        [[ -s "${PUB}/prodigal/${acc}.${ext}" ]] || {
+            echo "[ERROR] Incomplete Prodigal outputs for ${acc}; wait for the rerun" >&2
+            exit 1
+        }
+    done
+    printf '%s\t%s\n' "${acc}" "${PUB}/prodigal/${acc}.faa" >> "${TMP}"
+done < "${LIST}"
+mv "${TMP}" "${OUT}"
 
 echo "Wrote $(wc -l < "${OUT}") genomes to ${OUT}"

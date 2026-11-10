@@ -47,7 +47,8 @@ free text pooled from hundreds of distinct NCBI/BioSample strings.
 8. Auto-scheme MLST (species + ST) for the Grieshop/Behr assemblies
 9. Compile the unified genome manifest across all three sources
 10. Homogenize `sample_source` into `host_origin`, `sample_source_std`, `pathogenicity`, and `hospital_associated`
-11. Call protein ORFs for every genome in the collection with Prodigal, for reuse across subprojects (e.g. the pbp1B lineage-allele HMM survey in `efaecium_molecular_resistance.qmd`)
+11. Call genes uniformly with standalone Prodigal for every available assembly, retaining protein FASTA, nucleotide CDS FASTA, and GFF coordinates for reuse across subprojects
+12. Run CheckM2 on all available nucleotide assemblies and merge quality and fragmentation metrics into the manifest, preserving the original NCBI CheckM fields
 
 ### Output root
 
@@ -63,6 +64,7 @@ All outputs under `analyses/efaecium_public/`. Final manifest under
 | mlst | ≥2.23 | `mlst` |
 | pandas / openpyxl | any | `r-4.4.2` (used for local snippets) / `python3` |
 | Prokka (bundles Prodigal 2.6.3) | any | `prokka` |
+| CheckM2 | 1.1.0 | `checkm2` |
 
 ---
 
@@ -125,9 +127,11 @@ write_csv(human_meta, "analyses/efaecium_public/human_genome_metadata.csv")
 
 ## Step 4 — Quality filter from NCBI metadata
 
-NCBI assembly metadata already includes CheckM2-derived `checkm_completeness`
-and `checkm_contamination` fields (parsed in Step 2). All 1,936 genomes have
-completeness ≥95% (range 95.49–99.84); 6 have contamination >5%.
+NCBI assembly metadata already includes CheckM v1-derived `checkm_completeness`
+and `checkm_contamination` fields (parsed in Step 2). All 1,936 RefSeq genomes
+have completeness ≥95% (range 95.49–99.84); 6 have contamination >5%, and
+19 have missing contamination measurements. Missing QC values do not establish
+QC failure or passage; the filter below excludes them from its passing subset.
 
 ```{r}
 library(tidyverse)
@@ -148,6 +152,33 @@ write_csv(final_meta, "analyses/efaecium_public/final_genome_metadata.csv")
 # qc_pass_accessions.txt used by downstream HPC scripts
 write_lines(final_meta$accession, "analyses/efaecium_public/qc_pass_accessions.txt")
 ```
+
+The unified manifest preserves the raw `checkm_completeness` and
+`checkm_contamination` columns, without a separate NCBI QC-status column.
+It retains failed and unassessed genomes intentionally. Step 12 adds independent
+`checkm2_` measurements and explicit assessment/QC status columns. The old
+`qc_pass_accessions.txt` applies only to RefSeq and combines the host filter
+above with QC; it is not a collection-wide QC flag.
+
+Audit of the original NCBI fields for 17,521 available assemblies (2026-11-09), using completeness
+≥90% and contamination ≤5%:
+
+| Source | Pass | Fail | Unknown |
+|---|---:|---:|---:|
+| RefSeq | 1,911 | 6 | 19 |
+| Mills | 1,695 | 18 | 13,590 |
+| Grieshop/Behr | 0 | 0 | 282 |
+| **Total** | **3,606** | **24** | **13,891** |
+
+Here, failure means at least one measured value violates its threshold;
+unknown means at least one measurement is missing and no measured value
+fails. Grieshop/Behr QC fields are not populated by the manifest builder.
+Closed/complete assembly status is not a substitute for these QC measurements.
+Of the 26 RefSeq genomes outside the old 1,910-genome subset, 6 fail QC,
+19 lack contamination measurements, and 1 passes QC but has a bovine host.
+Prodigal completion records report prediction success, **not assembly QC**.
+Downstream analyses must explicitly join the manifest and apply their
+species, clade, QC, and sampling criteria.
 
 ## Step 5 — MLST typing
 
@@ -375,57 +406,231 @@ Output: same manifest file, four columns appended —
 
 ## Step 11 — Prodigal ORF calling
 
-Calls protein ORFs for every genome in the collection, so downstream
-subprojects can identify/extract genes of interest from a consistent,
-reusable set of predicted proteins without re-annotating genomes each time
-(e.g. the pbp1B lineage-allele HMM survey documented in
-`efaecium_molecular_resistance.qmd`).
+All available assemblies across the three source collections are called with
+**standalone Prodigal 2.6.3, single-genome mode, translation table 11**.
+No species, host, QC, or clade filter is applied here; those filters belong
+downstream. The input list is derived from the unified manifest, not from
+the earlier RefSeq QC-pass subset.
 
-Two sources are combined rather than re-running everything from scratch:
+This replaces the previous mixed source of 1,910 Prokka protein sets and
+15,585 standalone Prodigal protein sets. **Prokka outputs remain untouched.**
+Existing standalone protein FASTAs are replaced at the same paths; nucleotide
+CDS FASTAs and GFF coordinates are added alongside them.
 
-- **Core RefSeq QC-pass subset (1,910 genomes)**: ORFs are reused directly
-  from the existing `prokka_efaecium_pub.sh` reference-guided annotation run
-  (`analyses/efaecium_public/prokka/{accession}/{accession}.faa`). Prokka
-  calls Prodigal internally and its `.faa` output includes every predicted
-  ORF regardless of whether it matched the reference protein set, so no
-  fresh ORF-calling is needed for this subset.
-- **Mills et al. + Grieshop/Behr et al. additions (15,585 genomes)**: called
-  fresh with plain Prodigal (not Prokka) via a chunked SLURM array
-  (`prodigal_efaecium_public.sh`). At this collection size, full Prokka
-  annotation (BLAST/HMM product typing, tRNA/rRNA scanning) would be far
-  slower than needed just to get predicted protein sequences — Prodigal
-  alone gives the same underlying ORF calls in a fraction of the time.
-  Genomes are chunked 25-per-array-task (624 tasks total) to stay well
-  under the cluster's `MaxArraySize` and to amortize per-task scheduling
-  overhead for a task this fast; each task requests minimal resources
-  (1 CPU, 1G memory, 15 min) since Prodigal is single-threaded and
-  lightweight.
+The list builder requires exactly one nonempty assembly per available accession
+and reports unavailable assemblies in `prodigal_missing_assemblies.tsv`.
+Missing assemblies are not downloaded automatically. Duplicate accessions,
+ambiguous assembly paths, and unknown source collections cause an error.
+
+The array processes **25 genomes/task**, with **1 CPU, 1 GB, and 30 minutes**
+per task and a submission-time concurrency cap of 100. Every listed genome is
+recalled, even if an old protein FASTA exists. Outputs are generated in a
+task-local temporary directory and checked for matching, nonzero protein/CDS/GFF
+gene counts before publication. A per-genome completion/provenance record is
+written last. Failed genomes are logged explicitly and make the task fail;
+successful genomes within the same task remain available. Failed tasks can be
+resubmitted using their array indices.
 
 Scripts:
-[code/scripts/efaecium_public/make_prodigal_genome_list.sh](../scripts/efaecium_public/make_prodigal_genome_list.sh) (builds the Mills + Grieshop/Behr input list),
+[code/scripts/efaecium_public/make_prodigal_genome_list.sh](../scripts/efaecium_public/make_prodigal_genome_list.sh) (builds the manifest-based input list),
 [code/scripts/efaecium_public/prodigal_efaecium_public.sh](../scripts/efaecium_public/prodigal_efaecium_public.sh) (array job)
 
 ```{bash}
-# Build the input genome list (login node, no sbatch needed)
+# Sync the scripts and current manifest before building the list.
+# Do not use hpc-sync-submit here: the array size must be calculated first.
+rsync -avz code/scripts/efaecium_public/ \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/code/scripts/efaecium_public/
+rsync -avz document/tables/efaecium_public_genome_manifest.csv \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/document/tables/
+
 ssh pardodc@islogin01.mskcc.org \
   "bash /data1/xavierj/carlos/bsi_prediction/code/scripts/efaecium_public/make_prodigal_genome_list.sh"
 
-# Submit the chunked array job
-source hpc_helpers.sh
-hpc-sync-submit code/scripts/efaecium_public/prodigal_efaecium_public.sh
-# then, on HPC:
+# Check the missing-assembly report before submitting; do not rebuild the input
+# list or launch another overlapping rerun while this array is active.
+ssh pardodc@islogin01.mskcc.org 'bash -s' <<'REMOTE'
+set -euo pipefail
+cd /data1/xavierj/carlos/bsi_prediction
+squeue -u pardodc
+mkdir -p logs
 N=$(wc -l < analyses/efaecium_public/prodigal_genome_list.tsv)
 CHUNK=25
 NTASKS=$(( (N + CHUNK - 1) / CHUNK ))
 sbatch --array=1-${NTASKS}%100 --chdir=/data1/xavierj/carlos/bsi_prediction \
     code/scripts/efaecium_public/prodigal_efaecium_public.sh
+REMOTE
 ```
 
-Outputs:
-- `analyses/efaecium_public/prokka/{accession}/{accession}.faa` — core RefSeq subset (1,910 genomes, reused)
-- `analyses/efaecium_public/prodigal/{accession}.faa` — Mills + Grieshop/Behr additions (15,585 genomes, fresh)
+Canonical layout (all source collections):
+
+```text
+analyses/efaecium_public/
+  prodigal_genome_list.tsv             # accession, assembly path; no header
+  prodigal_missing_assemblies.tsv      # accession, source; no header
+  prodigal/
+    {accession}.faa                    # amino-acid translations
+    {accession}.fna                    # nucleotide CDSs, not whole assemblies
+    {accession}.gff                    # coordinates on original assembly contigs
+    {accession}.complete.tsv           # version, mode, code, gene count, job, time
+  prokka/                             # existing annotations retained unchanged
+```
+
+Protein/CDS headers and GFF IDs are native Prodigal identifiers and must be
+namespaced by accession when pooling genomes. `partial` and start-codon
+attributes are retained; genes are not trimmed or filtered. GFFs do not embed
+the assembly sequence, so retain the assembly paths in the input list.
+Prodigal may normalize ambiguous assembly bases in its CDS output; translation
+checks must also account for alternative initiator codons and ambiguous codons.
+
+Consumers must require all three outputs and the completion record. Do not
+consume the output directory during replacement: legacy files may still be
+present for genomes not yet processed. The public Pbp1B FASTA-list builder now
+uses only completed standalone calls and no longer falls back to Prokka.
+Existing Pbp1B survey results remain historical and are not recomputed by this job.
 
 ---
+
+## Step 12 — Uniform CheckM2 quality and assembly metrics
+
+The existing HPC `checkm2` environment supplies CheckM2 1.1.0 and its configured
+DIAMOND database at
+`/data1/xavierj/carlos/dbs/checkm/CheckM2_database/uniref100.KO.1.dmnd`.
+The 17,521 available assemblies from Step 11 are assessed in nucleotide mode,
+without species, host, or clade filtering. CheckM2 makes its own gene calls
+and chooses its completeness model and translation table automatically; these
+QC calls do not replace the canonical standalone Prodigal outputs.
+
+**Terminology:** CheckM2 estimates completeness and contamination. It does
+not report a marker-duplication percentage, and contamination must not be
+renamed "duplication". Fragmentation is described by contig count, contig N50,
+and maximum contig length, rather than a single CheckM2 fragmentation score.
+These are whole-assembly metrics (including plasmid contigs), not chromosome-only
+fragmentation or proof that an assembly is closed.
+
+Scripts:
+- [checkm2_efaecium_public.sh](../scripts/efaecium_public/checkm2_efaecium_public.sh):
+  SLURM array, 200 genomes/task, 4 CPUs, 32 GB, 8 hours, concurrency cap 16.
+- [merge_checkm2_public.py](../scripts/efaecium_public/merge_checkm2_public.py):
+  validates expected accession coverage, unique rows, numeric metrics, and
+  completion provenance before atomically replacing each metadata table.
+- [finalize_checkm2_public.sh](../scripts/efaecium_public/finalize_checkm2_public.sh):
+  submit with `--dependency=afterok:ARRAY_JOB_ID` to merge only after the
+  entire array succeeds.
+
+Before submission, sync scripts and the manifest, copy
+`prodigal_genome_list.tsv` to `checkm2/genome_list.tsv` once, and do not modify
+that frozen list while jobs are active. Initialize pending metadata with:
+
+```bash
+python3 code/scripts/efaecium_public/merge_checkm2_public.py \
+  --project /data1/xavierj/carlos/bsi_prediction --initialize
+```
+
+After checking `squeue -u pardodc`, submit the array using the frozen list:
+
+```bash
+N=$(wc -l < analyses/efaecium_public/checkm2/genome_list.tsv)
+NTASKS=$(( (N + 199) / 200 ))
+JOB=$(sbatch --parsable --array=1-${NTASKS}%16 \
+  --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/efaecium_public/checkm2_efaecium_public.sh)
+sbatch --dependency=afterok:${JOB} \
+  --chdir=/data1/xavierj/carlos/bsi_prediction \
+  code/scripts/efaecium_public/finalize_checkm2_public.sh
+```
+
+Run these commands on the HPC through SSH after syncing. A one-task pilot
+can be submitted first; for the full rerun, task 1 is recomputed. Do not start
+overlapping arrays. A task overwrites its own CheckM2 output on resubmission.
+If any task fails, investigate and rerun it before resubmitting the finalizer
+with dependencies on the successful retry jobs.
+
+The current run was submitted on 2026-11-09 as:
+
+| Job | Purpose |
+|---|---|
+| `8559041`, task 1 | 200-genome pilot |
+| `8560464` | Validate the pilot report after the pilot succeeds |
+| `8560466`, tasks 2-88, concurrency 16 | Remaining genomes, after pilot validation |
+| `8560468` | Validate all 17,521 results and merge the manifest after the array succeeds |
+
+Pilot validation uses `merge_checkm2_public.py --validate-pilot` through the
+finalizer with `CHECKM2_VALIDATE_PILOT=1`; it does not modify metadata.
+The final merge uses `CHECKM2_VALIDATE_PILOT=0`. At submission, the local and
+HPC manifests both contain explicit pending values, not completed predictions.
+The initialized sidecar covers all 17,523 manifest rows.
+
+Completion audit (2026-11-10): all 88 prediction tasks, the pilot validator,
+and the final merge completed with exit code 0:0. The final merge finished
+at **2026-11-09 19:27:10**. All 17,521 expected reports passed the merger's
+coverage, uniqueness, numeric-value, and provenance checks; all used CheckM2
+1.1.0 and translation table 11. Completed metadata were fetched locally.
+
+| Source | Pass | Fail | Unknown |
+|---|---:|---:|---:|
+| RefSeq | 1,933 | 3 | 0 |
+| Mills | 14,638 | 665 | 2 |
+| Grieshop/Behr | 280 | 2 | 0 |
+| **Total** | **16,851** | **670** | **2** |
+
+The current CheckM2 QC thresholds are **completeness ≥90% and contamination
+≤10%**, updated on 2026-11-10 without rerunning predictions. Of the failed
+assessments, 662 exceed 10% estimated contamination and 8 have completeness
+below 90%; none violate both thresholds. These are quality threshold failures,
+not execution failures. The earlier ≤5% contamination cutoff yielded 13,573
+passing genomes; relaxing it admits 3,278 additional genomes.
+
+```text
+analyses/efaecium_public/checkm2/
+  genome_list.tsv                   # frozen accession/assembly list
+  qc_metrics.tsv                    # one row per public-manifest accession
+  batches/{task}/
+    genome_list.tsv                 # batch input list
+    input/{accession}.fna           # symlink to original assembly
+    output/quality_report.tsv       # native CheckM2 report
+    complete.tsv                    # version, database, job, timestamp
+```
+
+The sidecar and manifest retain all native report fields with `checkm2_`
+prefixes: completeness, contamination, selected completeness model, translation
+table, coding density, contig N50, average gene length, genome size, GC content,
+total coding sequences, total contigs, maximum contig length, and additional
+notes. GC content and coding density are fractions, quality estimates are
+percentages, and length statistics are in bases (average gene length is the
+native CheckM2 value). Model notes should be inspected when evaluating outliers.
+
+Provenance columns record version, database path, array job, and completion time.
+`assembly_fasta_path` records the absolute **HPC path to the original whole-genome
+assembly FASTA**, taken from the frozen CheckM2 input list, not the predicted
+CDS FASTA or a temporary symlink. It is `NA` for the two unavailable assemblies.
+These paths are intended for HPC analyses and need not exist on the local Mac.
+The path column is also stored in `qc_metrics.tsv` so manifest rebuilds retain it.
+`checkm2_status` distinguishes `pending`, `complete`, and `assembly_unavailable`.
+`checkm2_qc_status` is `pass`, `fail`, or `unknown`, with
+`checkm2_qc_reason` recording completeness <90%, contamination >10%, or the
+reason an assessment is unavailable. Fragmentation is not an automatic QC
+exclusion; choose analysis-specific contiguity thresholds separately.
+
+Original `checkm_completeness` and `checkm_contamination` remain unchanged:
+they are NCBI CheckM v1 measurements, **not CheckM2 results**. The manifest
+builder joins the sidecar on accession so future metadata rebuilds preserve
+the new fields. No genomes are removed. The two unavailable Mills assemblies
+remain in the manifest with unknown QC and `assembly_unavailable` status.
+
+The dependent finalizer updates the **HPC** manifest. After completion, fetch
+both `checkm2/qc_metrics.tsv` and
+`document/tables/efaecium_public_genome_manifest.csv` locally with rsync before
+rebuilding the local manifest; do not overwrite completed HPC metadata with a
+local pending snapshot.
+
+```bash
+rsync -avz \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/analyses/efaecium_public/checkm2/qc_metrics.tsv \
+  analyses/efaecium_public/checkm2/
+rsync -avz \
+  pardodc@islogin01.mskcc.org:/data1/xavierj/carlos/bsi_prediction/document/tables/efaecium_public_genome_manifest.csv \
+  document/tables/
+```
 
 ## Results
 
@@ -476,7 +681,30 @@ genomes:
 | yes | 10,622 |
 | unknown | 4,951 |
 
-Prodigal ORF calling (Step 11): 17,495/17,495 genomes have a predicted-protein
-FASTA available (1,910 reused from Prokka + 15,585 called fresh via the
-`prodigal_efaecium_public.sh` array job, 0 failures).
+Historical protein-only run: 17,495 genomes had protein FASTAs (1,910 from
+Prokka and 15,585 from standalone Prodigal). The uniform three-output rerun
+in Step 11 supersedes that layout. Its input count is determined from available
+assemblies across the full 17,523-row manifest, not the historical QC-pass list.
+Completion must be verified from SLURM task states and per-genome completion
+records; the historical successful-run count does not establish rerun success.
 
+Uniform-rerun input inventory (2026-11-09): **17,521 available assemblies**
+(1,936 RefSeq + 15,303 Mills + 282 Grieshop/Behr), or **701 tasks** at
+25 genomes/task. The two unavailable Mills assemblies are
+`GCA_015473485.1` and `GCA_015446065.1`, consistent with the previously
+unresolved downloads. This is 26 more genomes than the historical protein
+set because all RefSeq assemblies are now included, not only the 1,910
+previously annotated QC-pass genomes.
+
+A 25-genome pilot (array `8540284`, task 1) completed successfully and was
+independently checked across 71,992 genes for matching sequence counts/IDs,
+assembly coordinates, strand, and translation at all unambiguous codons.
+The full rerun was submitted as **array `8540845`, tasks 1-701, concurrency
+100** and verified complete on 2026-11-09: **701/701 tasks COMPLETED,
+exit code 0:0**. All 17,521 genomes have nonempty protein/CDS/GFF outputs and
+matching completion records from this array (52,284,754 predicted genes).
+All task stderr logs are empty; each input genome has exactly one successful
+log entry. The output directory has exactly the expected 70,084 files and no
+leftover task directories. These checks complement the array's per-genome
+gene-count checks; full coordinate/translation validation was performed on
+the pilot, not repeated across all genomes.

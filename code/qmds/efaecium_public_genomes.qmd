@@ -634,6 +634,197 @@ rsync -avz \
 
 ## Results
 
+### QC-passing collection: assembly quality and sequence types
+
+These summaries use `checkm2_qc_status == "pass"` (completeness >=90%,
+contamination <=10%), not the historical RefSeq-only QC list. All species,
+hosts, and clades are retained, with one count per manifest accession; counts
+reflect the sampled collection, not population prevalence or deduplicated
+patients. ST numbers are species-specific, so ST plots are separated by the
+manifest species label. These labels have not yet been genomically validated.
+
+The plots below are saved PNGs, visible without executing the document.
+The following summary chunks regenerate them when run or rendered;
+the upstream download, processing, and metadata-writing examples remain disabled.
+Paths are relative to the project root, as configured in `_quarto.yml`.
+
+```{r}
+#| label: public-qc-summary-data
+#| eval: true
+#| message: false
+library(tidyverse)
+
+public_plot_dir <- "document/plots"
+dir.create(public_plot_dir, recursive = TRUE, showWarnings = FALSE)
+
+public_manifest <- read_csv(
+  "document/tables/efaecium_public_genome_manifest.csv",
+  col_types = cols(.default = col_character(), checkm2_contig_n50 = col_double())
+)
+stopifnot(
+  !anyNA(public_manifest$accession),
+  anyDuplicated(public_manifest$accession) == 0L
+)
+
+public_pass <- public_manifest |>
+  filter(checkm2_qc_status == "pass") |>
+  mutate(
+    species = replace_na(na_if(trimws(species), ""), "Unknown species"),
+    st = trimws(st),
+    st_label = case_when(
+      is.na(st) | st %in% c("", "-") ~ "Unassigned",
+      str_to_lower(st) == "novel" ~ "Novel",
+      TRUE ~ paste0("ST", st)
+    ),
+    assembly_group = factor(
+      replace_na(assembly_status, "unknown"),
+      levels = c("complete", "draft", "unknown")
+    )
+  )
+stopifnot(
+  nrow(public_pass) > 0L,
+  !anyNA(public_pass$assembly_group),
+  all(is.finite(public_pass$checkm2_contig_n50)),
+  all(public_pass$checkm2_contig_n50 > 0)
+)
+
+public_complete <- public_pass |> filter(assembly_status == "complete")
+public_summary <- public_pass |>
+  group_by(species) |>
+  summarise(
+    `QC-passing genomes` = n(),
+    `Recorded complete` = sum(assembly_group == "complete"),
+    `Assigned STs` = n_distinct(st_label[!st_label %in% c("Novel", "Unassigned")]),
+    Novel = sum(st_label == "Novel"),
+    Unassigned = sum(st_label == "Unassigned"),
+    .groups = "drop"
+  )
+knitr::kable(public_summary, caption = "QC-passing genomes by recorded species.")
+```
+
+#### Contig N50
+
+CheckM2 contig N50 includes the whole assembly, including plasmids. A logarithmic
+x-axis shows both fragmented drafts and chromosome-scale assemblies.
+
+```{r}
+#| label: fig-public-pass-n50
+#| eval: true
+#| fig-width: 8
+#| fig-height: 4
+#| fig-cap: "Whole-assembly contig N50 among QC-passing genomes."
+public_n50_plot <- ggplot(public_pass, aes(x = checkm2_contig_n50)) +
+  geom_histogram(bins = 50, fill = "#377EB8", color = "white") +
+  scale_x_log10(labels = scales::label_number(scale_cut = scales::cut_short_scale())) +
+  scale_y_continuous(labels = scales::label_comma()) +
+  labs(
+    x = "Contig N50 (bp; log10 scale)", y = "Genomes",
+    subtitle = paste(
+      scales::comma(nrow(public_pass)), "QC-passing genomes; median N50 =",
+      scales::comma(median(public_pass$checkm2_contig_n50)), "bp"
+    )
+  ) +
+  theme_bw()
+ggsave(file.path(public_plot_dir, "efaecium_public_pass_n50.png"),
+       public_n50_plot, width = 8, height = 4, dpi = 180)
+```
+
+![Whole-assembly contig N50 among QC-passing genomes.](../../document/plots/efaecium_public_pass_n50.png)
+
+#### Sequence-type distribution
+
+For readability, each species panel displays its 20 most abundant assigned STs;
+all remaining assigned STs are pooled into **Other assigned STs**. Ties are
+broken by ST label. **Novel** and **Unassigned** are always retained separately,
+and no genomes are omitted. Panel axes vary independently.
+
+```{r}
+#| label: public-st-plot-helper
+#| eval: true
+plot_public_st <- function(genomes, title) {
+  st_counts <- genomes |>
+    count(species, st_label) |>
+    group_by(species) |>
+    arrange(desc(n), st_label, .by_group = TRUE) |>
+    mutate(
+      assigned = !st_label %in% c("Novel", "Unassigned"),
+      assigned_rank = cumsum(assigned),
+      st_group = if_else(assigned & assigned_rank > 20L, "Other assigned STs", st_label)
+    ) |>
+    group_by(species, st_group) |>
+    summarise(n = sum(n), .groups = "drop") |>
+    mutate(panel_st = fct_reorder(paste(species, st_group, sep = " | "), n))
+
+  ggplot(st_counts, aes(x = n, y = panel_st)) +
+    geom_col(fill = "#377EB8") +
+    facet_wrap(vars(species), scales = "free", ncol = 2) +
+    scale_y_discrete(labels = function(x) sub("^.* \\| ", "", x)) +
+    scale_x_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, 0.1))) +
+    labs(x = "Genomes", y = NULL, title = title) +
+    theme_bw()
+}
+```
+
+```{r}
+#| label: fig-public-pass-st
+#| eval: true
+#| fig-width: 11
+#| fig-height: 12
+#| fig-cap: "ST distribution among all QC-passing genomes, separated by species."
+public_st_plot <- plot_public_st(public_pass, "QC-passing collection")
+ggsave(file.path(public_plot_dir, "efaecium_public_pass_st.png"),
+       public_st_plot, width = 11, height = 12, dpi = 180)
+```
+
+![ST distribution among all QC-passing genomes, separated by species.](../../document/plots/efaecium_public_pass_st.png)
+
+#### Recorded complete assemblies
+
+Here **complete** means `assembly_status == "complete"` in the manifest.
+This combines NCBI Complete Genome/Chromosome levels and the contig-structure
+classification for Grieshop/Behr assemblies (Step 7). It is not independent
+verification of circularity or closure; a high N50 alone does not establish
+completeness. The ST plot uses the same display rules as above, recalculated
+within this subset.
+
+```{r}
+#| label: fig-public-pass-assembly-status
+#| eval: true
+#| fig-width: 7
+#| fig-height: 4
+#| fig-cap: "Recorded assembly status among QC-passing genomes."
+public_assembly_plot <- public_pass |>
+  count(assembly_group, .drop = FALSE) |>
+  ggplot(aes(x = assembly_group, y = n)) +
+  geom_col(fill = "#377EB8") +
+  geom_text(aes(label = scales::comma(n)), vjust = -0.4) +
+  scale_y_continuous(labels = scales::label_comma(), expand = expansion(mult = c(0, 0.12))) +
+  labs(x = "Recorded assembly status", y = "Genomes") +
+  theme_bw()
+ggsave(file.path(public_plot_dir, "efaecium_public_pass_assembly_status.png"),
+       public_assembly_plot, width = 7, height = 4, dpi = 180)
+```
+
+![Recorded assembly status among QC-passing genomes.](../../document/plots/efaecium_public_pass_assembly_status.png)
+
+```{r}
+#| label: fig-public-complete-st
+#| eval: true
+#| fig-width: 11
+#| fig-height: 10
+#| fig-cap: "ST distribution of QC-passing assemblies recorded as complete."
+public_complete_st_plot <- plot_public_st(
+  public_complete,
+  paste(scales::comma(nrow(public_complete)), "QC-passing assemblies recorded as complete")
+)
+ggsave(file.path(public_plot_dir, "efaecium_public_complete_st.png"),
+       public_complete_st_plot, width = 11, height = 10, dpi = 180)
+```
+
+![ST distribution of QC-passing assemblies recorded as complete.](../../document/plots/efaecium_public_complete_st.png)
+
+### Full-collection inventory and run history
+
 ::: {.callout-note}
 The Mills et al. genome download and Grieshop/Behr auto-scheme MLST ran as
 background HPC jobs (`download_mills`, job 3267579; `mlst_grieshop_behr`, job

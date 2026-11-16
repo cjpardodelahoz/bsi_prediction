@@ -2189,6 +2189,264 @@ Run the sequence comparison first, then the structural comparison, in
 the existing local `biopython` environment. The structural script uses
 the local `us-align` environment's USalign executable.
 
+### BCAA transport redundancy, biosynthesis, and linkage to Pbp1B
+
+This follow-up audits the four **cultured isolates**, not their earlier
+MAG representatives: CP18 and CP30 from patient 1179, and cp4.2 and cp10.2
+from patient 1044. The first member of each pair is the fast isolate.
+It combines the existing 11,994-protein inventory and accepted ortholog
+quartets with targeted searches of both predicted proteins and six-frame
+genomic translations.
+
+#### Alternative putative BCAA transporters
+
+All four isolates encode the following homologous loci:
+
+| Locus/system | Public group | CP18 locus tag | Length | Four-isolate AA comparison |
+|---|---|---|---:|---|
+| Discovery candidate, Prokka `brnQ2` | `clust_203` | EFMCP18_01815 | 459 | 16 shared fast/slow substitutions; exact matching fast proteins and exact matching slow proteins |
+| Second LIVCS-family transporter, Prokka `brnQ` | `clust_11311` | EFMCP18_00172 | 450 | Identical in all four |
+| **BcaP-like APC-family permease** | `clust_5773` | EFMCP18_00513 | 458 | Identical in all four |
+| More distant BcaP-related APC permease | `clust_4087` | EFMCP18_01286 | 449 | Identical in all four |
+| More distant BcaP-related APC permease | `clust_1446` | EFMCP18_02168 | 440 | One difference only in the 1179 pair; none in 1044 |
+| AzlC/AzlD-family system | `clust_2234` / `clust_11619` | EFMCP18_01363 / EFMCP18_01362 | 259 / 105 | AzlC identical; AzlD has one difference only in 1179 |
+| Second AzlC/AzlD-family system | No consistent eligible-group mapping | EFMCP18_02577 / EFMCP18_02578 | 235 / 107 | Both identical in all four |
+
+The second LIVCS protein is a paralog of our candidate at the
+transporter-family level. BcaP-like APC permeases represent a **different
+transporter family**, not additional BrnQ paralogs.
+
+The strongest BcaP match is EFMCP18_00513 and its three isolate orthologs:
+**46.237% identity over 99.35% of the 465-aa reference's coordinate span**,
+BLASTP E=7.92e-126, against the reviewed, experimentally characterized
+*B. subtilis* BcaP (O07576). The weaker APC matches are 26.4--28.0%
+identical across 88--95% of that reference and should not be assigned
+BCAA specificity from this evidence. Even the strongest match is
+appropriately described as **BcaP-like**, not a functionally validated
+enterococcal BCAA transporter. The reference BcaP is experimentally
+associated with Ile/Val uptake and broader amino-acid transport:
+[Belitsky (2015)](https://pmc.ncbi.nlm.nih.gov/articles/PMC4372739/) and
+[reviewed UniProt O07576](https://www.uniprot.org/uniprotkb/O07576/entry).
+
+Both LIVCS proteins have substantial full-length matches to reviewed
+*B. subtilis* BrnQ/BraB proteins. Those reference names do not establish
+which enterococcal paralog has the same substrate preference or
+regulation. The prior focused comparison shows that our discovery
+candidate is more similar to Kaiser's *S. aureus* BrnQ1 than BrnQ2.
+
+The AzlCD systems belong to the LIV-E family, generally associated with
+amino-acid **export**; their presence must not be counted as evidence for
+two extra uptake systems. The first system's Prokka product uses the
+generic word "transporter," and neither its direction nor exact substrate
+has been experimentally tested in these isolates.
+
+No significant hits were found for the reviewed *E. coli* LIV-system
+substrate-binding proteins LivJ/LivK or permeases LivH/LivM, in proteins
+or genomic translations. Numerous LivF/LivG ATPase matches instead hit
+generic ABC ATPases, including glutamine, methionine, phosphate, peptide,
+and other transporter annotations. These are **not evidence for a
+substrate-specific LIV ABC system** without the corresponding components.
+This targeted negative result does not exclude other, more divergent
+ABC uptake systems. Oligopeptide/dipeptide transport annotations are also
+present and could provide amino acids through peptides.
+
+Thus our candidate is **not the only plausible BCAA uptake route**.
+The additional BrnQ-family protein and strongest BcaP-like protein do
+not themselves reproduce the fast/slow AA pattern. Their invariant
+sequences do not exclude expression differences, redundancy, or
+condition-dependent contributions to uptake.
+
+#### BCAA biosynthetic capacity and predicted auxotrophy
+
+The four isolates share the same principal pattern:
+
+| Pathway function | Evidence in all four isolates | Interpretation |
+|---|---|---|
+| IlvA, threonine dehydratase | No qualifying protein homolog; no genomic hit at E<=1e-5 | No support for the canonical Ile-entry enzyme; short CysK-related protein matches are not IlvA assignments |
+| IlvB/IlvH(N), biosynthetic acetohydroxyacid synthase | No IlvH/N match; IlvB queries match PoxB and AlsS | Shared enzyme-family homology is not proof of a biosynthetic IlvB system |
+| **IlvC**, ketol-acid reductoisomerase | No protein or genomic hit at E<=1e-5 | Missing support for a common upstream BCAA step |
+| **IlvD**, dihydroxy-acid dehydratase | No protein or genomic hit at E<=1e-5 | Missing support for another common upstream step |
+| **LeuA/LeuB/LeuC/LeuD**, leucine-specific branch | No protein or genomic hit at E<=1e-5 | No support for the canonical leucine branch |
+| **IlvE**, terminal branched-chain transaminase | Full-length homolog present; 337-aa proteins identical in all four | Retained terminal transamination does not restore the missing upstream pathway |
+| AlsS/AlsD | Adjacent annotated acetolactate synthase/decarboxylase genes present | Consistent with acetoin-associated metabolism; not a complete BCAA biosynthetic route |
+
+The negative IlvC, IlvD, and LeuA-D findings hold against reviewed
+references from **both *B. subtilis* and *E. coli*** and in searches
+against the assembled DNA, not only gene names or predicted ORFs.
+IlvH and IlvN are alternative names for the regulatory small subunit
+in the two reference organisms, not two separately required enzymes.
+
+**Inference:** all four isolates are predicted to lack complete canonical
+de novo biosynthetic routes for Ile, Leu, and Val. This supports
+**predicted BCAA auxotrophy/exogenous BCAA dependence**, not an
+experimentally established phenotype. Divergent enzymes, alternative
+routes, assembly defects, precursor salvage, and peptide-derived BCAAs
+remain caveats. IlvE could support metabolism of supplied keto-acid
+precursors; growth in rich or peptide-containing medium therefore would
+not establish de novo BCAA synthesis.
+
+Importantly, this is a **shared predicted requirement**, not evidence
+that only the slow isolates are auxotrophic. It makes variation in uptake
+biologically plausible but does not demonstrate that the two `clust_203`
+alleles differ in transport or explain growth differences.
+
+As independent species-level context, the experimentally validated
+TX0016/DO metabolic study,
+[DOI 10.3389/fmicb.2026.1941652](https://www.frontiersin.org/journals/microbiology/articles/10.3389/fmicb.2026.1941652/full),
+reports that omission of **each of Leu, Ile, and Val** markedly reduced
+growth, classifying all three as required under its conditions. Those
+experiments support the plausibility of our prediction but are not
+measurements of our four isolates.
+
+#### BCAA-Pbp1B co-segregation in the 638-genome discovery cohort
+
+Using the original 1%-complete-linkage family assignments, 632 of 638
+genomes have callable families at both loci. Of these, **457** have
+family 1 or 2 at **both** loci:
+
+| BCAA `clust_203` family | Pbp1B family 1 | Pbp1B family 2 | Total |
+|---|---:|---:|---:|
+| Family 1, matching our fast isolates | 268 | 3 | 271 |
+| Family 2, matching our slow isolates | 73 | 113 | 186 |
+| Total | 341 | 116 | 457 |
+
+Family numbers are local labels, not equivalent molecular alleles across
+genes. They are associated with fast/slow only through our four cultured
+isolates; no fast/slow phenotype was measured for this public cohort.
+
+- Binary **r2=0.45334**, independently recomputed from raw family calls.
+- **381/457 (83.37%)** occupy the family-1/1 or family-2/2 combinations
+  seen in our isolate pairs; **76/457** occupy the other combinations.
+- BCAA family 1 occurs with Pbp1B family 1 in **268/271 (98.89%)** cases.
+  BCAA family 2 occurs with Pbp1B family 2 in only **113/186 (60.75%)**:
+  the association is distinctly asymmetric.
+- Across the same 100 one-genome-per-known-ST draws used previously,
+  median binary r2 is **0.37470**, with 2.5th--97.5th draw percentiles
+  **0.32219--0.41925**. These are resampling summaries, not a
+  phylogenetic correction.
+- All-family **ARI=0.21276** over the 632 jointly callable genomes;
+  this includes the additional protein families omitted from binary r2.
+- The within-ST conditional r2 is **0.74060**, but it uses only **five
+  STs / 169 genomes** with variation at both loci. Its fixed-margin
+  permutation P=0.001 and regional-pair BH q=0.00180 do not make it
+  a whole-cohort or full population-structure-adjusted estimate.
+- Reference midpoint separation is **25,327 bp**.
+
+There are 511 genomes with top-two BCAA calls and 582 with top-two Pbp1B
+calls separately. Thus the 181 genomes outside the joint binary subset
+are not 181 missing genes: 175 are jointly callable but carry an
+additional family at one locus, and six lack a callable assignment at
+one or both loci.
+
+**Conclusion:** the loci are associated but are not an inseparable
+allelic block. Their perfect fast/slow correspondence in our two pairs
+cannot by itself distinguish their respective phenotypic contributions.
+
+#### Implementation, outputs, and verification
+
+[bcaa_genome_audit.py](../scripts/selection_signatures/bcaa_genome_audit.py)
+downloads 31 reviewed public reference proteins from *B. subtilis* 168
+and *E. coli* K-12 and generates the audit.
+[bcaa_genome_audit.sh](../scripts/selection_signatures/bcaa_genome_audit.sh)
+runs BLASTP against all 11,994 predicted proteins and TBLASTN against
+each full isolate assembly, including its additional contigs.
+SLURM job **11287592** completed the initial search using BLAST+ 2.16.0;
+final job **11288948** repeated the searches, passed all five tests, and
+completed raw-family-call linkage verification successfully.
+Only public accession queries were sent externally; isolate sequences
+were searched on the HPC.
+
+Raw hits are retained at E<=1e-5. A screening flag for substantial
+homology requires E<=1e-10, identity >=25%, and query-coordinate
+coverage >=70% in one HSP. That flag **does not assert substrate-specific
+function**: PoxB/AlsS and generic ABC ATPases explicitly illustrate why.
+Unmerged fragments and distant homologs remain an absence caveat.
+
+Main outputs in
+[bcaa_genome_audit/](../../analyses/selection_signatures/family_discovery/bcaa_genome_audit/):
+
+- `focal_loci.tsv`: compact four-isolate loci, tags, lengths, and AA contrasts.
+- `reference_presence.tsv`: all 124 reference/isolate comparisons,
+  with best protein/genomic hits and explicit empty results.
+- `annotation_inventory.tsv`, `protein_hits_annotated.tsv`,
+  `genome_hits.tsv`, `transporter_homologs.tsv`: supporting and raw-hit
+  audit views; the latter includes nonspecific ABC homologs, not just
+  candidate BCAA transporters.
+- `bcaa_pbp1b_linkage.tsv`, `linkage_verification.json`: saved association
+  statistics and independent recomputation from raw family calls.
+- Public reference sequences, raw searches, genome checksums, software
+  version, and input/report provenance.
+
+[Five focused tests](../scripts/selection_signatures/test_bcaa_genome_audit.py)
+passed locally and on the HPC, covering coordinate-based coverage, reverse genomic
+coordinates, significance/identity boundaries, empty searches, and
+explicitly rejected empty reports. Raw-call recomputation independently
+confirmed the contingency, binary r2, all-family ARI, and within-ST r2
+and denominators. The ST-resampling and permutation summaries are reused
+from the previously verified regional analysis, not rerun here.
+
+### Protein-coordinate map of the two BrnQ1-like candidate forms
+
+The [annotated variant map](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/brnq_variant_map.png)
+shows the 16 observed differences between the two common `clust_203`
+forms; this is the discovery candidate annotated `brnQ2` by Prokka,
+**not** the additional 450-aa `brnQ` paralog. Both forms are 459 aa.
+Their sequences were checked against the cultured-isolate proteins:
+family 1 exactly matches CP18 and cp4.2 (fast), and family 2 exactly
+matches CP30 and cp10.2 (slow).
+
+![BrnQ1-like candidate: sequence differences, Pfam family match, predicted membrane helices, and model confidence](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/brnq_variant_map.png)
+
+- **Panel A:** full-length sequence coordinates, the Pfam
+  `Branch_AA_trans` family match **PF05525, residues 10--437**, and
+  **12 predicted transmembrane helices**. This broad family match is
+  not a set of independently resolved catalytic domains. The
+  transmembrane intervals come from UniProt Q3XYT8 RuleBase predictions
+  (ECO:0000256), not experimentally established membrane topology.
+  Blue markers fall within those intervals; orange markers fall outside.
+- **Panel B:** AlphaFold pLDDT for the exact family-1 sequence, with the
+  differences marked. Confidence is not functional importance, and no
+  family-2 structural model is implied.
+- **Panel C:** all 16 positions with the actual amino acids in each form.
+  Columns here are equally spaced for legibility, **not proportional
+  to physical sequence distance**. Family-1-to-family-2 notation specifies
+  the comparison direction, not ancestral-to-derived substitutions.
+- **Panel D:** a compact protein-distance overview retaining the
+  physical spacing of the variants.
+
+**Descriptive pattern:** 11/16 differences occur at residues 373--454,
+toward the C terminus; the other five occur at 41, 44, 123, 174, and 186.
+Six differences fall inside predicted helices (TM2, TM11, or TM12), and
+ten outside. Several lie close to predicted helix boundaries, so those
+categories should not be overinterpreted. Fifteen variant positions have
+family-1 pLDDT >=70; residue 454 has pLDDT 38.78. No enrichment test,
+functional-effect ranking, or binding-pocket assignment was performed.
+
+**Active/binding-site limitation:** neither the exact-match Q3XYT8
+UniProt record nor the Kaiser BrnQ1 reference A0A0H2XHJ7 contains curated
+active-site, binding-site, or generic site features in the retrieved
+annotations. The plot explicitly states this instead of inventing
+substrate contacts. A transporter need not have an enzyme-like catalytic
+active site, and the absence of an annotation does not imply absence of
+a substrate-binding region. The ligand-free AlphaFold model and global
+fold comparison do not establish which residues contact BCAAs or cations.
+
+Implemented by
+[brnq_variant_map.py](../scripts/selection_signatures/brnq_variant_map.py)
+and [plot_brnq_variant_map.R](../scripts/selection_signatures/plot_brnq_variant_map.R).
+Preparation uses Python's standard library; plotting uses base R in
+the existing local `r-4.4.2` environment. Only public accession queries
+were sent to UniProt/InterPro. No project sequence was uploaded.
+
+The [output directory](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/)
+contains PNG, [PDF](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/brnq_variant_map.pdf),
+and [SVG](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/brnq_variant_map.svg)
+versions, a [per-residue variant table](../../analyses/selection_signatures/family_discovery/brnq_comparison/variant_map/variants.tsv),
+feature/confidence tables, downloaded annotation records, and sequence/source
+checksums. Four [focused tests](../scripts/selection_signatures/test_brnq_variant_map.py)
+cover 1-based coordinates and inclusive interval boundaries, identical
+sequences, indels, and nonstandard residues.
+
 ## References
 
 - [PGAP2 repository and publication](https://github.com/bucongfan/PGAP2)

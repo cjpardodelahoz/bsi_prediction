@@ -79,8 +79,8 @@ plot_obj <- ggplot(patient_medians_with_akkermansiaceae,
   theme(legend.position = "none", axis.text.x = element_text(angle = 45, hjust = 1))
 
 dir.create("document/plots", showWarnings = FALSE, recursive = TRUE)
-ggsave("document/plots/bacteroidota_fam_abund_with_akkermansiaceae.pdf", plot_obj, width = 10, height = 5)
-ggsave("document/plots/bacteroidota_fam_abund_with_akkermansiaceae.png", plot_obj, width = 10, height = 5, dpi = 200)
+ggsave("document/plots/bacteroidota_fam_abund_with_akkermansiaceae.pdf", plot_obj, width = 5, height = 5)
+ggsave("document/plots/bacteroidota_fam_abund_with_akkermansiaceae.png", plot_obj, width = 5, height = 5, dpi = 200)
 
 summary_tbl <- patient_medians_with_akkermansiaceae %>%
   group_by(family) %>%
